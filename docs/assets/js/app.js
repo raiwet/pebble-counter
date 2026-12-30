@@ -233,17 +233,17 @@
 		$('prog').firstElementChild.style.width = (S.target ? Math.min(100, (t / S.target) * 100) : 0) + '%';
 		$('undo').disabled = !hist.length;
 		bar2();
-		const bar = (n, v) =>
-			`<div class="bar"><span>${esc(n)}</span><b>${v} (${Math.round((v / t) * 100)}%)</b><i style="width:${(v / t) * 100}%"></i></div>`;
+		const bar = (n, v, m) =>
+			`<div class="bar"><span>${esc(n)}</span><b>${v} (${Math.round((v / t) * 100)}%)</b><i style="width:${(v / (RM.matches ? m : t)) * 100}%"></i></div>`;
 		$('sum').innerHTML = t
 			? '<h2>Lithology</h2><div>' +
 				top(s)
-					.map(([l, v]) => bar(l.name, v))
+					.map(([l, v], i, a) => bar(DM.matches ? l.name.replace(/\s*\(.*\)$/, '') : l.name, v, a[0][1]))
 					.join('') +
 				'</div><h2>Shape</h2><div>' +
 				SH.map((_, k) => [SN[k], Object.values(s.c).reduce((x, a) => x + a[k], 0)])
 					.filter((x) => x[1])
-					.map((x) => bar(...x))
+					.map((x, i, a) => bar(...x, Math.max(...a.map((y) => y[1]))))
 					.join('') +
 				'</div>'
 			: '<h2>Lithology</h2><p class="dim">The breakdown builds here as you count.</p>';
@@ -446,34 +446,83 @@
 	};
 	const pm = (n) => `<span class="pm">${n < 0 ? '−' : '+'}1</span>`,
 		PM = (t) => t.replace(/[−+]1(?!\d)/g, (x) => pm(x === '+1' ? 1 : -1));
-	// the shortcut list says what each one does right now
+	const MAC = /Mac/.test(navigator.platform),
+		MOD = MAC ? 'Cmd' : 'Ctrl',
+		kb = (...k) => k.map((x) => (x === ' ' ? ' ' : `<kbd class="k">${x}</kbd>`)).join('');
+	// says what each shortcut does right now, with −1 or +1 chosen
 	const keys = () => {
 		const a = pm(step),
 			b = pm(-step);
-		$('kb').innerHTML = [
-			['gra 3', a + ' by name or code, then shape'],
-			['3', a + ' to the same lithology again'],
-			['Shift 3', b + ' instead'],
-			['Double-click', a],
-			['Double right-click', b],
-			['Shift click', b],
-			['← ↑ ↓ →', 'Move around the table'],
-			['Enter', a + ' to the selected cell'],
-			['Shift Enter', b + ' to the selected cell'],
-			['Ctrl ↑ ↓', 'Change sample'],
-			['Ctrl Enter', 'Finish and go to next'],
-			['Ctrl Z', 'Undo'],
-			['Delete', 'Delete the samples picked in the list'],
+		return [
+			[
+				'Counting',
+				[
+					[kb('g', 'r', 'a', ' ', '3'), a + ' by name or code, then shape'],
+					[kb('3'), a + ' to the same lithology again'],
+					[kb('Shift', '3'), b + ' instead'],
+					[kb('Enter'), a + ' to the selected cell'],
+					[kb('Shift', 'Enter'), b + ' to the selected cell'],
+					[kb(MOD, 'Z'), 'Undo'],
+				],
+			],
+			[
+				'Mouse',
+				[
+					['Double-click', a + ' to a cell'],
+					['Double right-click', b + ' to a cell'],
+					[kb('Shift') + ' click', b + ' to a cell'],
+				],
+			],
+			[
+				'Moving around',
+				[
+					[kb('←', '↑', '↓', '→'), 'Move around the table'],
+					[kb(MOD, '↑', ' ', MOD, '↓').replace('</kbd> <', '</kbd> or <'), 'Change sample'],
+					[kb(MOD, 'Enter'), 'Finish and go to next sample'],
+					[kb('Esc'), 'Leave the table, or clear the search'],
+				],
+			],
+			[
+				'Sample list',
+				[
+					[kb('Shift') + ' or ' + kb(MOD) + ' click', 'Pick several samples'],
+					[kb(MOD, 'A'), 'Pick them all'],
+					[kb('Delete'), 'Delete the ones picked'],
+					...(art ? [] : [[kb(MOD, 'P'), 'Print']]),
+				],
+			],
 		]
-			.map((x) => `<dt>${x[0]}</dt><dd>${x[1]}</dd>`)
+			.map(
+				([t, x]) => `<div class="ks1"><h4>${t}</h4><dl class="kb">${x.map((y) => `<dt>${y[0]}</dt><dd>${y[1]}</dd>`).join('')}</dl></div>`,
+			)
 			.join('');
 	};
+	const shortcuts = () => {
+		open(
+			`<div class="dh"><div><h2>Shortcuts</h2></div><button id="kx" aria-label="Close">×</button></div><div class="db kbs" tabindex="-1">${keys()}</div><div class="df"><button class="b" id="kg">Open the Guide</button><button class="b p" id="kc">Done</button></div>`,
+			1,
+		);
+		D.classList.add('wd');
+		D.querySelector('.db').focus();
+		$('kx').onclick = $('kc').onclick = shut;
+		$('kg').onclick = () => guide('keys');
+	};
+	document.addEventListener(
+		'keydown',
+		(e) => {
+			if (e.key !== '?' || D.open || (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !(e.target === $('q') && !$('q').value))) return;
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			shortcuts();
+		},
+		true,
+	);
 	const setStep = (n) => {
 		step = n;
-		keys();
 		document.querySelectorAll('#step button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.s === n));
 		$('grid').classList.toggle('rm', n < 0);
 	};
+	$('ks').onclick = shortcuts;
 	$('step').onclick = (e) => e.target.dataset.s && setStep(+e.target.dataset.s);
 	$('undo').onclick = undo;
 	/* date: typed as yyyy-mm-dd, or picked from the calendar */
@@ -2761,8 +2810,13 @@
 		],
 		[
 			'keys',
-			'Keyboard and mouse',
-			`<ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology.</li><li>Shift with a number does the opposite of the −1 or +1 you’ve chosen.</li><li>The arrow keys move around the table. Enter does the −1 or +1 you’ve chosen, and Shift+Enter does the opposite. On a name, Enter opens its description.</li><li>Double right-clicking a cell, or holding Shift while you click it, also does the opposite.</li><li>Ctrl with the up or down arrow changes samples. Ctrl+Enter finishes the sample and goes to the next. Ctrl+Z undoes.</li><li>In the sample list, hold Shift or Ctrl to pick several, then press Delete or Backspace.</li></ul>`,
+			'Shortcuts',
+			`<p>These are for a computer. Press ${kb('?')} at any time to see them, or use the keyboard button under Finish and go to next sample.</p>${keys()}`,
+		],
+		[
+			'tips',
+			'Tips',
+			`<ul class="hl"><li><b>Sort the pebbles first.</b> Put each lithology in its own pile, type its code once, then press only the shape number for each pebble.</li><li><b>Use your own codes.</b> Change any lithology’s code in Setup to whatever you’ll remember.</li><li><b>Not sure what it is?</b> Tap the lithology’s name to see what it looks like and how to tell it from similar rocks.</li><li><b>Fill in Setup first.</b> Enter the project, who’s logging and a sample prefix, and each new sample starts with them.</li><li><b>Have a list of samples already?</b> Use Import list in Setup, so you never type a number.</li><li><b>Before you hand it in,</b> check Needs attention in Summary. It lists low counts, missing notes and duplicate numbers.</li><li><b>Looking for a trend?</b> Compare samples in Summary shows one lithology across every sample.</li><li><b>Keep a second copy.</b> Connect a Google Sheet, or download the Excel file at the end of each day.</li></ul>`,
 		],
 	];
 	function guide(to) {

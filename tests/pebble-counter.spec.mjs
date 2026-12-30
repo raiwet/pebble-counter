@@ -332,7 +332,10 @@ test('arrow keys move around the table, Enter counts, and Ctrl changes sample', 
 	await expect(page.locator('#trow')).toContainText('Total');
 	await expect(page.locator('#trow > div').nth(2)).toHaveText('1');
 	await page.click('[data-s="-1"]');
-	await expect(page.locator('#kb dd').nth(4)).toHaveText('+1');  // the list follows the switch
+	await page.click('#hd > div:nth-child(3)');
+	await page.keyboard.press('?');
+	await expect(page.locator('#dlg .kb').nth(1)).toContainText('Double-click−1 to a cellDouble right-click+1 to a cell');  // the list follows the switch
+	await page.click('#kc');
 	await page.click('button[aria-label^="Diorite, Sub-angular,"]', { button: 'right', clickCount: 2 });  // the opposite of -1
 	expect((await samples(page))[0][1]).toEqual({ L2: [0, 2, 0, 0, 0] });
 	await page.click('#sda');
@@ -392,4 +395,17 @@ test('on a phone one tap still counts', async ({ browser }) => {
 	await cell.tap();
 	await expect(page.locator('#tot')).toContainText('2');
 	await c.close();
+});
+
+test('on a computer only the page scrolls, not the breakdown', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=samples]');
+	await page.click('[data-ex]');
+	await page.click('#home');
+	await page.click('.sr >> nth=0');
+	expect(await page.evaluate(() => { const r = document.getElementById('rp'); return [getComputedStyle(r).overflowY, r.scrollWidth <= r.clientWidth]; })).toEqual(['visible', true]);
+	await page.click('#ks');
+	await page.click('#kg');
+	await expect(page.locator('#gt [aria-current=true]')).toHaveText('Shortcuts');
+	await expect(page.locator('#dlg')).toContainText('Sort the pebbles first');
 });
