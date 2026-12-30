@@ -318,7 +318,7 @@
 			const q = $('q').value.trim(),
 				l = q ? hit : lastL;
 			if (!l) return toast(q ? 'No lithology matches “' + q + '”.' : 'Type a lithology first.');
-			log(l, (sd ? e.code[5] : e.key) - 1, sd ? -1 : step);
+			log(l, (sd ? e.code[5] : e.key) - 1, sd ? -step : step);
 			$('q').value = '';
 			filter();
 		} else if (e.key === 'Escape') {
@@ -432,15 +432,45 @@
 			filter();
 		}
 	};
+	let rc = {};
 	$('grid').oncontextmenu = (e) => {
 		const b = e.target.closest('[data-c]');
 		if (!b || !matchMedia('(pointer:fine)').matches) return;
 		e.preventDefault();
+		b.focus({ preventScroll: true });
+		const two = rc.b === b && e.timeStamp - rc.t < 500;
+		rc = two ? {} : { b, t: e.timeStamp };
+		if (!two) return;
 		const [l, k] = b.dataset.c.split('.');
 		log(l, +k, -step);
 	};
+	const pm = (n) => `<span class="pm">${n < 0 ? '−' : '+'}1</span>`,
+		PM = (t) => t.replace(/[−+]1(?!\d)/g, (x) => pm(x === '+1' ? 1 : -1));
+	// the shortcut list says what each one does right now
+	const keys = () => {
+		const a = pm(step),
+			b = pm(-step);
+		$('kb').innerHTML = [
+			['gra 3', a + ' by name or code, then shape'],
+			['3', a + ' to the same lithology again'],
+			['Shift 3', b + ' instead'],
+			['Double-click', a],
+			['Double right-click', b],
+			['Shift click', b],
+			['← ↑ ↓ →', 'Move around the table'],
+			['Enter', a + ' to the selected cell'],
+			['Shift Enter', b + ' to the selected cell'],
+			['Ctrl ↑ ↓', 'Change sample'],
+			['Ctrl Enter', 'Finish and go to next'],
+			['Ctrl Z', 'Undo'],
+			['Delete', 'Delete the samples picked in the list'],
+		]
+			.map((x) => `<dt>${x[0]}</dt><dd>${x[1]}</dd>`)
+			.join('');
+	};
 	const setStep = (n) => {
 		step = n;
+		keys();
 		document.querySelectorAll('#step button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.s === n));
 		$('grid').classList.toggle('rm', n < 0);
 	};
@@ -2732,13 +2762,13 @@
 		[
 			'keys',
 			'Keyboard and mouse',
-			`<ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology.</li><li>Shift with a number takes one away.</li><li>The arrow keys move around the table. Enter does the −1 or +1 you’ve chosen, and Shift+Enter does the opposite. On a name, Enter opens its description.</li><li>Right-clicking a cell, or holding Shift while you click it, also does the opposite.</li><li>Ctrl with the up or down arrow changes samples. Ctrl+Enter finishes the sample and goes to the next. Ctrl+Z undoes.</li><li>In the sample list, hold Shift or Ctrl to pick several, then press Delete or Backspace.</li></ul>`,
+			`<ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology.</li><li>Shift with a number does the opposite of the −1 or +1 you’ve chosen.</li><li>The arrow keys move around the table. Enter does the −1 or +1 you’ve chosen, and Shift+Enter does the opposite. On a name, Enter opens its description.</li><li>Double right-clicking a cell, or holding Shift while you click it, also does the opposite.</li><li>Ctrl with the up or down arrow changes samples. Ctrl+Enter finishes the sample and goes to the next. Ctrl+Z undoes.</li><li>In the sample list, hold Shift or Ctrl to pick several, then press Delete or Backspace.</li></ul>`,
 		],
 	];
 	function guide(to) {
 		const s = GD();
 		open(
-			`<div class="dh"><button id="gm" aria-label="Contents" aria-expanded="false" aria-controls="gt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div><h2>Guide</h2></div><button id="hx" aria-label="Close">×</button></div><div class="gw"><div id="gt" role="navigation" aria-label="Contents">${s.map((x) => `<button data-g="${x[0]}">${x[1]}</button>`).join('')}</div><div class="db" tabindex="-1">${s.map((x) => `<h3 id="gd-${x[0]}">${x[1]}</h3>${x[2]}`).join('')}</div></div>`,
+			`<div class="dh"><button id="gm" aria-label="Contents" aria-expanded="false" aria-controls="gt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div><h2>Guide</h2></div><button id="hx" aria-label="Close">×</button></div><div class="gw"><div id="gt" role="navigation" aria-label="Contents">${s.map((x) => `<button data-g="${x[0]}">${x[1]}</button>`).join('')}</div><div class="db" tabindex="-1">${s.map((x) => `<h3 id="gd-${x[0]}">${x[1]}</h3>${PM(x[2])}`).join('')}</div></div>`,
 			1,
 		);
 		D.classList.add('gu');

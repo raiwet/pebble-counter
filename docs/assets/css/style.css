@@ -1299,7 +1299,7 @@ input.att {
 		gap: 8px;
 		padding: 12px 12px 12px 16px;
 		background: var(--bg);
-		border-top: 2px solid var(--ink);
+		border-top: 1px solid var(--rule);
 		transform: translateY(100%);
 		visibility: hidden;
 		transition:
@@ -1672,6 +1672,15 @@ dialog::backdrop {
 }
 dialog .row {
 	margin-top: 14px;
+}
+.pm {
+	font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+	font-size: 0.95em;
+	white-space: nowrap;
+}
+#kb .pm {
+	font-weight: 600;
+	color: var(--ink);
 }
 .pi {
 	width: 18px;

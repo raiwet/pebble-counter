@@ -220,6 +220,8 @@ test('on a computer: the desktop list, shortcuts and calendar', async ({ page })
 	await page.keyboard.press('Shift+Digit3');
 	await expect(page.locator('#tot')).toContainText('1');
 	await tap(page, 'Diorite', 'Rounded');
+	await page.click('button[aria-label^="Diorite, Rounded,"]', { button: 'right' });  // the first only selects
+	expect((await samples(page))[0][1].L2).toEqual([0, 0, 0, 1, 0]);
 	await page.click('button[aria-label^="Diorite, Rounded,"]', { button: 'right' });
 	expect((await samples(page))[0][1]).toEqual({ L8: [0, 0, 1, 0, 0], L2: [0, 0, 0, 0, 0] });
 	await page.fill('#q', 'd');
@@ -330,7 +332,8 @@ test('arrow keys move around the table, Enter counts, and Ctrl changes sample', 
 	await expect(page.locator('#trow')).toContainText('Total');
 	await expect(page.locator('#trow > div').nth(2)).toHaveText('1');
 	await page.click('[data-s="-1"]');
-	await page.click('button[aria-label^="Diorite, Sub-angular,"]', { button: 'right' });  // the opposite of -1
+	await expect(page.locator('#kb dd').nth(4)).toHaveText('+1');  // the list follows the switch
+	await page.click('button[aria-label^="Diorite, Sub-angular,"]', { button: 'right', clickCount: 2 });  // the opposite of -1
 	expect((await samples(page))[0][1]).toEqual({ L2: [0, 2, 0, 0, 0] });
 	await page.click('#sda');
 	await page.keyboard.press('Control+ArrowUp');
