@@ -1134,26 +1134,29 @@ test('on a phone samples are dragged by touch, and tapping handles picks several
 	await c.close();
 });
 
-test('a sample with fewer pebbles than the target can be finished as it is', async ({ page, device }) => {
+test('a sample with fewer pebbles than the target can be marked as completed', async ({ page, device }) => {
 	const { readFile } = await import('node:fs/promises');
 	await sheet.reset();
 	const key = await sheet.key();
 	await connect(page, key);
 	await page.click('nav [data-v=count]');
 	await page.fill('#f-no', 'F-1');
-	await expect(page.locator('#allc')).toBeDisabled();
+	await expect(page.locator('#next')).toBeDisabled();
 	await tap(page, 'Granite', 'Rounded');
 	await tap(page, 'Diorite', 'Rounded');
-	await page.click('#allc');
+	await page.click('#next');
 	await expect(page.locator('#tot')).toHaveText('2 / 2');
 	await tap(page, 'Diorite', 'Rounded');  // one more turned up
 	await expect(page.locator('#tot')).toHaveText('3 / 3');
-	await page.click('#allc');
+	await page.click('#next');
 	await expect(page.locator('#tot')).toHaveText('3 / 100');
-	await page.click('#next');  // finishing marks it without asking
+	await page.click('#next');  // it stays on the same sample
 	await expect(page.locator('#dlg')).toBeHidden();
+	await expect(page.locator('#next')).toContainText('Completed');
+	await expect(page.locator('#f-no')).toHaveValue('F-1');
+	await expect(page.locator('#toast')).toContainText('F-1 is completed, with 3 pebbles');
+	await page.click('#sda');  // New, at the top of the list
 	await expect(page.locator('#f-no')).toHaveValue('F-2');
-	await expect(page.locator('#toast')).toContainText('F-1 is finished, with 3 pebbles');
 	await tap(page, 'Granite', 'Rounded');
 	await page.click('#toast button');  // Undo goes back to it
 	await expect(page.locator('#tot')).toHaveText('3 / 100');
@@ -1168,12 +1171,12 @@ test('a sample with fewer pebbles than the target can be finished as it is', asy
 	await expect(other.locator('#sumv')).not.toContainText('3 of 100');
 	await other.click('nav [data-v=count]');  // and unmarking it goes back the other way
 	await other.click('.sr:has-text("F-1")');
-	await other.click('#allc');
+	await other.click('#next');
 	await syncNow(other);
 	await syncNow(page);
 	expect(await all(page)).toMatchObject({ 'F-1': false, 'F-2': false });
 	await page.click('.sr:has-text("F-1")');
-	await page.click('#allc');
+	await page.click('#next');
 	await page.click('nav [data-v=setup]');
 	const [file] = await Promise.all([page.waitForEvent('download'), page.click('#x-d').then(() => page.click('#ek'))]);
 	const third = await device();
@@ -1219,7 +1222,7 @@ test('the Samples table has headings that stay in view and sort', async ({ page 
 	await page.evaluate(() => { document.getElementById('scr').scrollTop = 600; });
 	const [head, top] = await at();
 	expect(head).toBe(top);
-	await expect(page.locator('.smh > span:visible')).toContainText(['Sample', 'Date', 'Logged by', 'Pebbles', 'Most common']);
+	await expect(page.locator('.smh > span:visible')).toContainText(['Sample', 'Date', 'Pebbles', 'Most common']);
 	const x = await page.evaluate(() => { const v = s => [...document.querySelector(s).children].filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().left)); return [v('.smh'), v('.sm')]; });
 	expect(x[0]).toEqual(x[1]);  // lined up with the rows
 	await page.click('[data-st=no]');
@@ -1299,4 +1302,69 @@ test('a background that will not load gives way to the next, then to a plain gri
 	await page.selectOption('#mb', 'osm');
 	await expect(page.locator('#map .mn')).toContainText('no internet connection');
 	await page.context().setOffline(false);
+});
+
+test('samples filter by who logged them and by date, everywhere they are listed', async ({ page }) => {
+	const { readFile } = await import('node:fs/promises');
+	await open(page);
+	const load = async text => { await page.setInputFiles('#lf', { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from(text) }); await page.click('#ia'); };
+	await load('Sample,Date,Logged by\nA-1,2026-07-01,Ann\nA-2,2026-07-02,Bo\nA-3,2026-08-03,Ann\nA-4,2025-07-04,ann\nA-5,2026-07-05,Ann\n');
+	const inList = () => page.locator('#slist .sm > div:nth-child(2) > b').allInnerTexts();
+	await page.selectOption('#fby', { label: 'Ann' });
+	expect(await inList()).toEqual(['A-1', 'A-3', 'A-4', 'A-5']);
+	await page.selectOption('#fdt', { label: '2026' });
+	expect(await inList()).toEqual(['A-1', 'A-3', 'A-5']);
+	await page.selectOption('#fdt', { label: 'July 2026' });
+	await expect(page.locator('#fs')).toContainText('2 of 5 samples');
+	// dragging in a filtered list leaves the hidden samples where they are
+	await page.locator('.sm[data-u] .hd').nth(1).focus();
+	await page.keyboard.press('ArrowUp');
+	expect(await inList()).toEqual(['A-5', 'A-1']);
+	await page.click('nav [data-v=count]');
+	await expect(page.locator('.sr')).toHaveCount(2);
+	await expect(page.locator('#sdf')).toContainText('Filtered: Ann, July 2026');
+	await page.click('.sr:has-text("A-1")');
+	await tap(page, 'Granite', 'Rounded');
+	await page.reload();
+	await expect(page.locator('.sr')).toHaveCount(2);  // still on after a reload, and still shown
+	await page.click('nav [data-v=summary]');
+	await expect(page.locator('#sumv')).toContainText('1 of 2');
+	await page.click('nav [data-v=count]');
+	await page.fill('#f-by', 'Cy');  // no longer matches, but it is open, so it stays until you leave it
+	await expect(page.locator('.sr')).toHaveCount(2);
+	await page.click('.sr:has-text("A-5")');
+	await expect(page.locator('.sr')).toHaveCount(1);
+	await page.click('#dlc');
+	await expect(page.locator('#p2')).toBeDisabled();
+	await page.click('#p3');
+	await page.click('#sdf button');
+	await expect(page.locator('.sr')).toHaveCount(5);
+	await expect(page.locator('#sdf')).toBeEmpty();
+	await page.click('nav [data-v=samples]');
+	expect(await inList()).toEqual(['A-5', 'A-2', 'A-3', 'A-4', 'A-1']);
+	await page.selectOption('#fdt', { label: '2025' });
+	await page.click('#add');  // a new sample is never hidden
+	await expect(page.locator('#toast')).toContainText('Filter cleared');
+	await expect(page.locator('.sr')).toHaveCount(6);
+	// CSV
+	await page.click('.sr:has-text("A-1")');
+	await page.fill('#f-remarks', 'Wet, "sticky"');
+	await page.click('#dlc');
+	const [one] = await Promise.all([page.waitForEvent('download'), page.click('#p1')]);
+	expect(one.suggestedFilename()).toBe('Pebble counts - A-1.csv');
+	const rows = (await readFile(await one.path(), 'utf8')).trim().split('\r\n');
+	expect(rows).toHaveLength(2);
+	expect(rows[1]).toContain('A-1,Recon Till Sampling Proj.,2026-07-01,Cy,GRA,Granite,0,0,0,1,0,1,100,,1,');
+	expect(rows[1]).toContain('"Wet, ""sticky"""');
+});
+
+test('only text worth copying can be selected', async ({ page }) => {
+	await open(page);
+	const can = q => page.locator(q).first().evaluate(e => getComputedStyle(e).userSelect);
+	expect(await can('#v-count label')).toBe('none');
+	expect(await can('#f-no')).toBe('text');
+	expect(await can('.nm')).toBe('none');
+	await page.click('.nm');
+	expect(await can('#dlg .db p')).toBe('text');
+	expect(await can('#dlg button')).toBe('none');
 });

@@ -6,7 +6,7 @@
 		SN = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
 	const KEY = 'pebble-counter-v1',
 		uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-	const VERSION = '0.13'; // shown in Setup; CHANGELOG.md says what each one changed
+	const VERSION = '0.14'; // shown in Setup; CHANGELOG.md says what each one changed
 	const today = () => {
 		const d = new Date();
 		return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -174,7 +174,48 @@
 			const q = proj(s.project);
 			return S.sc ? S.sc.includes(q.name) : !q.archived;
 		};
-	const vis = () => shown().flatMap((q) => ord(q.name));
+	// S.f narrows everything in view: by is a name in lower case, d a year or a month. '' means it was left blank.
+	const allv = () => shown().flatMap((q) => ord(q.name)),
+		fits = (s) => {
+			const f = S.f;
+			return (
+				!f ||
+				!used(s) ||
+				(!!s.auto && !total(s)) ||
+				((f.by === undefined || (s.by || '').trim().toLowerCase() === f.by) &&
+					(f.d === undefined || (f.d ? (s.date || '').startsWith(f.d) : !s.date)))
+			);
+		};
+	const vis = () => (S.f ? allv().filter((s) => fits(s) || s.uid === S.cur) : allv()),
+		got = () => allv().filter((s) => used(s) && fits(s)); // the sample that is open stays in the Count list
+	const dtxt = (d) =>
+			!d
+				? 'No date'
+				: d.length < 5
+					? d
+					: new Date(d + '-01T00:00:00Z').toLocaleDateString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+		btxt = (b) => (!b ? 'No name' : S.samples.find((s) => (s.by || '').trim().toLowerCase() === b)?.by.trim() || b);
+	const ftxt = () => (S.f ? [S.f.by !== undefined && btxt(S.f.by), S.f.d !== undefined && dtxt(S.f.d)].filter(Boolean).join(', ') : ''),
+		frow = () =>
+			S.f ? `<div class="frw"><span>Filtered: ${esc(ftxt())}</span><button class="b" data-cf="1">Clear filter</button></div>` : '';
+	function setFilter(f) {
+		S.f = f && (f.by !== undefined || f.d !== undefined) ? f : null;
+		if (!fits(cur())) {
+			const g = got()[0];
+			if (g) S.cur = g.uid;
+		}
+		settle();
+		sel = new Set([S.cur]);
+		anc = S.cur;
+		persist();
+		go(view);
+	}
+	document.addEventListener('click', (e) => {
+		if (e.target.closest?.('[data-cf]')) {
+			if (D.open) shut();
+			setFilter(null);
+		}
+	});
 	// q.sort is how a project's samples are listed, and q.order the order they were dragged into
 	const SO = {
 			added: 'Order added',
@@ -227,7 +268,11 @@
 		if (S.sc && !S.sc.length) S.sc = [S.cp];
 		if (S.sc && !S.sc.includes(S.cp)) S.cp = S.sc[0];
 		if (!S.sc && P().archived) S.cp = (shown()[0] || P()).name;
-		const v = vis();
+		let v = vis();
+		if (!v.length && S.f) {
+			S.f = null;
+			v = vis();
+		}
 		if (!v.some((s) => s.uid === S.cur)) {
 			if (v.length) S.cur = (v.find((s) => s.uid === S.at[S.cp]) || v.at(-1)).uid;
 			else {
@@ -240,6 +285,7 @@
 	}
 	function setScope(names, v = view) {
 		ed = undefined;
+		S.f = null;
 		S.sc = names;
 		if (names?.length === 1) S.cp = names[0];
 		settle();
@@ -559,10 +605,10 @@
 			if (i) d.textContent = (i < 6 ? Object.values(s.c).reduce((x, a) => x + a[i - 1], 0) : t) || '';
 		});
 		const T = tg(s),
-			B = $('allc');
-		B.hidden = !proj(s.project).target;
-		B.disabled = !s.all && !isShort(s);
+			B = $('next');
+		B.disabled = !s.all && !t;
 		B.setAttribute('aria-pressed', !!s.all);
+		B.textContent = s.all ? '✓ Completed' : 'Mark as completed';
 		$('tot').innerHTML = t + (T ? `<small> / ${T}</small>` : '');
 		$('prog').firstElementChild.style.width = (T ? Math.min(100, (t / T) * 100) : 0) + '%';
 		$('undo').disabled = !hist.length;
@@ -785,6 +831,7 @@
 		MOD = MAC ? 'Cmd' : 'Ctrl',
 		kb = (...k) => k.map((x) => (x === ' ' ? ' ' : `<kbd class="k">${x}</kbd>`)).join('');
 	// says what each shortcut does right now, with −1 or +1 chosen
+	const KOR = ' <span class="kor">or</span> ';
 	const keys = (v) => {
 		const a = pm(step),
 			b = pm(-step),
@@ -817,8 +864,8 @@
 				'Moving around',
 				[
 					[kb('←', '↑', '↓', '→'), 'Move around the table'],
-					[kb(MOD, '↑', ' ', MOD, '↓').replace('</kbd> <', '</kbd> or <'), 'Change sample'],
-					[kb(MOD, 'Enter'), 'Finish and go to next sample'],
+					[kb(MOD, '↑', ' ', MOD, '↓').replace('</kbd> <', '</kbd>' + KOR + '<'), 'Change sample'],
+					[kb(MOD, 'Enter'), 'Mark as completed, or undo that'],
 					[kb('Esc'), 'Leave the table, or clear the search'],
 				],
 			],
@@ -826,7 +873,7 @@
 				'count',
 				'Sample list',
 				[
-					[kb('Shift') + ' or ' + kb(MOD) + ' click', 'Pick several samples'],
+					[kb('Shift') + KOR + kb(MOD) + ' click', 'Pick several samples'],
 					[kb(MOD, 'A'), 'Pick them all'],
 					[kb('Delete'), 'Delete the ones picked'],
 				],
@@ -838,7 +885,7 @@
 					['Drag a handle', 'Move that lithology, or all the picked ones'],
 					[kb(MOD) + ' click', 'Pick several. They drop in the order you picked them'],
 					[kb('Shift') + ' click', 'Pick everything in between'],
-					[kb('↑') + ' or ' + kb('↓'), 'Move it with the keyboard, from its handle'],
+					[kb('↑') + KOR + kb('↓'), 'Move it with the keyboard, from its handle'],
 					[kb('Space'), 'Pick it with the keyboard, from its handle'],
 					[kb('Esc'), 'Let go of the picked ones, or cancel a drag'],
 				],
@@ -850,7 +897,7 @@
 					['Drag a handle', 'Move that sample, or all the picked ones'],
 					[kb(MOD) + ' click', 'Pick several. They drop in the order you picked them'],
 					[kb('Shift') + ' click', 'Pick everything in between'],
-					[kb('↑') + ' or ' + kb('↓'), 'Move it with the keyboard, from its handle'],
+					[kb('↑') + KOR + kb('↓'), 'Move it with the keyboard, from its handle'],
 					[kb('Space'), 'Pick it with the keyboard, from its handle'],
 					[kb('Esc'), 'Let go of the picked ones, or cancel a drag'],
 				],
@@ -1048,7 +1095,8 @@
 			all = vis(),
 			many = shown().length > 1,
 			a = all.filter((s) => s.no.toLowerCase().includes(q));
-		$('sdn').textContent = all.filter(used).length || '';
+		$('sdn').textContent = S.f ? `${got().length} of ${allv().filter(used).length}` : all.filter(used).length || '';
+		$('sdf').innerHTML = frow();
 		sel = new Set(a.filter((s) => sel.has(s.uid)).map((s) => s.uid));
 		if (sel.size < 2) sel = new Set([S.cur]);
 		$('sdb').classList.toggle('on', sel.size > 1);
@@ -1230,7 +1278,7 @@
 			end = i === n - 1;
 		$('pjn').textContent = scopeName();
 		$('pick').innerHTML =
-			`<b><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></b><span>${total(s)}${tg(s) ? ' / ' + tg(s) : ''} pebbles, sample ${i + 1} of ${n}</span>`;
+			`<b><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></b><span>${total(s)}${tg(s) ? ' / ' + tg(s) : ''} pebbles, ${S.f ? '' : 'sample '}${i + 1} of ${n}${S.f ? ', filtered' : ''}</span>`;
 		$('prev').disabled = !i;
 		const f = $('fwd');
 		f.disabled = end && !used(s);
@@ -1276,7 +1324,7 @@
 		const V = vis(),
 			many = shown().length > 1;
 		open(
-			`<h2>Go to sample</h2>${V.length > 8 ? '<input id="pq" placeholder="Find a sample number" aria-label="Find a sample number" autocomplete="off" style="margin-top:12px">' : ''}<div id="pl"></div><div class="row"><button class="b p" id="pn" ${canNew() ? 'disabled' : ''}>New sample</button><button class="b" id="pc">Close</button></div>`,
+			`<h2>Go to sample</h2>${frow()}${V.length > 8 ? '<input id="pq" placeholder="Find a sample number" aria-label="Find a sample number" autocomplete="off" style="margin-top:12px">' : ''}<div id="pl"></div><div class="row"><button class="b p" id="pn" ${canNew() ? 'disabled' : ''}>New sample</button><button class="b" id="pc">Close</button></div>`,
 		);
 		const draw = () => {
 			const q = ($('pq')?.value || '').toLowerCase();
@@ -1450,20 +1498,13 @@
 		while (no && pool.some((s) => s.no.toLowerCase() === no.toLowerCase())) no = inc(no);
 		return no;
 	}
-	function advance() {
-		const a = vis(),
-			i = a.indexOf(cur()),
-			n = [...a.slice(i + 1), ...a.slice(0, i)].find((s) => s.no && !total(s));
-		if (!n) return start();
-		const p = cur();
-		if (!n.by) n.by = proj(n.project).by || p.by;
-		show(n.uid);
-		$('scr').scrollTop = 0;
-		saveNow();
-	}
 	function start() {
 		const p = cur(),
 			no = nextNo();
+		if (S.f && !fits({ no: 'x', by: P().by || p.by, date: today(), remarks: '', c: {}, n: {} })) {
+			S.f = null;
+			toast('Filter cleared, because the new sample doesn’t match it.');
+		}
 		const e = S.samples.find((s) => !used(s)),
 			s = e || blank();
 		Object.assign(s, { no, project: S.cp, by: P().by || p.by, auto: 1 });
@@ -1477,36 +1518,39 @@
 		$('scr').scrollTop = 0;
 		saveNow();
 	}
-	// Finish says a sample is done, so one under the target is marked as all there was. The arrows only ask.
-	const check = (done, fin) => {
-		const s = cur(),
-			t = total(s),
-			short = isShort(s),
-			T = tg(s),
-			w = [];
+	// A completed sample's own count is its full number. Nothing else moves: the arrows, the list and New go to another sample.
+	const gaps = (s) => {
+		const w = [];
 		if (!s.no) w.push('No sample number');
 		if (dup(s)) w.push('Another sample has the same number');
-		if (!t) w.push('No pebbles counted');
+		if (!total(s)) w.push('No pebbles counted');
 		missing(s).forEach((l) => w.push(`${l.name}: ${l.ask.toLowerCase()} not noted`));
-		const all = () => {
-				setAll(s, 1);
-				done();
-				toast(`${s.no || 'That sample'} is finished, with ${t} pebble${t === 1 ? '' : 's'}.`, 'Undo', () => {
-					setAll(s, 0);
-					if (!inScope(s)) setScope([s.project]);
-					S.cur = s.uid;
-					go('count');
-				});
-			},
-			on = () => (short && fin ? all() : done());
-		if (!w.length && (!short || fin)) return on();
+		return w;
+	};
+	const finish = (s, then) => {
+		const t = total(s);
+		setAll(s, 1);
+		then();
+		toast(`${s.no || 'This sample'} is completed, with ${t} pebble${t === 1 ? '' : 's'}.`, 'Undo', () => {
+			setAll(s, 0);
+			if (!inScope(s)) setScope([s.project]);
+			S.cur = s.uid;
+			go('count');
+		});
+	};
+	const check = (done) => {
+		const s = cur(),
+			t = total(s),
+			T = tg(s),
+			w = gaps(s);
+		if (!w.length && !isShort(s)) return done();
 		if (!w.length) {
 			open(
-				`<h2>Is that every pebble?</h2><p>${esc(s.no || 'This sample')} has ${t} of ${T}.</p><div class="row"><button class="b p" id="gy">Yes, that’s all ${t}</button><button class="b" id="ga">No, finish it later</button></div>`,
+				`<h2>Is that every pebble?</h2><p>${esc(s.no || 'This sample')} has ${t} of ${T}.</p><div class="row"><button class="b p" id="gy">Yes, mark as completed</button><button class="b" id="ga">No, finish it later</button></div>`,
 			);
 			$('gy').onclick = () => {
 				shut();
-				all();
+				finish(s, done);
 			};
 			$('ga').onclick = () => {
 				shut();
@@ -1514,40 +1558,53 @@
 			};
 			return;
 		}
-		if (short && !fin) w.push(`${t} of ${T} pebbles counted`);
+		if (isShort(s)) w.push(`${t} of ${T} pebbles counted`);
 		open(
 			`<h2>Before you move on</h2><ul>${w.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="b p" id="gb">Go back and fix</button><button class="b" id="ga">Continue anyway</button></div>`,
 		);
 		$('gb').onclick = shut;
 		$('ga').onclick = () => {
 			shut();
-			on();
+			done();
 		};
 	};
-	$('allc').onclick = () => {
+	$('next').onclick = () => {
 		const s = cur();
-		setAll(s, !s.all);
-		cells();
-		toast(s.all ? `Finished at ${total(s)}. That’s now the full count for this sample.` : `Back to a target of ${tg(s)}.`);
+		if (s.all) {
+			setAll(s, 0);
+			cells();
+			return toast('No longer marked as completed.');
+		}
+		if (!total(s)) return;
+		const w = gaps(s);
+		if (!w.length) return finish(s, cells);
+		open(
+			`<h2>Before you mark it completed</h2><ul>${w.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="b p" id="gb">Go back and fix</button><button class="b" id="ga">Mark as completed anyway</button></div>`,
+		);
+		$('gb').onclick = shut;
+		$('ga').onclick = () => {
+			shut();
+			finish(s, cells);
+		};
 	};
-	$('next').onclick = () => check(advance, true);
 
 	/* ---------- samples and setup ---------- */
 	function samples() {
-		const a = vis().filter(used),
+		const every = allv().filter(used),
+			a = S.f ? every.filter(fits) : every,
 			many = shown().length > 1,
 			k = [...new Set(shown().map((q) => q.sort || 'added'))],
 			k1 = k.length > 1 ? '' : k[0];
-		$('slist').classList.toggle('mp', many);
 		const by = (n, up, dn, c = '') =>
 				`<span class="${c}"><button data-st="${k1 === up ? dn : up}" title="${SO[k1 === up ? dn : up]}">${n}<i aria-hidden="true">${k1 === up ? '↑' : k1 === dn ? '↓' : ''}</i></button></span>`,
 			hd = (n, c = '') => `<span class="${c}">${n}</span>`;
 		$('slist').innerHTML = a.length
-			? `<div class="smh">${'<span></span>'}${by('Sample', 'no', 'za')}${many ? hd('Project', 'to') : ''}${by('Date', 'old', 'new', 'to')}${hd('Logged by', 'to')}${hd('Pebbles', 'pn')}${hd('Most common', 'tp')}<span class="ac"></span></div>` +
+			? `<div class="smh"><span></span>${by('Sample', 'no', 'za')}${by('Date', 'old', 'new', 'to')}${hd('Pebbles', 'pn')}${hd('Most common', 'tp')}<span class="ac"></span></div>` +
 				a
 					.map((s) => {
-						const t = total(s);
-						return `<div class="sm" data-u="${esc(s.uid)}">${HDB(s.no || 'this sample')}<div><b>${esc(s.no || 'No number')}</b><div class="dim so">${esc([many ? s.project : '', s.date, s.by].filter(Boolean).join(', '))}</div>${dup(s) ? '<b class="du">Duplicate number</b>' : ''}</div>${many ? `<div class="to">${esc(s.project)}</div>` : ''}<div class="to">${esc(s.date)}</div><div class="to">${esc(s.by)}</div><div class="big n">${t}${isShort(s) ? `<small> / ${tg(s)}</small>` : ''}</div><div class="tp">${
+						const t = total(s),
+							w = [many ? s.project : '', s.by].filter(Boolean).join(', ');
+						return `<div class="sm" data-u="${esc(s.uid)}">${HDB(s.no || 'this sample')}<div><b>${esc(s.no || 'No number')}</b><div class="dim so">${esc(w)}${w && s.date ? '<span class="sd">,&nbsp;</span>' : ''}${s.date ? `<span class="sd">${esc(s.date)}</span>` : ''}</div>${dup(s) ? '<b class="du">Duplicate number</b>' : ''}</div><div class="to">${esc(s.date)}</div><div class="big n">${t}${isShort(s) ? `<small> / ${tg(s)}</small>` : ''}</div><div class="tp">${
 							top(s)
 								.slice(0, 3)
 								.map(([l, v]) => esc(l.name) + ' ' + Math.round((v / t) * 100) + '%')
@@ -1555,20 +1612,56 @@
 						}</div><div class="row ac"><button class="b" data-o="${esc(s.uid)}">Open</button><button class="b" data-d="${esc(s.uid)}">Delete</button></div></div>`;
 					})
 					.join('')
-			: `<p>Samples you count are listed here. To see a finished workbook first, load 15 made-up samples.</p><button class="b" data-ex="1">Load example samples</button>`;
-		$('srow').hidden = a.length < 2;
+			: S.f
+				? '<p>No samples match this filter.</p>'
+				: `<p>Samples you count are listed here. To see a finished workbook first, load 15 made-up samples.</p><button class="b" data-ex="1">Load example samples</button>`;
+		$('srow').hidden = every.length < 2 && !S.f;
 		$('ssel').innerHTML =
 			(k.length > 1 ? '<option value="">Different in each project</option>' : '') +
 			Object.entries(SO)
 				.map(([v, n]) => `<option value="${v}">${n}</option>`)
 				.join('');
 		$('ssel').value = k.length > 1 ? '' : k[0];
+		const f = S.f || {},
+			opt = (v, n) => `<option value="${esc(v)}">${esc(n)}</option>`,
+			pp = new Map(every.map((s) => [(s.by || '').trim().toLowerCase(), (s.by || '').trim()])),
+			mo = new Set(every.map((s) => (s.date || '').slice(0, 7)));
+		if (f.by !== undefined && !pp.has(f.by)) pp.set(f.by, btxt(f.by));
+		if (f.d?.length === 7 || f.d === '') mo.add(f.d);
+		const yr = new Set([...mo].map((m) => m.slice(0, 4)).filter(Boolean));
+		if (f.d?.length === 4) yr.add(f.d);
+		const dn = (x) => [...x].filter(Boolean).sort().reverse();
+		$('fby').innerHTML =
+			opt('*', 'Everyone') +
+			[...pp]
+				.filter((x) => x[0])
+				.sort((x, y) => CO.compare(x[1], y[1]))
+				.map((x) => opt(...x))
+				.join('') +
+			(pp.has('') ? opt('', 'No name') : '');
+		$('fby').value = f.by ?? '*';
+		$('fdt').innerHTML =
+			opt('*', 'Any date') +
+			`<optgroup label="Year">${dn(yr)
+				.map((y) => opt(y, y))
+				.join('')}</optgroup><optgroup label="Month">${dn(mo)
+				.map((m) => opt(m, dtxt(m)))
+				.join('')}</optgroup>` +
+			(mo.has('') ? opt('', 'No date') : '');
+		$('fdt').value = f.d ?? '*';
+		$('fby').classList.toggle('fon', f.by !== undefined);
+		$('fdt').classList.toggle('fon', f.d !== undefined);
+		$('fs').innerHTML = S.f ? `<span>${a.length} of ${every.length} samples</span><button class="b" data-cf="1">Clear filter</button>` : '';
 		smark();
 	}
+	$('fby').onchange = $('fdt').onchange = () => {
+		const v = (x) => ($(x).value === '*' ? undefined : $(x).value);
+		setFilter({ by: v('fby'), d: v('fdt') });
+	};
 	$('ssel').onchange = (e) => setSort(e.target.value);
 	function setSort(v) {
 		if (!v) return;
-		const seen = vis().filter(used);
+		const seen = allv().filter(used);
 		shown().forEach((q) => {
 			if ((q.sort || 'added') === v) return;
 			if (v === 'mine' && !q.order?.length) q.order = seen.filter((s) => s.project === q.name).map((s) => s.uid);
@@ -2477,19 +2570,20 @@
 		view: 'samples',
 		row: '.sm[data-u]',
 		id: (x) => x.dataset.u,
-		ids: () =>
-			vis()
-				.filter(used)
-				.map((s) => s.uid),
+		ids: () => got().map((s) => s.uid),
 		name: (id) => S.samples.find((s) => s.uid === id)?.no || '1 sample',
 		many: 'samples',
 		move(at, p, say) {
 			const ids = this.ids(),
 				pr = Object.fromEntries(S.samples.map((s) => [s.uid, s.project])),
-				now = into(ids, at, p),
+				part = into(ids, at, p),
+				all = allv()
+					.filter(used)
+					.map((s) => s.uid),
+				now = all.map((u) => (ids.includes(u) ? part.shift() : u)),
 				was = [];
 			for (const q of shown()) {
-				const a = ids.filter((u) => pr[u] === q.name),
+				const a = all.filter((u) => pr[u] === q.name),
 					b = now.filter((u) => pr[u] === q.name);
 				if (a.join() === b.join()) continue;
 				was.push([q, q.sort, q.order]);
@@ -2741,7 +2835,7 @@
 	};
 	function drawMap(ss, li) {
 		const E = MAP.el,
-			all = vis().filter(used),
+			all = got(),
 			at = ss.map((s) => [s, latlon(s.geo)]).filter((x) => x[1]),
 			none = all.filter((s) => !latlon(s.geo)),
 			F = window.L;
@@ -2890,7 +2984,7 @@
 		if (MAP.m && MAP.base === 'grid' && want() !== 'grid') setBase(want());
 	});
 	function summary() {
-		const all = vis().filter(used),
+		const all = got(),
 			many = shown().filter((q) => all.some((s) => s.project === q.name && total(s))),
 			ss = all.filter(total),
 			N = ss.reduce((x, s) => x + total(s), 0),
@@ -2898,7 +2992,9 @@
 			pc = (v, t) => (v / t) * 100,
 			f = (x) => (x < 10 && x % 1 ? x.toFixed(1) : Math.round(x)) + '%';
 		if (!N) {
-			V.innerHTML = '<p>Totals for all your samples appear here once you have counted some pebbles.</p>';
+			V.innerHTML = S.f
+				? frow() + '<p>No samples with pebbles counted match this filter.</p>'
+				: '<p>Totals for all your samples appear here once you have counted some pebbles.</p>';
 			return;
 		}
 		const li = S.lith
@@ -2930,12 +3026,14 @@
 			missing(s).forEach((l) => w.push(l.name.toLowerCase() + ' note missing'));
 			if (w.length) todo.push([s, w]);
 		});
-		V.innerHTML = `<div id="kf"><div><b>${ss.length}${all.length > ss.length ? `<small style="font-size:20px"> of ${all.length}</small>` : ''}</b>samples counted</div><div><b>${N.toLocaleString('en-CA')}</b>pebbles</div><div><b>${Math.round(N / ss.length)}</b>pebbles per sample, on average</div><div><b>${li.length}</b>lithologies found</div></div>
+		V.innerHTML =
+			frow() +
+			`<div id="kf"><div><b>${ss.length}${all.length > ss.length ? `<small style="font-size:20px"> of ${all.length}</small>` : ''}</b>samples counted</div><div><b>${N.toLocaleString('en-CA')}</b>pebbles</div><div><b>${Math.round(N / ss.length)}</b>pebbles per sample, on average</div><div><b>${li.length}</b>lithologies found</div></div>
   <div id="mslot"></div>
   ${many.length > 1 ? versus(many, ss, li, f, pc) : ''}
   <div class="two"><div><h3>Lithology, all samples together</h3>${li.map((x) => bar(x.l.name, x.n, N, ss.length > 1 ? `In ${x.in} of ${ss.length} samples. Highest in ${esc(x.hi[0].no || 'unnumbered')}, ${f(x.hi[1])}` : '')).join('')}</div>
   <div><h3>Shape, all samples together</h3>${sh.map((v, k) => (v ? bar(SN[k], v, N) : '')).join('')}
-  <h3>Compare samples</h3><label>Lithology<select id="cl" style="width:100%;min-height:44px;border:1px solid var(--dim);border-radius:4px;background:var(--bg);padding:0 8px">${li.map((x) => `<option value="${esc(x.l.id)}" ${x.l.id === pickL ? 'selected' : ''}>${esc(x.l.name)}</option>`).join('')}</select></label><p class="dim" style="margin:8px 0 4px">The longest bar is the highest share. Tap a sample to open it.</p><div id="cmp"></div></div></div>
+  <h3>Compare samples</h3><label>Lithology<select id="cl">${li.map((x) => `<option value="${esc(x.l.id)}" ${x.l.id === pickL ? 'selected' : ''}>${esc(x.l.name)}</option>`).join('')}</select></label><p class="dim" style="margin:8px 0 4px">The longest bar is the highest share. Tap a sample to open it.</p><div id="cmp"></div></div></div>
   <h3>Shape by lithology</h3><p class="dim" style="margin-top:0">Share of each lithology’s pebbles. Small totals can swing a lot.</p><table id="shp" class="shp"><thead><tr><th>Lithology</th>${SH.map((x, k) => `<th title="${SN[k]}">${x}</th>`).join('')}<th>Total</th></tr></thead><tbody>${li.map((x) => `<tr><th scope="row">${esc(x.l.name)}</th>${x.sh.map((v) => `<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(14 + (v / x.n) * 61)}%,var(--bg))` : ''}">${v ? Math.round(pc(v, x.n)) + '%' : ''}</td>`).join('')}<td>${x.n}</td></tr>`).join('')}</tbody></table>
   ${todo.length ? `<h3>Needs attention</h3><p class="dim" style="margin-top:0">Open a sample and what needs fixing is highlighted for a few seconds.</p>${todo.map(([s, w]) => `<div class="fx"><span><b>${esc(s.no || 'No number')}</b><br><span class="dim">${esc(w.join(', '))}</span></span><button class="b" data-o="${esc(s.uid)}" data-fix="1">Open</button></div>`).join('')}` : ''}`;
 		const cmp = () => {
@@ -3737,7 +3835,7 @@
 			} else if (s.u >= S.samples[i].u) S.samples[i] = s;
 		}
 		// nothing here yet: open the project that was worked on last
-		if (n && !vis().some(used)) {
+		if (n && !allv().some(used)) {
 			const m = S.samples.filter((s) => used(s) && !proj(s.project).archived).sort((x, y) => y.u - x.u)[0];
 			if (m) {
 				S.cp = m.project;
@@ -4434,7 +4532,12 @@
 			: new Promise((r) => addEventListener('load', r, { once: true }));
 	const fname = () => 'Pebble counts.xlsx';
 	async function give(wb, fn) {
-		const b = new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+		return handOver(
+			new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+			fn,
+		);
+	}
+	async function handOver(b, fn) {
 		try {
 			if (window.claude?.use) {
 				const d = await claude.use('downloads');
@@ -4453,7 +4556,7 @@
 			return true;
 		} catch (e) {
 			console.warn(e);
-			toast('The Excel file was not saved.');
+			toast('The file was not saved.');
 			return false;
 		}
 	}
@@ -4465,6 +4568,80 @@
 	const sid = (t) => (t.match(/\/d\/([\w-]{25,})/) || t.match(/^\s*([\w-]{25,})\s*$/) || [])[1];
 	let svk = '',
 		way = 'l';
+	// CSV: a row for each lithology in each sample, so one sample and all of them look the same
+	const csvOf = (ss) => {
+		const q = (v) => {
+				v = String(v ?? '');
+				return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+			},
+			o = [
+				[
+					'Sample number',
+					'Project',
+					'Date',
+					'Logged by',
+					'Lithology code',
+					'Lithology',
+					...SN,
+					'Total',
+					'Share of sample (%)',
+					'Comments',
+					'Sample total',
+					'Easting',
+					'Northing',
+					'Zone',
+					'Latitude',
+					'Longitude',
+					'Datum',
+					'Remarks',
+				],
+			];
+		ss.forEach((s) => {
+			const t = total(s),
+				g = s.geo;
+			S.lith.forEach((l) => {
+				const a = s.c[l.id] || [0, 0, 0, 0, 0],
+					n = sum(a);
+				if (n || s.n[l.id])
+					o.push([
+						s.no,
+						s.project,
+						s.date,
+						s.by,
+						l.code,
+						l.name,
+						...a,
+						n,
+						t ? +((n / t) * 100).toFixed(1) : '',
+						s.n[l.id],
+						t,
+						...(g ? (g.z ? [g.x, g.y, g.z, '', '', g.d] : ['', '', '', g.y, g.x, g.d]) : Array(6).fill('')),
+						s.remarks,
+					]);
+			});
+		});
+		return '\uFEFF' + o.map((x) => x.map(q).join(',')).join('\r\n') + '\r\n';
+	};
+	$('dlc').onclick = () => {
+		const a = got().filter(total),
+			s = cur(),
+			k = S.samples.filter((x) => sel.has(x.uid) && total(x)),
+			pb = (x) => {
+				const n = x.reduce((y, z) => y + total(z), 0);
+				return `${n.toLocaleString('en-CA')} pebble${n === 1 ? '' : 's'}`;
+			};
+		open(
+			`<h2>Download CSV</h2><p class="dim">One row for each lithology in a sample. It opens in Excel or Google Sheets.</p><div class="po"><button class="b p" id="p1" ${total(s) ? '' : 'disabled'}>This sample<small>${esc(s.no || 'No sample number')}, ${total(s) ? pb([s]) : 'no pebbles counted yet'}</small></button>${k.length > 1 ? `<button class="b" id="p4">The ${k.length} samples you picked<small>${pb(k)}</small></button>` : ''}<button class="b" id="p2" ${a.length ? '' : 'disabled'}>${S.f ? 'All filtered samples' : 'All samples'}<small>${a.length ? `${S.f ? esc(ftxt()) + ': ' : ''}${a.length} sample${a.length === 1 ? '' : 's'}, ${pb(a)}` : 'No samples have pebbles counted yet'}</small></button></div><div class="row"><button class="b" id="p3">Cancel</button></div>`,
+		);
+		const to = (x, n) => () => {
+			shut();
+			handOver(new Blob([csvOf(x)], { type: 'text/csv;charset=utf-8' }), 'Pebble counts - ' + safe(n) + '.csv');
+		};
+		$('p1').onclick = to([s], s.no || 'sample');
+		$('p2').onclick = to(a, scopeName() + (S.f ? ', ' + ftxt() : ''));
+		$('p3').onclick = shut;
+		if ($('p4')) $('p4').onclick = to(k, k.length + ' samples');
+	};
 	let pane = '';
 	const dropFile = () => {
 		H = null;
@@ -4673,10 +4850,10 @@
   <tfoot><tr><th>Total</th>${by.map((v) => `<td class="n">${v || ''}</td>`).join('')}<td class="t">${t}</td><td class="p"></td></tr><tr><td>Share of pebbles</td>${by.map((v) => `<td class="n">${v ? pct(v, t) : ''}</td>`).join('')}<td class="t"></td><td class="p"></td></tr>${s.remarks ? `<tr class="rm2"><td colspan="8"><div class="pr2"><h3>Remarks</h3><p>${esc(s.remarks).replace(/\n/g, '<br>')}</p></div></td></tr>` : ''}</tfoot></table></section>`;
 	}
 	function listOf() {
-		const a = vis().filter(used),
+		const a = got(),
 			n = a.reduce((x, s) => x + total(s), 0),
 			many = shown().length > 1;
-		return `<section class="ps"><table class="psl"><thead><tr class="hh"><td colspan="5">${PH('Samples', scopeName())}<p>${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles</p></td></tr><tr><th>Sample number</th><th>Date</th><th>Logged by</th><th class="r">Pebbles</th><th>Most common</th></tr></thead><tbody>${a
+		return `<section class="ps"><table class="psl"><thead><tr class="hh"><td colspan="5">${PH('Samples', scopeName() + (S.f ? ', ' + ftxt() : ''))}<p>${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles</p></td></tr><tr><th>Sample number</th><th>Date</th><th>Logged by</th><th class="r">Pebbles</th><th>Most common</th></tr></thead><tbody>${a
 			.map((s) => {
 				const t = total(s);
 				return `<tr><th><b>${esc(s.no || 'Not numbered')}</b>${many ? `<br><span style="font-weight:400">${esc(s.project)}</span>` : ''}</th><td>${esc(s.date)}</td><td>${esc(s.by)}</td><td class="r">${t}${tg(s) ? ' / ' + tg(s) : ''}</td><td>${
@@ -4734,12 +4911,12 @@
 					.join(''),
 			);
 		const ask = () => {
-			const a = vis().filter((s) => total(s)),
+			const a = got().filter(total),
 				s = cur(),
 				k = S.samples.filter((x) => sel.has(x.uid)),
 				n = (x) => (x === 1 ? '1 page' : x + ' pages');
 			open(
-				`<h2>Print</h2><div class="po"><button class="b p" id="p1">This sample<small>${esc(s.no || 'No sample number')}, 1 page</small></button>${k.length > 1 ? `<button class="b" id="p4">The ${k.length} samples you picked<small>${n(k.length)}, one for each</small></button>` : ''}<button class="b" id="p2" ${a.length ? '' : 'disabled'}>All samples<small>${a.length ? `${n(a.length)}, one for each sample with pebbles counted` : 'No samples have pebbles counted yet'}</small></button></div><div class="row"><button class="b" id="p3">Cancel</button></div>`,
+				`<h2>Print</h2><div class="po"><button class="b p" id="p1">This sample<small>${esc(s.no || 'No sample number')}, 1 page</small></button>${k.length > 1 ? `<button class="b" id="p4">The ${k.length} samples you picked<small>${n(k.length)}, one for each</small></button>` : ''}<button class="b" id="p2" ${a.length ? '' : 'disabled'}>${S.f ? 'All filtered samples' : 'All samples'}<small>${a.length ? `${S.f ? esc(ftxt()) + ': ' : ''}${n(a.length)}, one for each sample with pebbles counted` : 'No samples have pebbles counted yet'}</small></button></div><div class="row"><button class="b" id="p3">Cancel</button></div>`,
 			);
 			const go2 = (x) => () => {
 				shut();
@@ -4763,7 +4940,7 @@
 		[
 			'count',
 			'Counting',
-			`<ul class="hl"><li>Find the cell where the lithology and the shape meet. <b>On a phone,</b> each tap adds one pebble. <b>With a mouse,</b> a click selects the cell and a double-click adds one.</li><li><b>Fewer pebbles than the target?</b> Count what there is, then choose Finish and go to next sample, or That’s all. The count becomes the full number for that sample, so it isn’t listed as unfinished. If you count more later, it goes up with them.</li><li>Made a mistake? Use Undo, or choose −1 and do the same again. Choose +1 to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>`,
+			`<ul class="hl"><li>Find the cell where the lithology and the shape meet. <b>On a phone,</b> each tap adds one pebble. <b>With a mouse,</b> a click selects the cell and a double-click adds one.</li><li><b>Fewer pebbles than the target?</b> Count what there is, then choose Mark as completed. The count becomes the full number for that sample, so it isn’t listed as unfinished. If you count more later, it goes up with them. Choose it again to undo it.</li><li>Made a mistake? Use Undo, or choose −1 and do the same again. Choose +1 to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>`,
 		],
 		['shape', 'Shapes', `<ul class="hl">${SH.map((x, i) => `<li><b>${x}</b> ${SN[i].toLowerCase()}</li>`).join('')}</ul>`],
 		[
@@ -4774,12 +4951,12 @@
 		[
 			'move',
 			'Moving between samples',
-			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or tap New.</li><li><b>Order:</b> in Samples, sort the list or drag it into an order of your own. The list beside Count and the arrows follow it.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
+			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or choose New at the top of it.</li><li><b>Order:</b> in Samples, sort the list or drag it into an order of your own. The list beside Count and the arrows follow it.</li><li><b>Filter:</b> in Samples, choose who logged them, a year or a month. Count, Summary, printing and CSV downloads then cover only those samples, until you choose Clear filter. Export to Excel, the Google Sheet and the workbook always have everything.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
 		],
 		[
 			'nos',
 			'New samples',
-			`<ul class="hl"><li>In Setup, enter who’s logging, and every new sample in the project starts with that name. Leave it blank to copy the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import samples, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li><li>An imported table can include coordinates, dates and more. Samples you already have keep their counts and only gain coordinates. Download sample file, in the same place, shows the columns.</li><li>To enter coordinates for one sample, ${DM.matches ? 'choose the pin beside Print on the Count page' : 'open Details on the Count page'}. UTM and latitude and longitude both work. Latitude and longitude are simpler if your samples cross zones.</li></ul>`,
+			`<ul class="hl"><li>In Setup, enter who’s logging, and every new sample in the project starts with that name. Leave it blank to copy the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import samples, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li><li>An imported table can include coordinates, dates and more. Samples you already have keep their counts and only gain coordinates. Download sample file, in the same place, shows the columns.</li><li>To enter coordinates for one sample, ${DM.matches ? 'choose the pin beside the sample number on the Count page' : 'open Details on the Count page'}. UTM and latitude and longitude both work. Latitude and longitude are simpler if your samples cross zones.</li></ul>`,
 		],
 		['sum', 'Summary', `<p>Totals across every sample, one lithology compared between samples, and which samples need attention.</p>`],
 		[
@@ -4842,7 +5019,7 @@
 		[
 			'tips',
 			'Tips',
-			`<ul class="hl"><li><b>Sort the pebbles first.</b> Put each lithology in its own pile, type its code once, then press only the shape number for each pebble.</li><li><b>Use your own codes.</b> Change any lithology’s code in Setup to whatever you’ll remember.</li><li><b>Not sure what it is?</b> Tap the lithology’s name to see what it looks like and how to tell it from similar rocks.</li><li><b>Fill in Setup first.</b> Enter who’s logging, a sample prefix and the pebble size, and each new sample starts with them.</li><li><b>Have a list of samples already?</b> Use Import samples in Setup, so you never type a number.</li><li><b>Before you hand it in,</b> check Needs attention in Summary. It lists low counts, missing notes and duplicate numbers.</li><li><b>Looking for a trend?</b> Compare samples in Summary shows one lithology across every sample.</li><li><b>Keep a second copy.</b> Connect a Google Sheet, or download the Excel file at the end of each day.</li></ul>`,
+			`<ul class="hl"><li><b>Sort the pebbles first.</b> Put each lithology in its own pile, type its code once, then press only the shape number for each pebble.</li><li><b>Use your own codes.</b> Change any lithology’s code in Setup to whatever you’ll remember.</li><li><b>Not sure what it is?</b> Tap the lithology’s name to see what it looks like and how to tell it from similar rocks.</li><li><b>Fill in Setup first.</b> Enter who’s logging, a sample prefix and the pebble size, and each new sample starts with them.</li><li><b>Have a list of samples already?</b> Use Import samples in Setup, so you never type a number.</li><li><b>Before you hand it in,</b> check Needs attention in Summary. It lists low counts, missing notes and duplicate numbers.</li><li><b>Looking for a trend?</b> Compare samples in Summary shows one lithology across every sample.</li><li><b>Keep a second copy.</b> Connect a Google Sheet, or download the Excel file at the end of each day.</li><li><b>Only need the numbers?</b> The download button beside Print, on the Count page, saves one sample or all of them as a CSV.</li></ul>`,
 		],
 	];
 	function guide(to) {

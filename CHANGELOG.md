@@ -2,6 +2,13 @@
 
 The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
 
+## 0.14 (2026-12-30)
+
+- Samples can be filtered by who logged them, and by year or month. Count, Summary, printing and CSV downloads follow the filter, and each shows that it's on with a button to clear it.
+- One sample, the ones you picked, or all of them can be downloaded as a CSV from the Count page.
+- Mark as completed replaces both Finish and go to next sample and That's all. It sets the sample's full number to its count and stays on that sample.
+- The Samples list is simpler, with the name of whoever logged it under the number. The coordinates pin is beside the sample number.
+
 ## 0.13 (2026-12-30)
 
 - Summary has a map. Each sample with coordinates is a dot, sized and shaded by its share of the lithology you pick. The background is a street map, a topographic map or a plain grid, which also stands in when there's no internet.

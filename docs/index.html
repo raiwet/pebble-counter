@@ -85,6 +85,7 @@
 							<span id="sdn" class="dim"></span><button id="sda" class="b" title="New sample">New</button>
 						</div>
 						<input id="sdq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false" />
+						<div id="sdf"></div>
 						<div id="sdb">
 							<b></b
 							><button id="sdp" class="b site">
@@ -105,11 +106,21 @@
 						></div>
 					</aside>
 					<div id="meta">
-						<label class="sn"
-							>Sample number<span class="cutl"
-								><input id="f-no" autocomplete="off" autocapitalize="off" spellcheck="false" /><span id="nov" aria-hidden="true"
-									><bdi dir="ltr"></bdi></span></span
-						></label>
+						<div class="sn">
+							<label for="f-no">Sample number</label>
+							<div class="snr">
+								<span class="cutl"
+									><input id="f-no" autocomplete="off" autocapitalize="off" spellcheck="false" /><span id="nov" aria-hidden="true"
+										><bdi dir="ltr"></bdi></span></span
+								><button id="geo" class="b" aria-haspopup="dialog">
+									<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+										<path
+											d="M12 21.500c4.500-5 7-8.500 7-12a7 7 0 0 0-14 0c0 3.500 2.500 7 7 12zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z"
+										/>
+									</svg>
+								</button>
+							</div>
+						</div>
 						<div id="mw">
 							<span id="mwl">Details</span
 							><button id="more" aria-expanded="false" aria-controls="meta" aria-labelledby="mwl mrt">
@@ -148,12 +159,7 @@
 								<div id="tally">
 									<div id="tot" class="big">0</div>
 									<div id="last" aria-live="polite"></div>
-									<button id="allc" class="b" aria-pressed="false" title="Fewer pebbles than the target, and every one is counted">
-										<svg viewBox="0 0 24 24" aria-hidden="true">
-											<rect x="3.500" y="3.500" width="17" height="17" rx="2.500" />
-											<path d="M7.500 12.300l3.200 3.200 6-7" /></svg
-										>That’s all</button
-									><button id="undo" class="b" disabled>Undo</button>
+									<button id="undo" class="b" disabled>Undo</button>
 								</div>
 								<div id="prog"><i style="width: 0"></i></div>
 								<div id="ctl">
@@ -177,7 +183,8 @@
 							<div id="end">
 								<label>Sample remarks<textarea id="f-remarks" rows="2"></textarea></label>
 								<div class="row" style="margin-top: 12px">
-									<button id="next" class="b p">Finish and go to next sample</button
+									<button id="next" class="b p" aria-pressed="false" title="Its count becomes the full number of pebbles for this sample">
+										Mark as completed</button
 									><button id="ks" class="b ksb" aria-label="Shortcuts" title="Shortcuts (press ?)">
 										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
 											<path d="M2.500 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.500 14.200h9" stroke-linecap="round" />
@@ -186,11 +193,9 @@
 										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
 											<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
 										>Print</button
-									><button id="geo" class="b" aria-haspopup="dialog">
+									><button id="dlc" class="b" aria-haspopup="dialog" aria-label="Download CSV" title="Download CSV">
 										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
-											<path
-												d="M12 21.500c4.500-5 7-8.500 7-12a7 7 0 0 0-14 0c0 3.500 2.500 7 7 12zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z"
-											/>
+											<path d="M12 3.500v11.500M7 10.500l5 5 5-5M4 16v4.500h16V16" stroke-linecap="round" />
 										</svg>
 									</button>
 								</div>
@@ -218,7 +223,11 @@
 						</svg>
 					</button>
 				</div>
-				<label id="srow" hidden>Sort by<select id="ssel"></select></label>
+				<div id="srow" hidden>
+					<label>Sort by<select id="ssel"></select></label><label>Logged by<select id="fby"></select></label
+					><label>Date<select id="fdt"></select></label>
+					<div id="fs"></div>
+				</div>
 				<div id="slist"></div>
 			</main>
 
