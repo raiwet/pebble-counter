@@ -35,7 +35,9 @@ To move it to a newer release, change `2026-12-25-2` in `docs/index.html`, `docs
 
 "Samples" has a row for each sample and "Counts" a row for each lithology in it. You can edit both, and add columns of your own. "Percent" and "Lithologies" are rewritten by the tool. "Sync" is its own record of the projects and what's been deleted.
 
-One Sheet holds every project. Each sample has a Project column, and the tool shows the projects picked at the top of the page. To finish with one, archive it in Setup, which hides it and keeps its rows.
+One Sheet holds every project. Each sample has a Project column, and the tool shows the projects picked at the top of the page. To finish with one, archive it in Setup. Its rows move to "Archived samples" and "Archived counts", and move back if you bring it back.
+
+The archived tabs are only read when something in them has changed, so finished projects don't slow syncing. "Sync" keeps a fingerprint of them for this. An edit made by hand in an archived tab isn't noticed, so bring the project back before changing it in the Sheet. "Percent" leaves archived projects out.
 
 ## Tests
 

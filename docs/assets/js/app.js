@@ -2462,6 +2462,7 @@
 	}
 	/* ---------- Google Sheet: read, merge newest edit of each sample, write back only if something differs ---------- */
 	const TABS = { Samples: 'P5000', Counts: 'N20000', Lithologies: 'J300', Sync: 'D2000' },
+		ARCH = { 'Archived counts': 'N20000', 'Archived samples': 'P5000' },
 		art = !!window.claude?.use,
 		HS = ['ID', 'Sample no.', 'Project', 'Date', 'Logged by', 'Total pebbles', ...SH, 'Remarks', 'Last edited'],
 		HC = ['Sample ID', 'Sample no.', 'Lithology', ...SH, 'Total', 'Comments', 'Lithology ID', 'Project'],
@@ -2475,12 +2476,13 @@
 		const [h = [], ...o] = v || [];
 		return o.filter((x) => x.some((y) => y !== '')).map((x) => (k) => x[h.indexOf(h.includes(k) ? k : OLD[k])] ?? '');
 	};
-	function sheets() {
-		const ss = S.samples.filter(used),
+	function sheets(arch) {
+		const all = S.samples.filter(used),
+			ss = all.filter((s) => !isArch(s)),
+			old = all.filter(isArch),
 			li = S.lith.filter((l) => l.name),
 			by = (s, k) => Object.values(s.c).reduce((x, a) => x + a[k], 0);
-		return {
-			Counts: [
+		const cts = (ss) => [
 				HC,
 				...ss.flatMap((s) =>
 					S.lith
@@ -2488,6 +2490,13 @@
 						.map((l) => [s.uid, s.no, l.name, ...(s.c[l.id] || [0, 0, 0, 0, 0]), sum(s.c[l.id]), s.n[l.id] || '', l.id, s.project]),
 				),
 			],
+			sms = (ss) => [
+				HS,
+				...ss.map((s) => [s.uid, s.no, s.project, s.date, s.by, total(s), ...SH.map((_, k) => by(s, k)), s.remarks, String(s.u)]),
+			];
+		return {
+			...(arch ? { 'Archived counts': cts(old), 'Archived samples': sms(old) } : {}),
+			Counts: cts(ss),
 			Percent: [
 				['Sample no.', 'Total', ...li.map((l) => l.name), 'Project'],
 				...ss.map((s) => {
@@ -2503,12 +2512,10 @@
 					.filter((q) => q.u > 1 || inP(q.name).some(used))
 					.map((q) => ['project', q.name, JSON.stringify([q.prefix, q.target, q.by, q.size, q.archived ? 1 : 0, q.u])]),
 				['set', 'notice', S.later ? 'later' : ''],
+				...(mark2() ? [['set', 'archive', mark2()]] : []),
 				...Object.entries(S.del).map(([k, v]) => ['deleted', k, String(v)]),
 			],
-			Samples: [
-				HS,
-				...ss.map((s) => [s.uid, s.no, s.project, s.date, s.by, total(s), ...SH.map((_, k) => by(s, k)), s.remarks, String(s.u)]),
-			],
+			Samples: sms(ss),
 		};
 	}
 	const norm = (v) =>
@@ -2523,7 +2530,7 @@
 				.sort(),
 		);
 	// Put a tab's columns in this tool's order, whatever order (or extra columns) the sheet has
-	const HEAD = { Samples: HS, Counts: HC, Lithologies: HL, Sync: ['Kind', 'Key', 'Value'] };
+	const HEAD = { Samples: HS, Counts: HC, 'Archived samples': HS, 'Archived counts': HC, Lithologies: HL, Sync: ['Kind', 'Key', 'Value'] };
 	const tidyTab = (t, v) => {
 		const h = (v?.[0] || []).map(String);
 		return h.some(Boolean)
@@ -2538,7 +2545,47 @@
 				]
 			: [];
 	};
-	const same2 = (a, b) => Object.keys(TABS).every((t) => norm(a[t]) === norm(b[t]));
+	/* Archived projects sit in two tabs of their own. "Sync" holds a fingerprint of them, and those tabs are only opened when it
+   doesn't match what's on this device, so finished projects cost a sync nothing. */
+	const isArch = (s) => !!PJ(s.project)?.archived;
+	const mark2 = () => {
+		const a = S.samples
+			.filter((s) => used(s) && isArch(s))
+			.map((s) => s.uid + ':' + s.u)
+			.sort();
+		if (!a.length) return '';
+		let x = 5381,
+			y = 52711;
+		for (const c of a.join() + '|' + S.lu) {
+			const k = c.charCodeAt(0);
+			x = ((x * 33) ^ k) >>> 0;
+			y = (y * 31 + k) >>> 0;
+		}
+		return a.length + '-' + x.toString(36) + y.toString(36);
+	};
+	const needArch = (R) =>
+		(grid(R.Sync).find((x) => x('Kind') === 'set' && x('Key') === 'archive')?.('Value') || '') !== mark2() ||
+		grid(R.Samples).some((x) => PJ(x('Project'))?.archived);
+	function absorbArch(A) {
+		const snap = () => JSON.stringify(S.samples),
+			before = snap(),
+			ch = S.ch;
+		ingest(whole(A['Archived samples'], A['Archived counts']), grid(A['Archived counts']), null);
+		S.samples = S.samples.filter((s) => !(S.del[s.uid] >= s.u));
+		settle();
+		const c = before !== snap();
+		S.ch = c ? Date.now() : ch;
+		return c;
+	}
+	// A row that says it has pebbles but has no counts is half of a save or move that was cut short: keep what's here
+	const whole = (a, b) => {
+		const has = new Set(grid(b).map((x) => x('Sample ID')));
+		return grid(a).filter((x) => !(+x('Total pebbles') > 0 && !has.has(x('ID')) && S.samples.some((s) => s.uid === x('ID') && total(s))));
+	};
+	const same2 = (a, b) =>
+		Object.keys(TABS)
+			.concat(Object.keys(ARCH).filter((t) => a[t]))
+			.every((t) => norm(a[t]) === norm(b[t]));
 	function absorb(R) {
 		const snap = () => JSON.stringify([S.samples, S.lith, S.projects]),
 			before = snap(),
@@ -2584,7 +2631,7 @@
 		});
 		S.projects = S.projects.filter((q) => !(S.del['p:' + q.name.toLowerCase()] >= q.u) || inP(q.name).some(used));
 		if (get('notice')) S.later = 1;
-		ingest(grid(R.Samples), grid(R.Counts), null);
+		ingest(whole(R.Samples, R.Counts), grid(R.Counts), null);
 		S.samples = S.samples.filter((s) => !(S.del[s.uid] >= s.u));
 		settle();
 		const changed = before !== snap();
@@ -2631,14 +2678,39 @@
 	}
 	const GS = 'Google Sheets';
 	const viaTool = {
-		async read() {
+		async read(T = TABS) {
 			const id = S.sh.id,
-				k = Object.keys(TABS),
-				v = await Promise.all(k.map((t) => tool(GS, 'get_values', { spreadsheetId: id, range: `${t}!A1:${TABS[t]}` })));
+				k = Object.keys(T),
+				v = await Promise.all(k.map((t) => tool(GS, 'get_values', { spreadsheetId: id, range: `'${t}'!A1:${T[t]}` })));
 			return Object.fromEntries(k.map((t, i) => [t, tidyTab(t, dig(v[i], 'values'))]));
 		},
+		async arch() {
+			try {
+				return await this.read(ARCH);
+			} catch (e) {
+				// the tabs are made the first time a project is archived
+				await tool(GS, 'update_spreadsheet', {
+					spreadsheetId: S.sh.id,
+					requests: Object.keys(ARCH).map((title, i) => ({
+						addSheet: {
+							properties: {
+								title,
+								sheetId: 7711 + i,
+								gridProperties: { rowCount: i ? 5000 : 20000, columnCount: i ? 16 : 14, frozenRowCount: 1 },
+							},
+						},
+					})),
+				});
+				return Object.fromEntries(Object.keys(ARCH).map((t) => [t, []]));
+			}
+		},
+		// whole tabs are written, so whichever side rows are moving to goes first
 		async write(o, R) {
-			for (const t of Object.keys(o)) {
+			const k = Object.keys(o),
+				A = k.filter((t) => ARCH[t]),
+				grow = A.length && o[A[1]].length >= (R[A[1]].length || 1);
+			for (const t of grow ? k : [...k.filter((t) => !ARCH[t]), ...A]) {
+				if (ARCH[t] && norm(o[t]) === norm(R[t])) continue;
 				const w = Math.max(...o[t].map((x) => x.length), R[t] ? Math.max(0, ...R[t].map((x) => x.length)) : o[t][0].length + 3),
 					n = Math.max(o[t].length, (R[t] || R.Samples).length);
 				const all = Array.from({ length: n }, (_, i) =>
@@ -2650,7 +2722,7 @@
 				for (let i = 0; i < n; i += 1500)
 					await tool(GS, 'update_values', {
 						spreadsheetId: S.sh.id,
-						range: `${t}!A${i + 1}:${col(w)}${Math.min(n, i + 1500)}`,
+						range: `'${t}'!A${i + 1}:${col(w)}${Math.min(n, i + 1500)}`,
 						values: all.slice(i, i + 1500),
 					});
 			}
@@ -2695,14 +2767,18 @@
 			if (!j.ok) throw Object.assign(Error(j.error), { code: j.error });
 			return j;
 		},
-		async read() {
-			const { tables } = await this.call({ pull: Object.keys(TABS) });
+		arch() {
+			return this.read(ARCH);
+		},
+		async read(T = TABS) {
+			const { tables } = await this.call({ pull: Object.keys(T) });
 			return Object.fromEntries(
-				Object.keys(TABS).map((t) => [t, tables[t]?.headers.length ? tidyTab(t, [tables[t].headers, ...tables[t].rows]) : []]),
+				Object.keys(T).map((t) => [t, tables[t]?.headers.length ? tidyTab(t, [tables[t].headers, ...tables[t].rows]) : []]),
 			);
 		},
 		async write(o, R) {
 			const ops = [],
+				cuts = [],
 				fm = (t) =>
 					o[t][0].map((k, i) =>
 						k === 'Date' ? 'yyyy-mm-dd' : t === 'Percent' && i > 1 ? '0.0%' : [...SH, 'Total', 'Total pebbles'].includes(k) ? '0' : '@',
@@ -2712,14 +2788,15 @@
 				(v || []).slice(1).forEach((x) => m.set(String(x[0]), [...(m.get(String(x[0])) || []), x.map(String)]));
 				return m;
 			};
-			for (const t of ['Counts', 'Samples']) {
+			for (const t of ['Archived counts', 'Archived samples', 'Counts', 'Samples']) {
+				if (!o[t]) continue;
 				const a = by(o[t]),
 					b = by(R[t]),
 					gone = [...b.keys()].filter((k) => !a.has(k)),
 					key = (x) => JSON.stringify([...(x || [])].map((y) => JSON.stringify(y)).sort());
-				if (gone.length) ops.push({ action: 'delete', table: t, id: o[t][0][0], ids: gone });
+				if (gone.length) cuts.unshift({ action: 'delete', table: t, id: o[t][0][0], ids: gone }); // rows leave one tab only after they're in the other
 				const rows = o[t].slice(1).filter((x) => key(a.get(String(x[0]))) !== key(b.get(String(x[0]))));
-				if (rows.length || !R[t].length) ops.push({ action: 'save', table: t, headers: o[t][0], formats: fm(t), rows });
+				if (rows.length || (!R[t].length && !ARCH[t])) ops.push({ action: 'save', table: t, headers: o[t][0], formats: fm(t), rows });
 			}
 			for (const t of ['Lithologies', 'Sync'])
 				if (norm(o[t]) !== norm(R[t])) ops.push({ action: 'replace', table: t, headers: o[t][0], formats: fm(t), rows: o[t].slice(1) });
@@ -2740,7 +2817,7 @@
 				formats: head.map((k, i) => (k === 'Project' ? '@' : i > 1 ? '0.0%' : i ? '0' : '@')),
 				rows: o.Percent.slice(1).map((x) => [...x, ...old.map(() => '')]),
 			});
-			return this.call({ ops });
+			return this.call({ ops: [...ops, ...cuts] });
 		},
 	};
 	const why = (e) =>
@@ -2769,9 +2846,16 @@
 		try {
 			const R = await T.read();
 			if (S.sh !== w) return;
-			const ch = absorb(R),
-				at = S.ch,
-				o = sheets();
+			let ch = absorb(R);
+			const more = needArch(R);
+			if (more) {
+				const A = await T.arch();
+				if (S.sh !== w) return;
+				ch = absorbArch(A) || ch;
+				Object.assign(R, A);
+			}
+			const at = S.ch,
+				o = sheets(more);
 			if (ch) redraw();
 			if (!same2(o, R)) await T.write(o, R);
 			S.sa = at;
@@ -3171,7 +3255,7 @@
 		[
 			'proj',
 			'Projects',
-			`<ul class="hl"><li>Tap the project name at the top to switch. The sample list, Summary and printing then cover only that project.</li><li>To compare, tick two or more there and choose Show together, or pick All projects. Summary then puts them side by side.</li><li>Each project has its own prefix, target, default name and pebble size, in Setup. The lithology list is shared by all of them.</li><li>Two projects can use the same sample numbers.</li><li>When a project is finished, archive it in Setup. That hides it but keeps every sample.</li></ul>`,
+			`<ul class="hl"><li>Tap the project name at the top to switch. The sample list, Summary and printing then cover only that project.</li><li>To compare, tick two or more there and choose Show together, or pick All projects. Summary then puts them side by side.</li><li>Each project has its own prefix, target, default name and pebble size, in Setup. The lithology list is shared by all of them.</li><li>Two projects can use the same sample numbers.</li><li>When a project is finished, archive it in Setup. That hides it but keeps every sample. In a Google Sheet, its rows move to the “Archived” tabs, so syncing stays quick.</li></ul>`,
 		],
 		[
 			'move',

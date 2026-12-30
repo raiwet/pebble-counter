@@ -589,3 +589,84 @@ test('Excel can hold one project, each separately, or all of them', async ({ pag
 	await other.setInputFiles('#file', { name: 'x.xlsx', mimeType: '', buffer: await readFile(path) });
 	await expect.poll(async () => (await state(other))?.samples.filter(s => s.no).map(s => [s.no, s.project]).sort()).toEqual([['A-1', 'Recon Till Sampling Proj.'], ['A-1', 'South/East']]);
 });
+
+test('archived projects move to their own tabs, which a sync then leaves alone', async ({ page, device }) => {
+	await sheet.reset();
+	const key = await sheet.key();
+	const pulls = [], writes = [];
+	const watch = p => p.on('request', q => { try { const b = JSON.parse(q.postData()); if (b.pull) pulls.push(b.pull.join()); if (b.ops) writes.push(b.ops.map(o => o.action + ' ' + o.table).join()); } catch {} });
+	watch(page);
+	const rows = async name => ((await sheet.dump())[name]?.cells || (await sheet.dump())[name] || []).slice(1).filter(r => r.some(c => c !== '')).length;
+	const setArchived = async (p, name) => { await p.click('#pj'); if (await p.locator('#pjl summary').count()) await p.click('#pjl summary'); await p.click(`#pjl [data-p="${name}"]`); await p.click('nav [data-v=setup]'); await p.click('#parc'); };
+	await connect(page, key);
+	await page.click('nav [data-v=count]');
+	await page.fill('#f-no', 'A-1');
+	await tap(page, 'Granite', 'Rounded');
+	await project(page, 'Old');
+	await page.fill('#f-no', 'A-1');
+	await tap(page, 'Diorite', 'Angular');
+	await syncNow(page);
+	expect(pulls.join()).not.toContain('Archived');  // never archived anything, so never looked for
+	expect(await rows('Samples')).toBe(2);
+	const other = await device();
+	watch(other);
+	await connect(other, key);
+
+	await setArchived(page, 'Old');
+	await syncNow(page);
+	expect([await rows('Samples'), await rows('Counts'), await rows('Archived samples'), await rows('Archived counts')]).toEqual([1, 1, 1, 1]);
+	await syncNow(other);
+	expect((await state(other)).projects.find(q => q.name === 'Old').archived).toBe(true);
+	expect((await samples(other)).length).toBe(2);
+
+	// from here an ordinary count never opens the archived tabs, on either device
+	pulls.length = 0; writes.length = 0;
+	await tap(page, 'Granite', 'Rounded');
+	await syncNow(page);
+	await syncNow(other);
+	expect(pulls.length).toBeGreaterThan(1);
+	expect(pulls.join() + writes.join()).not.toContain('Archived');
+
+	// a new device still gets everything
+	const third = await device();
+	await connect(third, key);
+	expect(await samples(third)).toEqual(await samples(page));
+
+	// a change to an archived sample made on one device reaches the others
+	await other.click('#pj');
+	await other.click('#pjl summary');
+	await other.click('#pjl [data-p="Old"]');
+	await tap(other, 'Diorite', 'Angular');
+	await syncNow(other);
+	await syncNow(page);
+	expect((await state(page)).samples.find(s => s.project === 'Old').c.L2[0]).toBe(2);
+	expect([await rows('Samples'), await rows('Archived samples')]).toEqual([1, 1]);
+
+	// brought back, and then archived again while another device has added to it
+	await setArchived(page, 'Old');
+	await syncNow(page);
+	expect([await rows('Samples'), await rows('Counts'), await rows('Archived samples'), await rows('Archived counts')]).toEqual([2, 2, 0, 0]);
+	await syncNow(other);
+	await other.click('#sda');
+	await other.fill('#f-no', 'A-2');
+	await tap(other, 'Diorite', 'Angular');
+	await setArchived(page, 'Old');
+	await syncNow(page);
+	await syncNow(other);
+	await syncNow(page);
+	expect(await samples(page)).toEqual(await samples(other));
+	expect((await samples(page)).length).toBe(3);
+	expect([await rows('Samples'), await rows('Archived samples')]).toEqual([1, 2]);
+
+	// a move cut short halfway (counts gone, sample row still there) loses nothing
+	const before = JSON.stringify(await sheet.dump());
+	await syncNow(page);
+	await syncNow(other);
+	expect(JSON.stringify(await sheet.dump())).toBe(before);
+	const uid = (await state(page)).samples.find(s => s.project !== 'Old').uid;
+	await page.evaluate(([url, body]) => fetch(url, { method: 'POST', body }), [await page.evaluate(k => JSON.parse(localStorage.getItem(k)).sh.url, KEY), JSON.stringify({ key, ops: [{ action: 'delete', table: 'Counts', id: 'Sample ID', ids: [uid] }] })]);
+	expect(await rows('Counts')).toBe(0);
+	await syncNow(page);
+	expect((await samples(page)).find(s => s[1].L8)[1].L8[3]).toBe(2);
+	expect(await rows('Counts')).toBe(1);
+});
