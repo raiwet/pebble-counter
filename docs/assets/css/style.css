@@ -428,15 +428,6 @@ header .w h1 {
 	fill: var(--book);
 	fill-rule: evenodd;
 }
-#dlc {
-	flex: none;
-}
-#dlc .pi {
-	display: block;
-	margin: 0;
-	width: 20px;
-	height: 20px;
-}
 .gm .b {
 	width: 100%;
 	font-weight: 400;
@@ -1275,9 +1266,6 @@ input.att {
 .fon {
 	background-color: var(--tint);
 }
-#fpk[aria-pressed='true'] {
-	background: var(--tint);
-}
 .fd3 {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1308,25 +1296,45 @@ input.att {
 	background: var(--soft);
 }
 .hdn > :not(.ac) {
-	opacity: 0.5;
+	opacity: 0.42;
+}
+.loff > input,
+.loff > .as {
+	opacity: 0.45;
+}
+@media (pointer: coarse) {
+	.pr1[data-po] {
+		cursor: pointer;
+	}
+}
+@media (hover: hover) {
+	.pr1[data-po]:hover {
+		background: color-mix(in srgb, var(--soft) 60%, var(--bg));
+	}
 }
 .sno:focus-visible {
 	outline: 2px solid var(--ink);
 	outline-offset: 2px;
 	border-radius: 2px;
 }
-.ib .pi {
-	margin-right: 6px;
-	width: 19px;
-	height: 19px;
+.ib {
+	flex: none;
+	min-width: 46px;
+	padding-inline: 9px;
+	text-align: center;
 }
-@media (max-width: 480px) {
-	dialog .ib .lb {
-		display: none;
-	}
-	dialog .ib .pi {
-		margin-right: 0;
-	}
+.ib .pi {
+	display: block;
+	margin: 0 auto !important;
+	width: 20px !important;
+	height: 20px !important;
+}
+.ib .ct {
+	margin-left: 6px;
+}
+.ib:has(.ct) .pi {
+	display: inline-block;
+	vertical-align: -5px;
 }
 @media (hover: hover) {
 	.sm[data-u]:hover {
@@ -1454,30 +1462,8 @@ dialog .frw {
 	margin: 0;
 }
 .sm .ib {
-	padding-inline: 11px;
-}
-.sm .ib .lb {
-	display: none;
-}
-.sm .ib .pi {
-	margin: 0;
-}
-@media (min-width: 1160px) {
-	.sm,
-	.smh {
-		grid-template-columns: 30px minmax(0, 1.9fr) 88px 88px 74px minmax(0, 2.3fr) 200px;
-	}
-	.sm .ib {
-		flex: 1;
-		padding-inline: 8px;
-		white-space: nowrap;
-	}
-	.sm .ib .lb {
-		display: inline;
-	}
-	.sm .ib .pi {
-		margin-right: 6px;
-	}
+	min-width: 0;
+	flex: 1;
 }
 .sm {
 	border-bottom: 1px solid var(--rule);
@@ -2563,7 +2549,7 @@ button.hd:hover {
 }
 @media (min-width: 900px) and (pointer: fine) {
 	.ls {
-		grid-template-columns: 30px 76px 1.3fr 1.3fr 84px;
+		grid-template-columns: 30px 76px 1.3fr 1.3fr 46px;
 	}
 	.ls .hd {
 		display: block;
@@ -3002,8 +2988,6 @@ button.hd:hover {
 	}
 	#ks {
 		display: block;
-		flex: none;
-		order: 3;
 	}
 	#ks .pi,
 	#geo .pi {
@@ -3017,8 +3001,25 @@ button.hd:hover {
 	#end .row {
 		flex-wrap: wrap;
 	}
-	#pr {
-		flex: 1;
+}
+.tri {
+	flex: 1 1 auto;
+	display: flex;
+	gap: 6px;
+}
+.tri .b {
+	flex: 1 1 46px;
+}
+#next {
+	flex: 1000 1 155px;
+	white-space: nowrap;
+}
+#end .row {
+	gap: 8px;
+}
+@media (max-width: 899px) {
+	.tri {
+		gap: 8px;
 	}
 }
 @media (min-width: 1120px) {
@@ -3043,9 +3044,6 @@ button.hd:hover {
 	#rp #end {
 		padding-block: 0 18px;
 		border-bottom: 1px solid var(--rule);
-	}
-	#next {
-		width: 100%;
 	}
 }
 .bar .lc {

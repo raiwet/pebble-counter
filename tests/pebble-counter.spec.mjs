@@ -1192,14 +1192,14 @@ test('ticked projects are archived or deleted without a second list', async ({ p
 	const tick = async (...n) => { await page.click('#pj'); for (const b of await page.locator('[data-t]').all()) await b.setChecked(n.includes(await b.getAttribute('data-t'))); };
 	const names = async () => (await state(page)).projects.map(q => q.name + (q.archived ? '*' : '')).sort();
 	await tick('A', 'B');
-	await expect(page.locator('#pja')).toHaveText('Archive 2');
+	await expect(page.locator('#pja')).toHaveAttribute('aria-label', 'Archive 2');
 	await page.click('#pja');
 	await expect(page.locator('#dlg')).toBeHidden();
 	expect(await names()).toEqual(['A*', 'B*', 'C', 'Recon Till Sampling Proj.']);
 	await page.click('#pj');
 	await page.click('#pjl summary');
 	await page.check('[data-t="A"]');
-	await expect(page.locator('#pja')).toHaveText('Bring back 1');
+	await expect(page.locator('#pja')).toHaveAttribute('aria-label', 'Bring back 1');
 	await page.click('#pja');
 	expect(await names()).toEqual(['A', 'B*', 'C', 'Recon Till Sampling Proj.']);
 	await tick('A', 'C');
@@ -1423,7 +1423,8 @@ test('samples can be hidden and shown again, and open with a double-click', asyn
 	await page.click('#bz');
 	await expect(page.locator('#ban')).toBeHidden();
 	await page.click('[aria-label="Hide EXAMPLE-02"]');
-	await expect(page.locator('#slist .sm')).toHaveCount(14);
+	await expect(page.locator('#slist .sm')).toHaveCount(15);  // still listed, fainter
+	await expect(page.locator('#slist .hdn')).toHaveCount(1);
 	await page.dblclick('.sm:has-text("EXAMPLE-04") .tp');
 	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-04');
 	await expect(page.locator('.sr')).toHaveCount(14);
@@ -1433,10 +1434,8 @@ test('samples can be hidden and shown again, and open with a double-click', asyn
 	await page.reload();
 	await expect(page.locator('#ban')).toBeHidden();
 	await page.click('nav [data-v=samples]');
-	await page.click('#fpk');
-	await expect(page.locator('#slist .sm')).toHaveCount(15);
 	await page.click('[aria-label="Show EXAMPLE-02"]');
-	await expect(page.locator('#fpk')).toBeHidden();
+	await expect(page.locator('#slist .hdn')).toHaveCount(0);
 	await expect(page.locator('#slist .sm')).toHaveCount(15);
 });
 
@@ -1459,4 +1458,20 @@ test('every pop-up has an X in the corner', async ({ page }) => {
 		await x.click();
 		await expect(page.locator('#dlg')).toBeHidden();
 	}
+});
+
+test('a button that is only an icon says what it does', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=samples]');
+	await page.click('[data-ex]');
+	for (const v of ['count', 'samples', 'summary', 'setup']) {
+		await page.click(`nav [data-v=${v}]`);
+		expect(await page.evaluate(() => [...document.querySelectorAll('button.ib')].filter(b => b.offsetParent && !(b.getAttribute('aria-label') && b.title)).map(b => b.outerHTML.slice(0, 80)))).toEqual([]);
+	}
+	// Setup: double-click a project to open it, and hide a lithology with the eye
+	await page.dblclick('.pr1[data-po="Recon Till Sampling Proj."] .dim');
+	await expect(page.locator('#pjn')).toHaveText('Recon Till Sampling Proj.');
+	await page.click('[aria-label="Hide Diorite"]');
+	await expect(page.locator('[aria-label="Show Diorite"]')).toBeVisible();
+	await page.click('nav [data-v=summary]');
 });

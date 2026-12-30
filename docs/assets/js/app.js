@@ -6,7 +6,7 @@
 		SN = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
 	const KEY = 'pebble-counter-v1',
 		uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-	const VERSION = '0.15'; // shown in Setup; CHANGELOG.md says what each one changed
+	const VERSION = '0.16'; // shown in Setup; CHANGELOG.md says what each one changed
 	const today = () => {
 		const d = new Date();
 		return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -221,7 +221,9 @@
 			const n = nhid();
 			return (
 				(S.f ? `<div class="frw"><span>Filtered: ${esc(ftxt())}</span><button class="b" data-cf="1">Clear filter</button></div>` : '') +
-				(n ? `<div class="frw hd2"><span>${htxt(n)}</span><button class="b" data-uh="1">Show</button></div>` : '')
+				(n
+					? `<div class="frw hd2"><span>${htxt(n)}</span><button class="b ib" data-uh="1" aria-label="Show hidden samples" title="Show them again">${SHOWI}</button></div>`
+					: '')
 			);
 		};
 	const renew = () => {
@@ -236,7 +238,6 @@
 		go(view);
 	};
 	const which = () => (S.f ? 'All filtered samples' : nhid() ? 'All samples that aren’t hidden' : 'All samples');
-	let peek = false; // Samples is listing the hidden ones too
 	function setFilter(f) {
 		S.f = f && (f.by || f.a || f.b) ? f : null;
 		renew();
@@ -244,10 +245,7 @@
 	function hide(ids, on = true) {
 		const was = S.hid || [];
 		S.hid = on ? [...new Set([...was, ...ids])] : was.filter((u) => !ids.includes(u));
-		if (!S.hid.length) {
-			delete S.hid;
-			peek = false;
-		}
+		if (!S.hid.length) delete S.hid;
 		renew();
 		if (on)
 			toast(
@@ -352,7 +350,6 @@
 	function setScope(names, v = view) {
 		ed = undefined;
 		S.f = null;
-		peek = false;
 		S.sc = names;
 		if (names?.length === 1) S.cp = names[0];
 		settle();
@@ -1692,7 +1689,7 @@
 	};
 
 	/* ---------- samples and setup ---------- */
-	const rowsOf = () => allv().filter((s) => used(s) && (fits(s) || (peek && hidn(s) && fits1(s))));
+	const rowsOf = () => allv().filter((s) => used(s) && (fits(s) || (hidn(s) && fits1(s)))); // hidden ones stay here, fainter, and leave everything else
 	const TRASH =
 			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 7h15M9.500 7V4h5v3M6.500 7l.8 13h9.400l.8-13M10.300 11v5.500M13.700 11v5.500" stroke-linecap="round"/></svg>',
 		HIDEI =
@@ -1701,13 +1698,14 @@
 			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12c1-2.500 4-6.500 9-6.500s8 4 9 6.500c-1 2.500-4 6.500-9 6.500S4 14.500 3 12zM12 14.800a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600z" stroke-linecap="round"/></svg>',
 		ARCHI =
 			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 4.500h17V9h-17zM5 9v10.500h14V9M10 13h4" stroke-linecap="round"/></svg>',
-		lab = (t) => `<span class="lb">${t}</span>`;
+		UNDOI =
+			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5L4 9.500 8.500 14M4.500 9.500H14a5 5 0 0 1 0 10h-3.500" stroke-linecap="round"/></svg>',
+		XI = '<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>',
+		GOI =
+			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12h15M13 5.500l6.500 6.500-6.500 6.500" stroke-linecap="round"/></svg>';
 	function samples() {
-		if (!nhid()) peek = false;
 		const every = allv().filter(used),
 			a = rowsOf(),
-			n = got().length,
-			nh = every.filter((s) => hidn(s) && fits1(s)).length,
 			many = shown().length > 1,
 			k = [...new Set(shown().map((q) => q.sort || 'added'))],
 			k1 = k.length > 1 ? '' : k[0];
@@ -1729,13 +1727,13 @@
 								.slice(0, 3)
 								.map(([l, v]) => esc(l.name) + ' ' + Math.round((v / t) * 100) + '%')
 								.join(', ') || '<span class="dim">Not started</span>'
-						}</div><div class="row ac"><button class="b ib" data-h="${esc(s.uid)}" aria-label="${h ? 'Show' : 'Hide'} ${nm}" title="${h ? 'Show again' : 'Hide from the lists'}">${h ? SHOWI + lab('Show') : HIDEI + lab('Hide')}</button><button class="b ib" data-d="${esc(s.uid)}" aria-label="Delete ${nm}" title="Delete">${TRASH}${lab('Delete')}</button></div></div>`;
+						}</div><div class="row ac"><button class="b ib" data-h="${esc(s.uid)}" aria-label="${h ? 'Show' : 'Hide'} ${nm}" title="${h ? 'Show again' : 'Hide from the lists'}">${h ? SHOWI : HIDEI}</button><button class="b ib" data-d="${esc(s.uid)}" aria-label="Delete ${nm}" title="Delete">${TRASH}</button></div></div>`;
 					})
 					.join('')
 			: every.length
-				? `<p>${S.f ? 'No samples match this filter.' : 'Every sample is hidden.'}</p>`
+				? '<p>No samples match this filter.</p>'
 				: `<p>Samples you count are listed here. To see a finished workbook first, load 15 made-up samples.</p><button class="b" data-ex="1">Load example samples</button>`;
-		$('srow').hidden = every.length < 2 && !S.f && !nh;
+		$('srow').hidden = every.length < 2 && !S.f;
 		$('ssel').innerHTML =
 			(k.length > 1 ? '<option value="">Different in each project</option>' : '') +
 			Object.entries(SO)
@@ -1743,16 +1741,9 @@
 				.join('');
 		$('ssel').value = k.length > 1 ? '' : k[0];
 		$('fbt').classList.toggle('fon', !!S.f);
-		$('fs').innerHTML =
-			(S.f ? `<span>${esc(ftxt())}: ${n} of ${every.length}</span><button class="b" data-cf="1">Clear filter</button>` : '') +
-			(nh
-				? `<button class="b" id="fpk" aria-pressed="${peek}">${peek ? `Hide ${nh === 1 ? 'it' : 'them'} again` : `See ${nh} hidden`}</button>`
-				: '');
-		if (nh)
-			$('fpk').onclick = () => {
-				peek = !peek;
-				samples();
-			};
+		$('fs').innerHTML = S.f
+			? `<span>${esc(ftxt())}: ${a.length} of ${every.length}</span><button class="b" data-cf="1">Clear filter</button>`
+			: '';
 		smark();
 	}
 	const openS = (u) => {
@@ -1901,7 +1892,11 @@
 		}
 		if (b.classList.contains('hd')) return;
 		if (b.dataset.ex) return example();
-		if (b.dataset.h) return hide([b.dataset.h], !hidn({ uid: b.dataset.h }));
+		if (b.dataset.h) {
+			const u = b.dataset.h;
+			hide([u], !hidn({ uid: u }));
+			return $('slist').querySelector(`[data-h="${u}"]`)?.focus();
+		}
 		if (b.dataset.d) remove([S.samples.find((x) => x.uid === b.dataset.d)]);
 	};
 	// asks, deletes one or many, then offers Undo
@@ -2576,7 +2571,7 @@
 			on = (q) => shown().includes(q);
 		const row = (q) => {
 			const x = q.name === E;
-			return `<div class="pe ${x ? 'ed' : ''}"><div class="pr1"><div><b>${esc(q.name)}</b>${pill(q)}<span class="dim">${cnt(q)}</span></div>${isSole(q) ? '' : `<button class="b" data-po="${esc(q.name)}">Open</button>`}<button class="b" data-pe="${esc(q.name)}" aria-expanded="${x}">${x ? 'Close' : 'Edit'}</button></div>${x ? fields(q) : ''}</div>`;
+			return `<div class="pe ${x ? 'ed' : ''}"><div class="pr1" data-po="${esc(q.name)}" title="${isSole(q) || matchMedia('(pointer:coarse)').matches ? '' : 'Double-click to open'}"><div><b class="sno" tabindex="0" role="link">${esc(q.name)}</b>${pill(q)}<span class="dim">${cnt(q)}</span></div><button class="b ib" data-pe="${esc(q.name)}" aria-expanded="${x}" aria-label="${x ? 'Close' : 'Edit'} ${esc(q.name)}" title="${x ? 'Close' : 'Edit'}">${x ? XI : PENC}</button></div>${x ? fields(q) : ''}</div>`;
 		};
 		const live = az().filter((q) => !q.archived),
 			old = az().filter((q) => q.archived);
@@ -2586,11 +2581,21 @@
 				? `<details ${old.some((q) => q.name === E || on(q)) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>`
 				: '');
 	}
+	const openP = (e) => {
+		const x = !e.target.closest('button') && e.target.closest('.pr1');
+		if (x && !(S.sc?.length === 1 && S.sc[0] === x.dataset.po)) {
+			setScope([x.dataset.po]);
+			toast(`${x.dataset.po} is open.`);
+		}
+	};
+	$('plist').ondblclick = openP;
+	$('plist').onkeydown = (e) => {
+		if (e.key === 'Enter' && e.target.classList.contains('sno')) openP(e);
+	};
 	$('plist').onclick = (e) => {
 		const b = e.target.closest('button');
-		if (!b) return;
-		if (b.dataset.po) {
-			setScope([b.dataset.po]);
+		if (!b) {
+			if (matchMedia('(pointer:coarse)').matches) openP(e);
 			return;
 		}
 		const n = b.dataset.pe;
@@ -2606,7 +2611,7 @@
 	}
 	const lrow = (l, i) => {
 		const n = l || { id: 'X', code: '', name: '', ask: '' };
-		return `<div class="ls ${l ? '' : 'gh'}" ${l ? `data-i="${i}"` : ''}>${HDB(n.name || n.code || 'this lithology')}<input data-f="code" value="${esc(n.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(n.name)}" aria-label="Lithology name" placeholder="${l ? 'Lithology name' : 'Add a lithology'}"><label class="as"><span>Comment reminder</span><input data-f="ask" value="${esc(n.ask)}" placeholder="Such as colour" aria-label="Comment reminder"></label><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button>${n.id[0] === 'X' && !S.samples.some((s) => (s.c[n.id] && sum(s.c[n.id])) || s.n[n.id]) ? '<button class="b" data-a="rm">Remove</button>' : `<button class="b" data-a="off">${n.off ? 'Show' : 'Hide'}</button>`}</div></div>`;
+		return `<div class="ls ${l ? '' : 'gh'} ${n.off ? 'loff' : ''}" ${l ? `data-i="${i}"` : ''}>${HDB(n.name || n.code || 'this lithology')}<input data-f="code" value="${esc(n.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(n.name)}" aria-label="Lithology name" placeholder="${l ? 'Lithology name' : 'Add a lithology'}"><label class="as"><span>Comment reminder</span><input data-f="ask" value="${esc(n.ask)}" placeholder="Such as colour" aria-label="Comment reminder"></label><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button>${n.id[0] === 'X' && !S.samples.some((s) => (s.c[n.id] && sum(s.c[n.id])) || s.n[n.id]) ? '<button class="b ib" data-a="rm" aria-label="Remove" title="Remove">' + TRASH + '</button>' : `<button class="b ib" data-a="off" aria-label="${n.off ? 'Show' : 'Hide'} ${esc(n.name)}" title="${n.off ? 'Show again' : 'Hide from the grid'}">${n.off ? SHOWI : HIDEI}</button>`}</div></div>`;
 	};
 	function llist() {
 		$('llist').innerHTML =
@@ -3185,7 +3190,12 @@
 			document.body.append(E);
 		} else MAP.hold.replaceWith(E);
 		E.classList.toggle('fs', on);
-		mq('#mf').textContent = on ? 'Close' : 'Full screen';
+		{
+			const b = mq('#mf');
+			b.innerHTML = on ? XI : 'Full screen';
+			b.classList.toggle('ib', on);
+			b.setAttribute('aria-label', on ? 'Close full screen' : 'Full screen');
+		}
 		const m = MAP.m;
 		mq('#mc').classList.toggle('nodrag', !on && MAP.touch);
 		if (MAP.touch) m.dragging[on ? 'enable' : 'disable']();
@@ -3194,7 +3204,7 @@
 		mq('#mf').focus();
 	};
 	MAP.el.addEventListener('click', (e) => {
-		if (e.target.id === 'mf') return mfull(!MAP.el.classList.contains('fs'));
+		if (e.target.closest?.('#mf')) return mfull(!MAP.el.classList.contains('fs'));
 		const u = e.target.dataset?.ms;
 		if (!u) return;
 		if (MAP.el.classList.contains('fs')) mfull(false);
@@ -3269,7 +3279,7 @@
   <div><h3>Shape, all samples together</h3>${sh.map((v, k) => (v ? bar(SN[k], v, N) : '')).join('')}
   <h3>Compare samples</h3><label>Lithology<select id="cl">${li.map((x) => `<option value="${esc(x.l.id)}" ${x.l.id === pickL ? 'selected' : ''}>${esc(x.l.name)}</option>`).join('')}</select></label><p class="dim" style="margin:8px 0 4px">The longest bar is the highest share. Tap a sample to open it.</p><div id="cmp"></div></div></div>
   <h3>Shape by lithology</h3><p class="dim" style="margin-top:0">Share of each lithology’s pebbles. Small totals can swing a lot.</p><table id="shp" class="shp"><thead><tr><th>Lithology</th>${SH.map((x, k) => `<th title="${SN[k]}">${x}</th>`).join('')}<th>Total</th></tr></thead><tbody>${li.map((x) => `<tr><th scope="row">${esc(x.l.name)}</th>${x.sh.map((v) => `<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(14 + (v / x.n) * 61)}%,var(--bg))` : ''}">${v ? Math.round(pc(v, x.n)) + '%' : ''}</td>`).join('')}<td>${x.n}</td></tr>`).join('')}</tbody></table>
-  ${todo.length ? `<h3>Needs attention</h3><p class="dim" style="margin-top:0">Open a sample and what needs fixing is highlighted for a few seconds.</p>${todo.map(([s, w]) => `<div class="fx"><span><b>${esc(s.no || 'No number')}</b><br><span class="dim">${esc(w.join(', '))}</span></span><button class="b" data-o="${esc(s.uid)}" data-fix="1">Open</button></div>`).join('')}` : ''}`;
+  ${todo.length ? `<h3>Needs attention</h3><p class="dim" style="margin-top:0">Open a sample and what needs fixing is highlighted for a few seconds.</p>${todo.map(([s, w]) => `<div class="fx"><span><b>${esc(s.no || 'No number')}</b><br><span class="dim">${esc(w.join(', '))}</span></span><button class="b ib" data-o="${esc(s.uid)}" data-fix="1" aria-label="Open ${esc(s.no || 'this sample')}" title="Open">${GOI}</button></div>`).join('')}` : ''}`;
 		const cmp = () => {
 			const v = ss.map((s) => [s, sum(s.c[pickL]), total(s)]),
 				mx = Math.max(...v.map((x) => pc(x[1], x[2]))) || 1;
@@ -3382,7 +3392,7 @@
 		banner();
 	};
 	$('llist').onclick = (e) => {
-		const a = e.target.dataset.a;
+		const a = e.target.closest('[data-a]')?.dataset.a;
 		if (!a || !e.target.closest('[data-i]')) return;
 		const i = +e.target.closest('.ls').dataset.i,
 			l = S.lith[i];
@@ -3408,6 +3418,7 @@
 		lch();
 		setup();
 		banner();
+		if (a === 'off') $('llist').querySelector(`[data-i="${i}"] [data-a=off]`)?.focus();
 	};
 	$('laz').onclick = () => {
 		const old = [...S.lith];
@@ -3616,7 +3627,7 @@
 				$('pjs').textContent = `Show these ${n} together`;
 				const t = ticks().map(PJ);
 				const ib = (b, i, w) => {
-					b.innerHTML = i + lab(w) + (n ? ` <span class="ct">${n}</span>` : '');
+					b.innerHTML = i + (n ? ` <span class="ct">${n}</span>` : '');
 					b.title = w;
 					b.setAttribute('aria-label', w + (n ? ' ' + n : ''));
 				};
@@ -5207,12 +5218,12 @@
 		[
 			'proj',
 			'Projects',
-			`<ul class="hl"><li>Tap the project name at the top to switch. The sample list, Summary and printing then cover only that project.</li><li>To compare, tick two or more there and choose Show together, or pick All projects. Summary then puts them side by side.</li><li>Setup lists every project. Edit one there to change its name, prefix, target, default name and pebble size. The lithology list is shared by all of them.</li><li>Two projects can use the same sample numbers.</li><li>When a project is finished, tick it in the project list and choose Archive, or use Setup. That hides it but keeps every sample. In a Google Sheet, its rows move to the “Archived” tabs, so syncing stays quick.</li></ul>`,
+			`<ul class="hl"><li>Tap the project name at the top to switch. The sample list, Summary and printing then cover only that project.</li><li>To compare, tick two or more there and choose Show together, or pick All projects. Summary then puts them side by side.</li><li>Setup lists every project. Double-click one to open it, or tap it on a phone. The pencil lets you change its name, prefix, target, default name and pebble size. The lithology list is shared by all of them.</li><li>Two projects can use the same sample numbers.</li><li>When a project is finished, tick it in the project list and choose Archive, or use Setup. That hides it but keeps every sample. In a Google Sheet, its rows move to the “Archived” tabs, so syncing stays quick.</li></ul>`,
 		],
 		[
 			'move',
 			'Moving between samples',
-			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or choose New at the top of it.</li><li><b>Order:</b> in Samples, sort the list or drag it into an order of your own. The list beside Count and the arrows follow it.</li><li><b>Filter:</b> in Samples, choose Filter to pick one or more people, and a month, a year or any two dates. Count, Summary, printing and CSV downloads then cover only those samples, until you choose Clear filter.</li><li><b>Hide:</b> Hide in Samples takes one sample out of those same places without deleting it. Choose See hidden there to bring it back. Hiding stays on this device.</li><li>Export to Excel, the Google Sheet and the workbook always have everything, filtered and hidden samples included.</li><li><b>Open a sample from Samples:</b> double-click it, or tap it on a phone.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
+			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or choose New at the top of it.</li><li><b>Order:</b> in Samples, sort the list or drag it into an order of your own. The list beside Count and the arrows follow it.</li><li><b>Filter:</b> in Samples, choose Filter to pick one or more people, and a month, a year or any two dates. Count, Summary, printing and CSV downloads then cover only those samples, until you choose Clear filter.</li><li><b>Hide:</b> the eye in Samples takes a sample out of Count, Summary, printing and CSV downloads without deleting it. It stays in the Samples list, fainter, so you can bring it back the same way. Hiding only applies on this device.</li><li>Export to Excel, the Google Sheet and the workbook always have everything, filtered and hidden samples included.</li><li><b>Open a sample from Samples:</b> double-click it, or tap it on a phone.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
 		],
 		[
 			'nos',

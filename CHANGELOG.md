@@ -2,6 +2,12 @@
 
 The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
 
+## 0.16 (2026-12-30)
+
+- Print, undo, archive, delete, edit, hide, show and close are icons. Rest the mouse on one to see its name.
+- Hidden samples stay in the Samples list in a fainter colour, and are left out of Count, Summary and printouts.
+- In Setup, double-click a project to open it, or tap it on a phone.
+
 ## 0.15 (2026-12-30)
 
 - Each sample has a date collected, usually from an import, and a date logged, which fills in when counting starts. Both can be edited, and both are in the Google Sheet, Excel, CSV and printouts. An imported column called Date is now read as the date collected.

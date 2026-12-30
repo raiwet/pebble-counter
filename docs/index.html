@@ -88,11 +88,11 @@
 						<div id="sdf"></div>
 						<div id="sdb">
 							<b></b
-							><button id="sdp" class="b site">
+							><button id="sdp" class="b ib site" aria-label="Print" title="Print">
 								<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
-									<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
-								>Print</button
-							><button id="sdd" class="b" aria-label="Delete the selected samples" title="Delete">
+									<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" />
+								</svg></button
+							><button id="sdd" class="b ib" aria-label="Delete the selected samples" title="Delete">
 								<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
 									<path d="M4.500 7h15M9.500 7V4h5v3M6.500 7l.8 13h9.400l.8-13M10.300 11v5.500M13.700 11v5.500" stroke-linecap="round" />
 								</svg>
@@ -186,7 +186,11 @@
 								<div id="tally">
 									<div id="tot" class="big">0</div>
 									<div id="last" aria-live="polite"></div>
-									<button id="undo" class="b" disabled>Undo</button>
+									<button id="undo" class="b ib" aria-label="Undo" title="Undo" disabled>
+										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+											<path d="M8.500 5L4 9.500 8.500 14M4.500 9.500H14a5 5 0 0 1 0 10h-3.500" stroke-linecap="round" />
+										</svg>
+									</button>
 								</div>
 								<div id="prog"><i style="width: 0"></i></div>
 								<div id="ctl">
@@ -211,20 +215,23 @@
 								<label>Sample remarks<textarea id="f-remarks" rows="2"></textarea></label>
 								<div class="row" style="margin-top: 12px">
 									<button id="next" class="b p" aria-pressed="false" title="Its count becomes the full number of pebbles for this sample">
-										Mark as completed</button
-									><button id="ks" class="b ksb" aria-label="Shortcuts" title="Shortcuts (press ?)">
-										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
-											<path d="M2.500 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.500 14.200h9" stroke-linecap="round" />
-										</svg></button
-									><button id="pr" class="b site">
-										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
-											<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
-										>Print</button
-									><button id="dlc" class="b" aria-haspopup="dialog" aria-label="Download CSV" title="Download CSV">
-										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
-											<path d="M12 3.500v11.500M7 10.500l5 5 5-5M4 16v4.500h16V16" stroke-linecap="round" />
-										</svg>
+										Mark as completed
 									</button>
+									<div class="tri">
+										<button id="pr" class="b ib site" aria-label="Print" title="Print">
+											<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+												<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" />
+											</svg></button
+										><button id="dlc" class="b ib" aria-haspopup="dialog" aria-label="Download CSV" title="Download CSV">
+											<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+												<path d="M12 3.500v11.500M7 10.500l5 5 5-5M4 16v4.500h16V16" stroke-linecap="round" />
+											</svg></button
+										><button id="ks" class="b ib ksb" aria-label="Shortcuts" title="Shortcuts (press ?)">
+											<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+												<path d="M2.500 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.500 14.200h9" stroke-linecap="round" />
+											</svg>
+										</button>
+									</div>
 								</div>
 							</div>
 						</section>
@@ -240,10 +247,10 @@
 				<div id="sh" class="vh">
 					<h2>Samples</h2>
 					<button id="add" class="b p">New sample</button
-					><button id="ps" class="b site">
+					><button id="ps" class="b ib site" aria-label="Print" title="Print">
 						<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
-							<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
-						>Print</button
+							<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" />
+						</svg></button
 					><button class="b ksb ksv" aria-label="Shortcuts" title="Shortcuts (press ?)">
 						<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
 							<path d="M2.500 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.500 14.200h9" stroke-linecap="round" />
@@ -265,10 +272,10 @@
 			<main id="v-summary" class="w" hidden>
 				<div class="vh">
 					<h2>Summary</h2>
-					<button id="pv" class="b site">
+					<button id="pv" class="b ib site" aria-label="Print" title="Print">
 						<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
-							<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
-						>Print</button
+							<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" />
+						</svg></button
 					><button class="b ksb ksv" aria-label="Shortcuts" title="Shortcuts (press ?)">
 						<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
 							<path d="M2.500 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.500 14.200h9" stroke-linecap="round" />
@@ -297,18 +304,20 @@
 				<p id="xls" role="status"></p>
 				<section id="pset">
 					<h3>Projects</h3>
-					<p class="dim">Open a project to work in it. Edit changes what its new samples start with.</p>
+					<p class="dim">
+						Double-click a project to open it, or tap it on a phone. The pencil changes its name and what its new samples start with.
+					</p>
 					<div id="plist"></div>
 					<div class="row">
 						<button id="pnew" class="b">New project</button
-						><button id="parc" class="b ib">
+						><button id="parc" class="b ib" aria-label="Archive projects" title="Archive projects">
 							<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
-								<path d="M3.500 4.500h17V9h-17zM5 9v10.500h14V9M10 13h4" stroke-linecap="round" /></svg
-							>Archive</button
-						><button id="pdel" class="b ib">
+								<path d="M3.500 4.500h17V9h-17zM5 9v10.500h14V9M10 13h4" stroke-linecap="round" />
+							</svg></button
+						><button id="pdel" class="b ib" aria-label="Delete projects" title="Delete projects">
 							<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
-								<path d="M4.500 7h15M9.500 7V4h5v3M6.500 7l.8 13h9.400l.8-13M10.300 11v5.500M13.700 11v5.500" stroke-linecap="round" /></svg
-							>Delete
+								<path d="M4.500 7h15M9.500 7V4h5v3M6.500 7l.8 13h9.400l.8-13M10.300 11v5.500M13.700 11v5.500" stroke-linecap="round" />
+							</svg>
 						</button>
 					</div>
 				</section>
@@ -323,7 +332,9 @@
 				<div id="sv"></div>
 				<section>
 					<h3>Lithologies</h3>
-					<div class="row"><button id="laz" class="b">Sort A to Z</button><button id="ladd" class="b">Add lithology</button></div>
+					<div class="row">
+						<button id="laz" class="b" aria-label="Sort A to Z">Sort A → Z</button><button id="ladd" class="b">Add lithology</button>
+					</div>
 					<p class="dim">
 						<b>Comment reminder</b> is what should be written down for that lithology, such as colour for siltstone. If you count one
 						without a comment, the reminder shows in red under its name. Leave it blank for no reminder. Hidden rows keep any counts they
