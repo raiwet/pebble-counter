@@ -1180,6 +1180,23 @@
 		},
 		shut = () => D.close();
 	const GR = ['Fine grained', 'Medium grained', 'Coarse grained'];
+	// Clicking outside a pop-up closes it. A comment or a project's details are kept, the same as Save or Done.
+	{
+		const out = (e) => {
+			const b = D.getBoundingClientRect();
+			return e.target === D && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom);
+		};
+		let dn = false;
+		D.addEventListener('pointerdown', (e) => {
+			dn = out(e);
+		});
+		D.addEventListener('click', (e) => {
+			if (!dn || !out(e)) return;
+			dn = false;
+			const b = $('nok') || $('ez');
+			b ? b.click() : shut();
+		});
+	}
 	function note(id) {
 		const l = L(id),
 			s = cur(),
@@ -1206,7 +1223,7 @@
 							.filter(Boolean)
 							.join(', ')
 					: ''
-			}</p></div><button id="nc" aria-label="Close without saving">×</button></div>
+			}</p></div><button id="nc" aria-label="Close without saving" title="Close without saving">×</button></div>
   <div class="db" tabindex="-1"><h3 class="yc">Your comment for this sample</h3><label for="nt" class="dim">${l.ask ? 'Note the ' + esc(l.ask.toLowerCase()) : 'Optional'}</label><textarea id="nt" rows="2" placeholder="Type, or tap the words below">${esc(s.n[id])}</textarea>
   ${seen.length ? `<h3>Used on other samples</h3><div class="cs">${seen.map((x, i) => `<button class="chip" data-i="${i}">${esc(x)}</button>`).join('')}</div>` : ''}
   ${chips('Colour', g ? g.C.split('|') : ['White', 'Grey', 'Black', 'Pink', 'Red', 'Green', 'Brown'])}${g?.n ? '' : chips('Grain size', GR)}${g ? chips('Features', g.F.split('|')) : ''}

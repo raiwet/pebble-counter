@@ -948,3 +948,33 @@ test('Rusted becomes Oxidized with its counts, and an unused Mafic volcanic goes
 	expect(names).not.toContain('Mafic volcanic');
 	expect(names).not.toContain('Rusted');
 });
+
+test('clicking outside a pop-up closes it, and keeps a comment', async ({ page }) => {
+	await open(page);
+	const dlg = page.locator('#dlg');
+	await page.click('#pj');
+	await page.click('#dlg h2'); // inside, and its empty edge, leave it open
+	const box = await dlg.boundingBox();
+	await page.mouse.click(box.x + 6, box.y + 6);
+	await expect(dlg).toBeVisible();
+	await page.mouse.click(box.x - 40, box.y + 40);
+	await expect(dlg).toBeHidden();
+	await page.click('#pj');
+	await page.click('#pjw');
+	await page.fill('#n-n', 'Half typed');
+	const name = await page.locator('#n-n').boundingBox();
+	await page.mouse.move(name.x + 60, name.y + 10); // selecting text and letting go outside isn't a click outside
+	await page.mouse.down();
+	await page.mouse.move(5, name.y + 10);
+	await page.mouse.up();
+	await expect(dlg).toBeVisible();
+	await page.mouse.click(5, 400);
+	await expect(dlg).toBeHidden();
+	expect(await page.locator('#pjn').innerText()).not.toContain('Half');
+	await page.click('.nm:has-text("Granite")');
+	await page.fill('#nt', 'pink');
+	await page.mouse.click(5, 400);
+	await expect(dlg).toBeHidden();
+	await page.fill('#f-no', 'A-1');
+	expect((await state(page)).samples[0].n.L8).toBe('pink');
+});

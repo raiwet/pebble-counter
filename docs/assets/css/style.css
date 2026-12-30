@@ -466,19 +466,19 @@ header .w h1 {
 }
 .pe .pr1 b,
 .pjr b {
-	margin-right: 4px;
+	margin-right: 9px;
 }
 .act {
 	display: inline-block;
-	padding: 0 9px;
+	padding: 0 7px;
 	border: 1px solid light-dark(#8a6d00, #c9a93a);
 	border-radius: 99px;
 	background: var(--tint);
 	color: light-dark(#6b5300, #f0d47a);
-	font-size: 13px;
-	font-weight: 600;
-	line-height: 20px;
-	vertical-align: 1px;
+	font-size: 11.5px;
+	font-weight: 400;
+	line-height: 16px;
+	vertical-align: 1.5px;
 	white-space: nowrap;
 	text-decoration: none;
 }
