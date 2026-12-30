@@ -1642,6 +1642,9 @@ test('on a phone the pages line up, and the sample pop-up looks like the list be
 	await page.tap('#pl .sr');
 	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-07');
 	await page.tap('#pick');
+	const [button, box] = [await page.locator('#pn').boundingBox(), await page.locator('dialog[open]').boundingBox()];  // in the lower right
+	expect(box.x + box.width - button.x - button.width).toBeLessThan(20);
+	expect(box.y + box.height - button.y - button.height).toBeLessThan(20);
 	await page.tap('#pn');
 	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-16');
 	await c.close();

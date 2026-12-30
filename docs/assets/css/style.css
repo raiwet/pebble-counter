@@ -3349,14 +3349,11 @@ dialog.spk > * {
 .spk .dh span {
 	flex: 1;
 }
-.spk #pn {
-	width: auto;
-	height: auto;
-	margin: 0;
-	padding: 8px 14px;
-	border: 1px solid var(--ink);
-	background: var(--ink);
-	font-size: 16px;
+#pnf {
+	display: flex;
+	justify-content: flex-end;
+	padding: 12px 16px;
+	border-top: 1px solid var(--rule);
 }
 #px {
 	flex: none;

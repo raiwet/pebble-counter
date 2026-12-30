@@ -243,7 +243,7 @@ $('pick').onclick = () => {
 	const V = countList(),
 		many = shownProjects().length > 1;
 	openDialog(
-		`<div class="dh"><h2>Samples</h2><span class="dim">${sampleCountLabel()}</span><button class="b p" id="pn" ${hasBlankSample() ? 'disabled' : ''}>New sample</button><button id="px" aria-label="Close" title="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div id="pf">${filterNotice()}<input id="pq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false"></div><div id="pl"></div>`,
+		`<div class="dh"><h2>Samples</h2><span class="dim">${sampleCountLabel()}</span><button id="px" aria-label="Close" title="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div id="pf">${filterNotice()}<input id="pq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false"></div><div id="pl"></div><div id="pnf"><button class="b p" id="pn" ${hasBlankSample() ? 'disabled' : ''}>New sample</button></div>`,
 		1,
 	);
 	dialog.classList.add('spk');
