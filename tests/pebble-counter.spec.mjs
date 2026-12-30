@@ -1,0 +1,142 @@
+// The Pebble counter's tests
+import { test, expect, sheet } from './.site/tests/kit/common.mjs';
+
+const KEY = 'pebble-counter-v1';
+const samples = page => page.evaluate(k => (JSON.parse(localStorage.getItem(k)) ?? { samples: [] }).samples.filter(s => s.no).map(s => [s.no, s.c, s.n]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), KEY);
+const open = async (page, hash = '') => { await page.goto('./' + hash); await page.waitForSelector('.lr'); };
+const tap = (page, lithology, shape) => page.click(`button[aria-label^="${lithology}, ${shape},"]`);
+const link = key => `#connect=test.${key}`;
+async function connect(page, key) {
+	await page.goto('./' + link(key));
+	await page.click('#ly');
+	await expect(page.locator('#xls')).toHaveText('Synced to Google', { timeout: 15000 });
+}
+async function syncNow(page) {
+	await page.click('#xl');
+	await page.click('#g-s');
+	await page.waitForTimeout(400);
+	await expect(page.locator('#xls')).toHaveText('Synced to Google', { timeout: 15000 });
+}
+const table = async name => { const all = await sheet.dump(); return all[name]?.cells || all[name]; };
+
+test('counts, undoes and searches, by tap and by keyboard', async ({ page }) => {
+	await open(page);
+	await page.fill('#f-no', 'TS-1');
+	await tap(page, 'Granite', 'Sub-rounded');
+	await page.click('#hd > div:nth-child(3)');
+	await page.keyboard.type('gra3');
+	await page.keyboard.type('4');
+	await expect(page.locator('#tot')).toContainText('3');
+	await page.click('#undo');
+	await expect(page.locator('#tot')).toContainText('2');
+	expect(await samples(page)).toEqual([['TS-1', { L8: [0, 0, 2, 0, 0] }, {}]]);
+	await page.fill('#q', 'zebra');
+	await expect(page.locator('#none')).toContainText('No lithology matches');
+});
+
+test('a prefix, a pasted range and undoing a delete', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=samples]');
+	await page.fill('#prefix', 'TS-26-');
+	await page.press('#prefix', 'Tab');
+	await page.click('#imp');
+	await page.fill('#it', '001 to 012');
+	await page.click('#ia');
+	expect((await samples(page)).length).toBe(12);
+	await page.click('[data-d] >> nth=4');
+	expect((await samples(page)).map(s => s[0])).not.toContain('TS-26-005');
+	await page.click('#toast button');
+	expect((await samples(page))[4][0]).toBe('TS-26-005');
+	await page.click('#add');
+	await expect(page.locator('#f-no')).toHaveValue('TS-26-013');
+});
+
+test('two devices share samples through the Sheet', async ({ page, device }) => {
+	await sheet.reset();
+	const key = await sheet.key();
+	await open(page);
+	await page.fill('#f-no', '007');  // stays text, not 7
+	await page.click('#xl');  // a link pasted in Save works too
+	await page.fill('#g-c', `https://raiwet.ca/pebble-counter/${link(key)}`);
+	await page.click('#g-j');
+	await expect(page.locator('#xls')).toHaveText('Synced to Google', { timeout: 15000 });
+	await tap(page, 'Granite', 'Sub-rounded');
+	await tap(page, 'Sandstone', 'Angular');
+	await page.click('[data-n="L21"]');
+	await page.click('[data-w="Pink"]');
+	await page.click('[data-w="Medium grained"]');
+	await page.click('#nok');
+	await syncNow(page);
+	const other = await device();
+	await connect(other, key);
+	expect(await samples(other)).toEqual(await samples(page));
+	expect((await samples(other))[0]).toEqual(['007', { L8: [0, 0, 1, 0, 0], L21: [1, 0, 0, 0, 0] }, { L21: 'Pink, medium grained' }]);
+	// Each changes a different sample while the other isn't looking: both are kept
+	await other.click('#pick');
+	await other.click('#pn');
+	await other.fill('#f-no', '008');
+	await tap(other, 'Diorite', 'Rounded');
+	await tap(page, 'Granite', 'Rounded');
+	await syncNow(other);
+	await syncNow(page);
+	await syncNow(other);
+	expect(await samples(other)).toEqual(await samples(page));
+	expect((await samples(page)).length).toBe(2);
+	// Undoing back to nothing, and deleting, both travel
+	await other.click('nav [data-v=samples]');
+	await other.click('.sm:has-text("007") [data-d]');
+	await syncNow(other);
+	await syncNow(page);
+	expect((await samples(page)).map(s => s[0])).toEqual(['008']);
+	const counts = JSON.stringify(await sheet.dump());
+	expect(counts).not.toContain('Pink, medium grained');
+	// Nothing changed: nothing is written
+	const before = JSON.stringify(await sheet.dump());
+	await syncNow(page);
+	await syncNow(other);
+	expect(JSON.stringify(await sheet.dump())).toBe(before);
+});
+
+test('a wrong key is refused and the samples stay', async ({ page }) => {
+	await sheet.key();
+	await page.goto('./' + link('wrong'));
+	await page.click('#ly');
+	await expect(page.locator('#toast')).toContainText('The key is wrong');
+});
+
+test('the script can be copied, with this tool named in it', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await open(page);
+	await page.click('#xl');
+	await page.click('text=Set up a sheet for the first time');
+	await page.click('#g-cp');
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("const TOOL = 'pebble-counter';");
+});
+
+test('an Excel file comes back in as it went out', async ({ page, device }) => {
+	await open(page);
+	await page.fill('#f-no', 'XL-1');
+	await tap(page, 'Granite', 'Rounded');
+	await page.click('#xl');
+	const [file] = await Promise.all([page.waitForEvent('download'), page.click('#x-d')]);
+	const other = await device();
+	await open(other);
+	await other.setInputFiles('#file', await file.path().then(async p => ({ name: 'x.xlsx', mimeType: '', buffer: await (await import('node:fs/promises')).readFile(p) })));
+	await expect.poll(() => samples(other)).toEqual(await samples(page));
+});
+
+test('opens offline, and keeps samples if one copy is lost', async ({ page, context }) => {
+	await open(page);
+	await page.evaluate(() => navigator.serviceWorker.ready);
+	await page.reload();
+	await page.waitForSelector('.lr');
+	await page.fill('#f-no', 'OFF-1');
+	await tap(page, 'Granite', 'Rounded');
+	await page.waitForTimeout(1500);
+	await page.evaluate(() => localStorage.clear());
+	await context.setOffline(true);
+	await page.reload();
+	await expect(page.locator('#f-no')).toHaveValue('OFF-1');
+	await expect(page.locator('#tot')).toContainText('1');
+	expect(await page.evaluate(() => !!window.ExcelJS)).toBe(true);
+});

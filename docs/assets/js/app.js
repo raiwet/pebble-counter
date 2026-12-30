@@ -1,0 +1,2163 @@
+{
+	// Counting, samples, saving to Excel and syncing with the Google Sheet
+	const $ = (i) => document.getElementById(i),
+		esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+	const SH = ['ANG', 'S-A', 'S-R', 'RND', 'W-R'],
+		SN = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
+	const KEY = 'pebble-counter-v1',
+		uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+	const today = () => {
+		const d = new Date();
+		return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+	};
+	const blank = (o) => ({
+		uid: uid(),
+		no: '',
+		project: 'Recon Till Sampling Proj.',
+		date: '',
+		by: '',
+		remarks: '',
+		c: {},
+		n: {},
+		u: 0,
+		...o,
+	});
+	let S,
+		step = 1,
+		hist = [],
+		lastL = null,
+		hit = null,
+		view = 'count';
+	const fresh = () => {
+		const s = blank();
+		return {
+			lith: structuredClone(LITH),
+			target: 100,
+			samples: [s],
+			cur: s.uid,
+			del: {},
+			saved: 0,
+			ch: 0,
+			lu: 0,
+			prefix: '',
+			sort: 'form',
+		};
+	};
+	const read = () => {
+		try {
+			return JSON.parse(localStorage.getItem(KEY));
+		} catch {
+			return null;
+		}
+	};
+	let warned = 0;
+	const fix = (s) => {
+		if (Array.isArray(s.del)) s.del = Object.fromEntries(s.del.map((x) => [x, Date.now()]));
+		s.del ||= {};
+		s.sort ||= 'form';
+		s.prefix ??= '';
+		s.lu ??= 0;
+		return s;
+	};
+	let it,
+		kept = 0;
+	const persist = () => {
+		S.t = Date.now();
+		let ok = true;
+		try {
+			localStorage.setItem(KEY, JSON.stringify(S));
+		} catch {
+			ok = false;
+		}
+		clearTimeout(it);
+		it = setTimeout(
+			() =>
+				idb('readwrite', (s) => s.put(JSON.stringify(S), 's')).then(
+					() => {
+						if (!kept++) navigator.storage?.persist?.().catch(() => {});
+					},
+					() => {
+						if (!ok && !warned++) lost();
+					},
+				),
+			250,
+		);
+	};
+	const lost = () => {
+		{
+			toast('This browser is not keeping counts between visits. Save before you close the page.');
+		}
+	};
+	const cur = () => S.samples.find((s) => s.uid === S.cur) || S.samples[0];
+	const sum = (a) => (a || []).reduce((x, y) => x + y, 0),
+		total = (s) => Object.values(s.c).reduce((x, a) => x + sum(a), 0);
+	const used = (s) => total(s) || s.no || s.remarks || Object.values(s.n).some(Boolean);
+	const act = () => S.lith.filter((l) => l.name && !l.off),
+		L = (id) => S.lith.find((l) => l.id === id);
+	const SRT = { form: 'Form order', az: 'A to Z', most: 'Most counted' };
+	const sorted = () => {
+		const a = act(),
+			s = cur();
+		return S.sort === 'az'
+			? a.sort((x, y) => x.name.localeCompare(y.name))
+			: S.sort === 'most'
+				? a.sort((x, y) => sum(s.c[y.id]) - sum(s.c[x.id]))
+				: a;
+	};
+	const top = (s) =>
+		S.lith
+			.map((l) => [l, sum(s.c[l.id])])
+			.filter((x) => x[1])
+			.sort((a, b) => b[1] - a[1]);
+	const touch = (s) => {
+		s.u = Math.max(Date.now(), s.u + 1);
+		S.ch = Date.now();
+		persist();
+		status();
+		queue();
+	};
+	let tt;
+	const toast = (m, lab, fn) => {
+		const T = $('toast');
+		T.textContent = m;
+		if (lab) {
+			const b = document.createElement('button');
+			b.textContent = lab;
+			b.onclick = () => {
+				T.hidden = true;
+				fn();
+			};
+			T.append(b);
+		}
+		T.hidden = false;
+		clearTimeout(tt);
+		tt = setTimeout(() => (T.hidden = true), lab ? 12000 : 5000);
+	};
+
+	/* ---------- counting ---------- */
+	function log(lid, k, d = step, un) {
+		const s = cur(),
+			a = s.c[lid] || (s.c[lid] = [0, 0, 0, 0, 0]),
+			was = a[k];
+		a[k] = Math.max(0, was + d);
+		const real = a[k] - was;
+		if (!real) return toast('That cell is already at zero.');
+		if (!s.date) {
+			s.date = today();
+			$('f-date').value = s.date;
+		}
+		if (!un) {
+			hist.push([s.uid, lid, k, real]);
+			if (hist.length > 500) hist.shift();
+			lastL = lid;
+		}
+		touch(s);
+		cells();
+		$('last').innerHTML =
+			(un ? 'Undid ' : real < 0 ? 'Removed ' : real > 1 ? 'Added ' + real + ' × ' : '') + esc(L(lid).name) + '<span>' + SN[k] + '</span>';
+		const b = document.querySelector(`[data-c="${lid}.${k}"]`);
+		if (b) {
+			b.classList.add('fl');
+			setTimeout(() => b.classList.remove('fl'), 220);
+		}
+		navigator.vibrate?.(12);
+		if (!un && S.target && real > 0 && total(s) >= S.target && total(s) - real < S.target) toast(`Target of ${S.target} reached.`);
+	}
+	function undo() {
+		const h = hist.pop();
+		if (!h) return;
+		if (S.cur !== h[0] && S.samples.some((s) => s.uid === h[0])) {
+			S.cur = h[0];
+			count();
+		}
+		if (cur().uid === h[0]) log(h[1], h[2], -h[3], true);
+		cells();
+	}
+	const missing = (s) => S.lith.filter((l) => l.ask && sum(s.c[l.id]) && !s.n[l.id]);
+	function count() {
+		const s = cur();
+		for (const f of ['no', 'project', 'date', 'by', 'remarks']) $('f-' + f).value = s[f] || '';
+		$('hd').innerHTML =
+			`<div><button id="srt" aria-label="Sort lithologies, now ${SRT[S.sort]}">Lithology<small>${SRT[S.sort]}</small></button></div>` +
+			SH.map((h, i) => `<div title="${SN[i]}"><kbd>${i + 1}</kbd>${h}</div>`).join('') +
+			'<div style="align-self:end">Tot.</div>';
+		$('grid').innerHTML =
+			sorted()
+				.map(
+					(l) =>
+						`<div class="g lr" data-l="${esc(l.id)}"><button class="nm" data-n="${esc(l.id)}"></button>${SH.map((_, k) => `<button data-c="${esc(l.id)}.${k}"></button>`).join('')}<div class="rt"></div></div>`,
+				)
+				.join('') + '<div id="none" hidden></div>';
+		$('last').textContent = '';
+		cells();
+		filter();
+		banner();
+	}
+	function cells() {
+		const s = cur(),
+			t = total(s);
+		document.querySelectorAll('.lr').forEach((r) => {
+			const l = L(r.dataset.l),
+				a = s.c[l.id] || [],
+				n = s.n[l.id],
+				need = l.ask && sum(a) && !n;
+			const m = l.name.match(/^(.*?)\s*(\(.*\))?$/);
+			r.children[0].innerHTML = `${esc(m[1])}<small class="${need ? 'need' : ''}">${n ? esc(n) : need ? 'Add: ' + esc(l.ask.toLowerCase()) : `<span class="cd">${esc(l.code)} </span>${esc(m[2] || '')}`}</small>`;
+			r.children[0].setAttribute('aria-label', l.name + ', description and comment');
+			for (let k = 0; k < 5; k++) {
+				const b = r.children[k + 1],
+					v = a[k] || 0;
+				b.textContent = v || '';
+				b.classList.toggle('on', v > 0);
+				b.setAttribute('aria-label', `${l.name}, ${SN[k]}, ${v}`);
+			}
+			r.children[6].textContent = sum(a) || '';
+		});
+		$('tot').innerHTML = t + (S.target ? `<small> / ${S.target}</small>` : '');
+		$('prog').firstChild.style.width = (S.target ? Math.min(100, (t / S.target) * 100) : 0) + '%';
+		$('undo').disabled = !hist.length;
+		bar2();
+		const bar = (n, v) =>
+			`<div class="bar"><span>${esc(n)}</span><b>${v} (${Math.round((v / t) * 100)}%)</b><i style="width:${(v / t) * 100}%"></i></div>`;
+		$('sum').innerHTML = t
+			? '<h2>Lithology</h2><div>' +
+				top(s)
+					.map(([l, v]) => bar(l.name, v))
+					.join('') +
+				'</div><h2>Shape</h2><div>' +
+				SH.map((_, k) =>
+					bar(
+						SN[k],
+						Object.values(s.c).reduce((x, a) => x + a[k], 0),
+					),
+				).join('') +
+				'</div>'
+			: '<h2>Lithology</h2><p class="dim">The breakdown builds here as you count.</p>';
+	}
+	function filter() {
+		const q = $('q').value.trim().toLowerCase();
+		hit = null;
+		let best = 9;
+		document.querySelectorAll('.lr').forEach((r) => {
+			const l = L(r.dataset.l),
+				n = l.name.toLowerCase(),
+				c = l.code.toLowerCase();
+			const k = !q
+				? 9
+				: c === q
+					? 0
+					: n.startsWith(q)
+						? 1
+						: c.startsWith(q)
+							? 2
+							: n.split(/[\s/(-]+/).some((w) => w.startsWith(q))
+								? 3
+								: n.includes(q)
+									? 4
+									: 9;
+			r.hidden = !!q && k === 9;
+			r.classList.remove('hit');
+			if (k < best) {
+				best = k;
+				hit = l.id;
+			}
+		});
+		if (hit) document.querySelector(`.lr[data-l="${hit}"]`).classList.add('hit');
+		const no = $('none'),
+			nf = !!q && !hit;
+		no.hidden = !nf;
+		$('grid').style.minHeight = q ? '100vh' : '';
+		if (nf) {
+			no.innerHTML = `<p>No lithology matches “${esc($('q').value.trim())}”</p><div class="row"><button class="b" data-cl="1">Clear search</button><button class="b" data-ad="1">Add it as a lithology</button></div>`;
+		}
+	}
+	const pull = () => {
+		$('scr').scrollTop = $('lay').offsetTop;
+	};
+	$('q').oninput = () => {
+		filter();
+		pull();
+	};
+	$('q').onfocus = () => {
+		if ($('scr').scrollTop > $('lay').offsetTop) pull();
+	};
+	$('hd').onclick = (e) => {
+		if (!e.target.closest('#srt')) return;
+		const k = Object.keys(SRT);
+		S.sort = k[(k.indexOf(S.sort) + 1) % 3];
+		persist();
+		count();
+	};
+	$('q').onkeydown = (e) => {
+		if (/^[1-5]$/.test(e.key) && !e.ctrlKey && !e.metaKey) {
+			e.preventDefault();
+			const q = $('q').value.trim(),
+				l = q ? hit : lastL;
+			if (!l) return toast(q ? 'No lithology matches “' + q + '”.' : 'Type a lithology first.');
+			log(l, e.key - 1);
+			$('q').value = '';
+			filter();
+		} else if (e.key === 'Escape') {
+			$('q').value = '';
+			filter();
+		}
+	};
+	document.addEventListener('keydown', (e) => {
+		if (view !== 'count' || $('dlg').open) return;
+		const inp = /INPUT|TEXTAREA/.test(e.target.tagName);
+		if ((e.ctrlKey || e.metaKey) && e.key === 'z' && (!inp || (e.target === $('q') && !$('q').value))) {
+			e.preventDefault();
+			return undo();
+		}
+		if (
+			/^Arrow(Left|Right)$/.test(e.key) &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			!e.altKey &&
+			!e.shiftKey &&
+			(!inp || (e.target === $('q') && !$('q').value))
+		) {
+			e.preventDefault();
+			return move(e.key === 'ArrowLeft' ? -1 : 1);
+		}
+		if (!inp && !e.ctrlKey && !e.metaKey && !e.altKey && /^[a-z1-5]$/i.test(e.key)) {
+			$('q').focus({ preventScroll: true });
+			if (/[1-5]/.test(e.key)) {
+				e.preventDefault();
+				$('q').onkeydown(e);
+			}
+		}
+	});
+	$('grid').onclick = (e) => {
+		const b = e.target.closest('button');
+		if (!b) return;
+		if (b.dataset.cl) {
+			$('q').value = '';
+			filter();
+			return $('q').focus();
+		}
+		if (b.dataset.ad) {
+			let n = $('q').value.trim();
+			n = n[0].toUpperCase() + n.slice(1);
+			S.lith.push({ id: 'X' + uid(), code: '', name: n, ask: '', off: false });
+			lch();
+			$('q').value = '';
+			count();
+			$('q').value = n;
+			filter();
+			return toast(n + ' added to the list.');
+		}
+		if (b.dataset.n) return note(b.dataset.n);
+		const [l, k] = b.dataset.c.split('.');
+		log(l, +k);
+		if ($('q').value) {
+			$('q').value = '';
+			filter();
+		}
+	};
+	const setStep = (n) => {
+		step = n;
+		document.querySelectorAll('#step button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.s === n));
+		$('grid').classList.toggle('rm', n < 0);
+	};
+	$('step').onclick = (e) => e.target.dataset.s && setStep(+e.target.dataset.s);
+	$('undo').onclick = undo;
+	for (const f of ['no', 'project', 'date', 'by', 'remarks'])
+		$('f-' + f).oninput = (e) => {
+			const s = cur();
+			if (f === 'no') delete s.auto;
+			s[f] = f === 'no' ? e.target.value.trim() : e.target.value;
+			touch(s);
+			bar2();
+		};
+	$('f-no').onchange = () => {
+		if (dup(cur())) toast('Another sample already uses this number.');
+	};
+	const dup = (s) => s.no && S.samples.some((o) => o !== s && o.no.toLowerCase() === s.no.toLowerCase());
+
+	/* ---------- moving between samples ---------- */
+	const ic = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+	function bar2() {
+		const s = cur(),
+			i = S.samples.indexOf(s),
+			n = S.samples.length,
+			end = i === n - 1;
+		$('pick').innerHTML =
+			`<b><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></b><span>${total(s)}${S.target ? ' / ' + S.target : ''} pebbles, sample ${i + 1} of ${n}</span>`;
+		$('prev').disabled = !i;
+		const f = $('fwd');
+		f.disabled = end && !used(s);
+		f.innerHTML = ic(end ? 'M12 4v16M4 12h16' : 'M9 4l8 8-8 8');
+		f.setAttribute('aria-label', end ? 'Start next sample' : 'Next sample');
+		f.title = end ? 'Start next sample' : 'Next sample';
+		const m = $('meta').classList.contains('open');
+		$('more').innerHTML = (m ? 'Hide details' : 'Details') + `<small>${esc([s.by, s.date, s.project].filter(Boolean).join(', '))}</small>`;
+		$('more').setAttribute('aria-expanded', m);
+	}
+	function show(id) {
+		S.cur = id;
+		persist();
+		setStep(1);
+		lastL = null;
+		$('q').value = '';
+		count();
+		if (S.ch > (S.sa || 0) || (H && perm && dirty())) queue();
+	}
+	function move(d) {
+		const i = S.samples.indexOf(cur()) + d;
+		if (i < 0) return;
+		if (i < S.samples.length) show(S.samples[i].uid);
+		else if (used(cur())) {
+			check(start);
+		}
+	}
+	$('prev').onclick = () => move(-1);
+	$('fwd').onclick = () => move(1);
+	$('more').onclick = () => {
+		$('meta').classList.toggle('open');
+		bar2();
+	};
+	$('pick').onclick = () => {
+		open(
+			`<h2>Go to sample</h2>${S.samples.length > 8 ? '<input id="pq" placeholder="Find a sample number" aria-label="Find a sample number" autocomplete="off" style="margin-top:12px">' : ''}<div id="pl"></div><div class="row"><button class="b p" id="pn" ${used(S.samples.at(-1)) ? '' : 'disabled'}>New sample</button><button class="b" id="pc">Close</button></div>`,
+		);
+		const draw = () => {
+			const q = ($('pq')?.value || '').toLowerCase();
+			$('pl').innerHTML =
+				S.samples
+					.filter((s) => s.no.toLowerCase().includes(q))
+					.map(
+						(s) =>
+							`<button class="pk" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''}><span>${esc(s.no || 'No sample number')}</span><span>${total(s)}${S.target ? ' / ' + S.target : ''}</span></button>`,
+					)
+					.join('') || '<p class="dim">No sample matches.</p>';
+		};
+		draw();
+		$('pl').querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
+		if ($('pq')) $('pq').oninput = draw;
+		$('pl').onclick = (e) => {
+			const b = e.target.closest('.pk');
+			if (b) {
+				shut();
+				show(b.dataset.u);
+			}
+		};
+		$('pc').onclick = shut;
+		$('pn').onclick = () => {
+			shut();
+			start();
+		};
+	};
+
+	/* ---------- dialogs ---------- */
+	const D = $('dlg'),
+		open = (h, lg) => {
+			D.innerHTML = h;
+			D.onclick = null;
+			D.className = lg ? 'lg' : '';
+			if (!D.open) D.showModal();
+		},
+		shut = () => D.close();
+	const GR = ['Fine grained', 'Medium grained', 'Coarse grained'];
+	function note(id) {
+		const l = L(id),
+			s = cur(),
+			g = GUIDE[id],
+			a = s.c[id] || [],
+			t = sum(a),
+			seen = [
+				...new Set(
+					S.samples
+						.filter((x) => x !== s)
+						.map((x) => x.n[id])
+						.filter(Boolean),
+				),
+			].slice(-6);
+		const chips = (n, x) =>
+			x.length
+				? `<h3>${n}</h3><div class="cs">${x.map((c) => `<button class="chip" data-w="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('')}</div>`
+				: '';
+		open(
+			`<div class="dh"><div><h2>${esc(l.name)}</h2><p class="dim">${esc(l.code)}${l.code ? ', ' : ''}${t} in this sample${
+				t
+					? ': ' +
+						SH.map((h, k) => (a[k] ? a[k] + ' ' + h : ''))
+							.filter(Boolean)
+							.join(', ')
+					: ''
+			}</p></div><button id="nc" aria-label="Close without saving">×</button></div>
+  <div class="db" tabindex="-1">${g ? `<p class="lk">${g.k}</p>` : ''}<label for="nt">Comment${l.ask ? ' (' + esc(l.ask.toLowerCase()) + ')' : ''}</label><textarea id="nt" rows="2" placeholder="Type, or tap the words below">${esc(s.n[id])}</textarea>
+  ${seen.length ? `<h3>Used on other samples</h3><div class="cs">${seen.map((x, i) => `<button class="chip" data-i="${i}">${esc(x)}</button>`).join('')}</div>` : ''}
+  ${chips('Colour', g ? g.C.split('|') : ['White', 'Grey', 'Black', 'Pink', 'Red', 'Green', 'Brown'])}${g?.n ? '' : chips('Grain size', GR)}${g ? chips('Features', g.F.split('|')) : ''}
+  <div class="gd"><h3>What to look for</h3>${g ? `<dl><dt>Colour</dt><dd>${g.c}</dd><dt>Minerals</dt><dd>${g.m}</dd><dt>Telling it apart</dt><dd>${g.t}</dd></dl>` : '<p class="dim">No description for this one yet. </p>'}
+  ${l.tip ? `<dl><dt>Your added tip</dt><dd>${esc(l.tip)}</dd></dl>` : ''}
+  <details><summary>${l.tip ? 'Edit your tip' : 'Add your own tip'}</summary><p class="dim">Adds to this description, so it shows whenever anyone opens ${esc(l.name)}. Use the comment box above for this sample only.</p><textarea id="tip" rows="3" aria-label="Your own tip">${esc(l.tip)}</textarea></details></div></div>
+  <div class="df"><button class="b p" id="nok">Save</button><button class="b" id="nx">Cancel</button></div>`,
+			1,
+		);
+		const N = $('nt'),
+			words = () =>
+				N.value
+					.split(',')
+					.map((x) => x.trim())
+					.filter(Boolean),
+			same = (x, y) => x.toLowerCase() === y.toLowerCase();
+		const known = [...(g ? (g.C + '|' + g.F).split('|') : []), ...GR, 'White', 'Grey', 'Black', 'Pink', 'Red', 'Green', 'Brown'],
+			low = (x) => (/^[A-Z][^a-z]/.test(x) ? x : x[0].toLowerCase() + x.slice(1));
+		const tidy = (w) =>
+			w
+				.map((x, i) => {
+					const k = known.find((y) => same(y, x));
+					return !k ? x : i ? low(k) : k;
+				})
+				.join(', ');
+		const mark = () => {
+			const w = words();
+			D.querySelectorAll('[data-w]').forEach((b) =>
+				b.setAttribute(
+					'aria-pressed',
+					w.some((x) => same(x, b.dataset.w)),
+				),
+			);
+		};
+		mark();
+		N.oninput = mark;
+		D.querySelector('.db').scrollTop = 0;
+		if (matchMedia('(pointer:fine)').matches) N.focus();
+		else D.querySelector('.db').focus();
+		D.onclick = (e) => {
+			const b = e.target.closest('.chip');
+			if (!b) return;
+			if (b.dataset.i) N.value = seen[b.dataset.i];
+			else {
+				const w = words(),
+					i = w.findIndex((x) => same(x, b.dataset.w));
+				if (i < 0) w.push(b.dataset.w);
+				else w.splice(i, 1);
+				N.value = tidy(w);
+			}
+			mark();
+		};
+		$('nx').onclick = $('nc').onclick = shut;
+		$('nok').onclick = () => {
+			const v = N.value.trim(),
+				tip = $('tip').value.trim();
+			if (v !== (s.n[id] || '')) {
+				if (v) s.n[id] = v;
+				else delete s.n[id];
+				touch(s);
+			}
+			if (tip !== (l.tip || '')) {
+				l.tip = tip;
+				lch();
+			}
+			cells();
+			shut();
+		};
+	}
+	const inc = (n) => {
+		const m = n.match(/^(.*?)(\d+)(\D*)$/);
+		return m ? m[1] + String(+m[2] + 1).padStart(m[2].length, '0') + m[3] : '';
+	};
+	const RX = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	function nextNo() {
+		const pre = S.prefix || '';
+		let no;
+		if (pre) {
+			const m = S.samples
+				.map((s) => s.no.match(new RegExp('^' + RX(pre) + '(\\d+)$', 'i')))
+				.filter(Boolean)
+				.sort((a, b) => b[1] - a[1])[0];
+			no = m ? inc(m[0]) : pre + '001';
+		} else no = inc(cur().no);
+		while (no && S.samples.some((s) => s.no.toLowerCase() === no.toLowerCase())) no = inc(no);
+		return no;
+	}
+	function advance() {
+		const a = S.samples,
+			i = a.indexOf(cur()),
+			n = [...a.slice(i + 1), ...a.slice(0, i)].find((s) => s.no && !total(s));
+		if (!n) return start();
+		const p = cur();
+		if (!n.by) n.by = p.by;
+		if (!n.project) n.project = p.project;
+		show(n.uid);
+		$('scr').scrollTop = 0;
+		saveNow();
+	}
+	function start() {
+		const p = cur(),
+			no = nextNo();
+		const e = S.samples.find((s) => !used(s)),
+			s = e || blank();
+		Object.assign(s, { no, project: p.project, by: p.by, auto: 1 });
+		S.samples = S.samples.filter((x) => x !== s);
+		S.samples.push(s);
+		S.cur = s.uid;
+		touch(s);
+		setStep(1);
+		lastL = null;
+		go('count');
+		$('scr').scrollTop = 0;
+		saveNow();
+	}
+	const check = (done) => {
+		const s = cur(),
+			t = total(s),
+			w = [];
+		if (!s.no) w.push('No sample number');
+		if (dup(s)) w.push('Another sample has the same number');
+		if (!t) w.push('No pebbles counted');
+		else if (S.target && t < S.target) w.push(`${t} of ${S.target} pebbles counted`);
+		missing(s).forEach((l) => w.push(`${l.name}: ${l.ask.toLowerCase()} not noted`));
+		if (!w.length) return done();
+		open(
+			`<h2>Before you move on</h2><ul>${w.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="b p" id="gb">Go back and fix</button><button class="b" id="ga">Continue anyway</button></div>`,
+		);
+		$('gb').onclick = shut;
+		$('ga').onclick = () => {
+			shut();
+			done();
+		};
+	};
+	$('next').onclick = () => check(advance);
+
+	/* ---------- samples and setup ---------- */
+	function samples() {
+		const a = S.samples.filter(used);
+		$('prefix').value = S.prefix || '';
+		$('slist').innerHTML = a.length
+			? a
+					.map((s) => {
+						const t = total(s);
+						return `<div class="sm"><div><b>${esc(s.no || 'No number')}</b><div class="dim">${esc([s.date, s.by].filter(Boolean).join(', '))}${dup(s) ? ' <b style="color:var(--red)">Duplicate number</b>' : ''}</div></div><div class="big n">${t}</div><div class="tp">${
+							top(s)
+								.slice(0, 3)
+								.map(([l, v]) => esc(l.name) + ' ' + Math.round((v / t) * 100) + '%')
+								.join(', ') || '<span class="dim">Not started</span>'
+						}</div><div class="row ac"><button class="b" data-o="${esc(s.uid)}">Open</button><button class="b r" data-d="${esc(s.uid)}">Delete</button></div></div>`;
+					})
+					.join('')
+			: `<p>Samples you count are listed here. To see a finished workbook first, load three made-up samples.</p><button class="b" data-ex="1">Load example samples</button>`;
+	}
+	$('slist').onclick = (e) => {
+		const b = e.target.closest('button');
+		if (!b) return;
+		if (b.dataset.ex) return example();
+		if (b.dataset.o) {
+			S.cur = b.dataset.o;
+			persist();
+			return go('count');
+		}
+		const s = S.samples.find((x) => x.uid === b.dataset.d),
+			i = S.samples.indexOf(s),
+			c = S.cur;
+		drop([s]);
+		samples();
+		toast(`Deleted ${s.no || 'sample'} (${total(s)} pebbles).`, 'Undo', () => {
+			s.u = Math.max(Date.now(), (S.del[s.uid] || 0) + 1);
+			delete S.del[s.uid];
+			S.samples = S.samples.filter((x) => used(x) || S.samples.length > 1);
+			S.samples.splice(i, 0, s);
+			S.samples = [...S.samples.filter(used), ...S.samples.filter((x) => !used(x)).slice(0, 1)];
+			S.cur = S.samples.some((x) => x.uid === c) ? c : s.uid;
+			S.ch = Date.now();
+			persist();
+			status();
+			queue();
+			go(view);
+		});
+	};
+	function drop(a) {
+		S.samples = S.samples.filter((s) => !a.includes(s));
+		a.forEach((s) => (S.del[s.uid] = Math.max(Date.now(), s.u + 1)));
+		if (!S.samples.length) S.samples.push(blank());
+		if (!S.samples.some((s) => s.uid === S.cur)) S.cur = S.samples.at(-1).uid;
+		hist = hist.filter((h) => S.samples.some((s) => s.uid === h[0]));
+		S.ch = Date.now();
+		persist();
+		status();
+		queue();
+		banner();
+	}
+	$('add').onclick = start;
+	$('prefix').onchange = (e) => {
+		S.prefix = e.target.value.trim();
+		const s = cur();
+		if (S.prefix && (!used(s) || (s.auto && !total(s)))) {
+			s.no = '';
+			s.no = nextNo();
+			s.auto = 1;
+			touch(s);
+		}
+		lch();
+		samples();
+	};
+	/* list import: paste, type a range, pick or drop a file */
+	const expand = (t) =>
+		t
+			.split(/\r?\n/)
+			.flatMap((x) => (/\t|,|;/.test(x) ? x.split(/[\t,;]/) : [x]))
+			.map((x) => x.trim().replace(/^"|"$/g, '').trim())
+			.filter(Boolean)
+			.flatMap((x) => {
+				const m = x.match(/^(.*?)(\d+)\s*(?:to|-{2}|\.{2,}|–|—)\s*(.*?)(\d+)$/i);
+				if (!m || (m[3] && m[3].toLowerCase() !== m[1].toLowerCase()) || +m[4] < +m[2] || m[4] - m[2] > 2000) return [x];
+				return Array.from({ length: m[4] - m[2] + 1 }, (_, i) => m[1] + String(+m[2] + i).padStart(m[2].length, '0'));
+			});
+	const csv = (t) => {
+		const d = ['\t', ';', ','].map((c) => [t.split('\n')[0].split(c).length, c]).sort((a, b) => b[0] - a[0])[0][1],
+			o = [[]];
+		let c = '',
+			q = false;
+		for (let i = 0; i < t.length; i++) {
+			const x = t[i];
+			if (q) {
+				if (x === '"') {
+					if (t[i + 1] === '"') {
+						c += '"';
+						i++;
+					} else q = false;
+				} else c += x;
+			} else if (x === '"' && !c) q = true;
+			else if (x === d) {
+				o.at(-1).push(c);
+				c = '';
+			} else if (x === '\n') {
+				o.at(-1).push(c.replace(/\r$/, ''));
+				c = '';
+				o.push([]);
+			} else c += x;
+		}
+		if (c || o.at(-1).length) o.at(-1).push(c);
+		return o;
+	};
+	function importList(text = '', rows) {
+		let col = 0,
+			cols = [],
+			hd = false;
+		if (rows) {
+			const n = Math.max(0, ...rows.map((x) => x.length));
+			cols = [...Array(n).keys()].filter((i) => rows.some((x) => String(x[i] ?? '').trim()));
+			const hi = cols.find((i) => /sample/i.test(rows[0][i] ?? ''));
+			hd = hi != null || cols.some((i) => /^(no\.?|number|id|name|station|site)$/i.test(String(rows[0][i] ?? '').trim()));
+			col = hi ?? cols[0] ?? 0;
+		}
+		const pre = S.prefix;
+		open(`<h2>Import sample numbers</h2><p class="dim">Paste one per line, or type a range such as TS-001 to TS-050. You can also choose or drop an Excel, CSV or text file.</p>
+  ${cols.length > 1 ? `<label>Column with the sample numbers<select id="ic" style="width:100%;min-height:44px">${cols.map((i) => `<option value="${i}" ${i === col ? 'selected' : ''}>${esc(hd ? rows[0][i] || 'Column ' + (i + 1) : 'Column ' + (i + 1) + ': ' + rows[0][i])}</option>`).join('')}</select></label>` : ''}
+  <label style="margin-top:10px">Sample numbers<textarea id="it" rows="7" spellcheck="false" autocapitalize="off"></textarea></label>
+  ${pre ? `<label class="row" style="margin-top:8px"><input id="ip" type="checkbox" style="width:22px;min-height:22px;height:22px">Add ${esc(pre)} to numbers that don't have it</label>` : ''}
+  <p id="in" role="status" style="font-weight:600"></p><div class="row"><button class="b p" id="ia">Add</button><button class="b" id="if">Choose file</button><button class="b" id="ix">Cancel</button></div>`);
+		const fill = () => {
+			if (rows)
+				$('it').value = rows
+					.slice(hd ? 1 : 0)
+					.map((x) => String(x[+($('ic')?.value ?? col)] ?? '').trim())
+					.filter(Boolean)
+					.join('\n');
+		};
+		$('it').value = text;
+		fill();
+		const spare = !used(cur()) || (cur().auto && !total(cur()) && !cur().remarks && !Object.keys(cur().n).length) ? cur() : null;
+		let hand = false;
+		const list = () => {
+			const raw = rows
+				? $('it')
+						.value.split('\n')
+						.map((x) => x.trim())
+						.filter(Boolean)
+				: expand($('it').value);
+			if ($('ip') && !hand) {
+				const w = raw.filter((x) => !x.toLowerCase().startsWith(pre.toLowerCase()));
+				$('ip').checked = w.length > 0 && w.every((x) => /^\d+[a-z]?$/i.test(x));
+			}
+			const have = new Set(S.samples.filter((s) => s !== spare).map((s) => s.no.toLowerCase())),
+				o = [];
+			let dupe = 0;
+			for (let x of raw) {
+				if ($('ip')?.checked && !x.toLowerCase().startsWith(pre.toLowerCase())) x = pre + x;
+				const k = x.toLowerCase();
+				if (have.has(k)) dupe++;
+				else {
+					have.add(k);
+					o.push(x);
+				}
+			}
+			return [o, dupe];
+		};
+		const upd = () => {
+			const [o, d] = list();
+			$('in').textContent =
+				o.length || d
+					? `${o.length} new${d ? `, ${d} already in the list` : ''}${o.length ? ': ' + o[0] + (o.length > 1 ? ' to ' + o.at(-1) : '') : ''}`
+					: '';
+			$('ia').disabled = !o.length;
+			$('ia').textContent = o.length ? `Add ${o.length} sample${o.length > 1 ? 's' : ''}` : 'Add';
+		};
+		upd();
+		$('it').oninput = () => {
+			upd();
+		};
+		if ($('ip'))
+			$('ip').onchange = () => {
+				hand = true;
+				upd();
+			};
+		if ($('ic'))
+			$('ic').onchange = () => {
+				fill();
+				upd();
+			};
+		$('ix').onclick = shut;
+		$('if').onclick = () => $('lf').click();
+		$('ia').onclick = () => {
+			const [o] = list(),
+				p = cur(),
+				t = Date.now(),
+				add = o.map((no) => blank({ no, project: p.project, by: p.by, u: t }));
+			if (spare) {
+				if (used(spare)) S.del[spare.uid] = Math.max(t, spare.u + 1);
+				S.cur = add[0].uid;
+			}
+			S.samples = [...S.samples.filter((s) => used(s) && s !== spare), ...add];
+			S.ch = t;
+			persist();
+			status();
+			queue();
+			shut();
+			go('samples');
+			toast(`${o.length} sample${o.length > 1 ? 's' : ''} added.`, 'Undo', () => {
+				drop(add.filter((s) => S.samples.includes(s) && !total(s)));
+				go(view);
+			});
+		};
+	}
+	async function listFile(f) {
+		try {
+			if (/\.xlsx$/i.test(f.name)) {
+				const buf = await f.arrayBuffer(),
+					wb = new ExcelJS.Workbook();
+				await wb.xlsx.load(buf);
+				if (wb.getWorksheet('Samples') && wb.getWorksheet('Counts')) {
+					const n = await load(buf);
+					shut();
+					go('samples');
+					status();
+					queue();
+					return toast(n + ' samples added from ' + f.name + '.');
+				}
+				const w = wb.worksheets.find((w) => w.rowCount),
+					o = [];
+				w?.eachRow((x) => {
+					const a = [];
+					x.eachCell({ includeEmpty: true }, (c, i) => {
+						const v = val(c);
+						a[i - 1] = v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
+					});
+					o.push(a);
+				});
+				return importList('', o);
+			}
+			if (/\.xls$/i.test(f.name)) return toast('Save that older .xls file as .xlsx or CSV first.');
+			const t = (await f.text()).replace(/^\uFEFF/, ''),
+				o = csv(t).filter((x) => x.some((y) => y.trim()));
+			if (o.length)
+				importList(
+					o.some((x) => x.length > 1) || /sample/i.test(o[0][0]) ? '' : t,
+					o.some((x) => x.length > 1) || /sample/i.test(o[0][0]) ? o : null,
+				);
+			else toast('That file is empty.');
+		} catch (e) {
+			console.warn(e);
+			toast('That file could not be read.');
+		}
+	}
+	$('imp').onclick = () => importList();
+	$('lf').onchange = (e) => {
+		const f = e.target.files[0];
+		e.target.value = '';
+		if (f) listFile(f);
+	};
+	let dg = 0;
+	const dz = document.body;
+	for (const [n, fn] of Object.entries({
+		dragenter: () => dg++,
+		dragleave: () => dg--,
+		dragover() {},
+		drop(e) {
+			dg = 0;
+			const f = e.dataTransfer.files[0],
+				t = e.dataTransfer.getData('text');
+			if (f) listFile(f);
+			else if (t) importList(t);
+		},
+	}))
+		dz.addEventListener(n, (e) => {
+			if (
+				![...(e.dataTransfer?.types || [])].some((t) => t === 'Files' || t === 'text/plain') ||
+				(/INPUT|TEXTAREA/.test(e.target.tagName) && !e.dataTransfer.types.includes('Files'))
+			)
+				return;
+			e.preventDefault();
+			fn(e);
+			dz.classList.toggle('drop', dg > 0);
+		});
+	function example() {
+		let r = 7;
+		const R = () => (r = (r * 16807) % 2147483647) / 2147483647,
+			mix = [
+				['L8', 30],
+				['L9', 14],
+				['L18', 12],
+				['L17', 9],
+				['L16', 8],
+				['L12', 8],
+				['L21', 9],
+				['L1', 5],
+				['L20', 3],
+				['L3', 2],
+			];
+		for (let i = 1; i <= 3; i++) {
+			const s = blank({ no: 'EXAMPLE-0' + i, by: 'Example', date: today(), u: Date.now() });
+			for (let p = 0; p < 100; p++) {
+				let x = R() * 100,
+					l;
+				for (const [a, w] of mix) {
+					l = a;
+					if ((x -= w) < 0) break;
+				}
+				(s.c[l] ||= [0, 0, 0, 0, 0])[Math.min(4, Math.floor(R() * 2.4 + R() * 2.6))]++;
+			}
+			if (s.c.L21) s.n.L21 = ['Pink, medium grained', 'Purple, fine grained', 'White, coarse grained'][i - 1];
+			if (s.c.L3) s.n.L3 = 'Limestone';
+			S.samples.unshift(s);
+		}
+		S.ch = Date.now();
+		persist();
+		status();
+		banner();
+		samples();
+	}
+	const exs = () => S.samples.filter((s) => /^EXAMPLE-0/.test(s.no));
+	function banner() {
+		const cut = S.lith.filter((l) => l.cut && !l.name && !l.off),
+			ex = exs(),
+			b = $('ban');
+		b.hidden = !(ex.length || (cut.length && !S.later));
+		b.innerHTML =
+			'<div class="w row">' +
+			(ex.length
+				? '<p>Example samples are made up.</p><button class="b" id="bx">Remove examples</button>'
+				: `<p>${cut.length} row name${cut.length > 1 ? 's were' : ' was'} cut off on the paper form.</p><button class="b" id="bc">Fill in</button><button class="b" id="bl">Later</button>`) +
+			'</div>';
+		if (ex.length)
+			$('bx').onclick = () => {
+				drop(exs());
+				go(view);
+			};
+		else if (cut.length) {
+			$('bc').onclick = () => go('setup');
+			$('bl').onclick = () => {
+				S.later = 1;
+				persist();
+				banner();
+			};
+		}
+	}
+	function setup() {
+		$('target').value = S.target || '';
+		$('llist').innerHTML = S.lith
+			.map(
+				(l, i) =>
+					`<div class="ls ${l.cut && !l.name ? 'todo' : ''}" data-i="${i}"><input data-f="code" value="${esc(l.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(l.name)}" aria-label="Lithology name" placeholder="${l.cut === 5 ? 'Form row 5, reads “…etc.)”' : l.cut ? 'Form row 15, reads “g…et, etc.)”' : 'Lithology name'}"><input class="as" data-f="ask" value="${esc(l.ask)}" placeholder="Note to ask for" aria-label="Note to ask for"><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button><button class="b" data-a="off">${l.off ? 'Show' : 'Hide'}</button></div></div>`,
+			)
+			.join('');
+	}
+	const lch = () => {
+		S.lu = S.ch = Date.now();
+		persist();
+		status();
+		queue();
+	};
+	$('llist').onchange = (e) => {
+		const l = S.lith[e.target.closest('.ls').dataset.i],
+			f = e.target.dataset.f;
+		let v = e.target.value.trim();
+		if (f === 'code') v = v.toUpperCase().replace(/[^A-Z]/g, '');
+		const clash = v && f !== 'ask' && S.lith.some((o) => o !== l && o[f].toLowerCase() === v.toLowerCase());
+		if (clash || (f === 'name' && !v && l.name)) {
+			toast(clash ? `“${v}” is already in the list.` : 'A lithology needs a name. Use Hide to take it off the grid.');
+			e.target.value = l[f];
+			return;
+		}
+		l[f] = v;
+		e.target.value = v;
+		e.target.closest('.ls').classList.toggle('todo', !!l.cut && !l.name);
+		lch();
+		banner();
+	};
+	$('llist').onclick = (e) => {
+		const a = e.target.dataset.a;
+		if (!a) return;
+		const i = +e.target.closest('.ls').dataset.i,
+			l = S.lith[i];
+		if (a === 'off') l.off = !l.off;
+		else {
+			const j = i + (a === 'up' ? -1 : 1);
+			if (!S.lith[j]) return;
+			[S.lith[i], S.lith[j]] = [S.lith[j], l];
+		}
+		lch();
+		setup();
+		banner();
+	};
+	$('laz').onclick = () => {
+		const old = [...S.lith];
+		S.lith.sort((a, b) => (a.name || '~').localeCompare(b.name || '~'));
+		lch();
+		setup();
+		toast('Sorted A to Z.', 'Undo', () => {
+			S.lith = old;
+			lch();
+			go(view);
+		});
+	};
+	$('ladd').onclick = () => {
+		S.lith.push({ id: 'X' + uid(), code: '', name: '', ask: '', off: false });
+		lch();
+		setup();
+		$('llist').lastChild.children[1].focus();
+	};
+	$('target').onchange = (e) => {
+		S.target = Math.max(0, parseInt(e.target.value) || 0);
+		lch();
+	};
+	function go(v) {
+		view = v;
+		for (const x of ['count', 'samples', 'setup']) $('v-' + x).hidden = x !== v;
+		$('nav').hidden = v !== 'count';
+		document
+			.querySelectorAll('nav button')
+			.forEach((b) => (b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+		({ count, samples, setup })[v]();
+	}
+	document.querySelector('nav').onclick = (e) => e.target.dataset.v && go(e.target.dataset.v);
+
+	/* ---------- Excel: Samples + Counts are the data; the other sheets are formulas on top ---------- */
+	const col = (n) => {
+		let s = '';
+		for (; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+		return s;
+	};
+	function book() {
+		const wb = new ExcelJS.Workbook(),
+			F = { name: 'Calibri', size: 11 },
+			ss = S.samples.filter(used),
+			li = S.lith.filter((l) => l.name),
+			N = Math.max(2, ss.length + 1);
+		const fm = wb.addWorksheet('Form', {
+			pageSetup: { fitToPage: true, fitToWidth: 1, fitToHeight: 1, orientation: 'portrait', horizontalCentered: true },
+		});
+		const sm = wb.addWorksheet('Samples'),
+			ct = wb.addWorksheet('Counts'),
+			lc = wb.addWorksheet('Lithology counts'),
+			lp = wb.addWorksheet('Lithology percent'),
+			ll = wb.addWorksheet('Lithologies');
+		const head = (w, h, wd) => {
+			w.addRow(h);
+			w.columns.forEach((c, i) => (c.width = wd[i] ?? 13));
+			const r = w.getRow(1);
+			r.height = 32;
+			r.eachCell((c) => {
+				c.font = { ...F, bold: true };
+				c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFCF1F' } };
+				c.alignment = { wrapText: true, vertical: 'middle' };
+			});
+			w.views = [{ state: 'frozen', xSplit: 1, ySplit: 1 }];
+		};
+		const by = (s, k) => Object.entries(s.c).reduce((x, [id, a]) => (L(id)?.name ? x + a[k] : x), 0),
+			rows = [];
+		ss.forEach((s) =>
+			li.forEach((l) => {
+				if (sum(s.c[l.id]) || s.n[l.id]) rows.push([s, l]);
+			}),
+		);
+		const M = Math.max(2, rows.length + 1),
+			rg = (c) => `Counts!$${c}$2:$${c}$${M}`;
+		head(
+			sm,
+			['Sample no.', 'Project', 'Date', 'Done by', 'Total pebbles', ...SH, 'Remarks', 'ID', 'Last edited'],
+			[16, 28, 12, 16, 10, 8, 8, 8, 8, 8, 44],
+		);
+		ss.forEach((s, i) => {
+			const r = i + 2;
+			sm.addRow([
+				s.no,
+				s.project,
+				s.date ? new Date(s.date + 'T00:00:00Z') : null,
+				s.by,
+				{ formula: `SUM(F${r}:J${r})`, result: total(s) },
+				...SH.map((_, k) => ({ formula: `SUMIFS(${rg(col(k + 3))},${rg('K')},"s|"&A${r})`, result: by(s, k) })),
+				s.remarks,
+				s.uid,
+				s.u,
+			]);
+			sm.getCell('C' + r).numFmt = 'yyyy-mm-dd';
+			sm.getCell('K' + r).alignment = { wrapText: true, vertical: 'top' };
+		});
+		head(
+			ct,
+			['Sample no.', 'Lithology', ...SH, 'Total', 'Comments', 'Sample ID', 'Sample key', 'Row key', 'Lithology ID'],
+			[16, 30, 8, 8, 8, 8, 8, 8, 40],
+		);
+		rows.forEach(([s, l], i) => {
+			const r = i + 2,
+				a = s.c[l.id] || [0, 0, 0, 0, 0];
+			ct.addRow([
+				s.no,
+				l.name,
+				...a,
+				{ formula: `SUM(C${r}:G${r})`, result: sum(a) },
+				s.n[l.id] || null,
+				s.uid,
+				{ formula: `"s|"&A${r}`, result: 's|' + s.no },
+				{ formula: `A${r}&"|"&B${r}`, result: s.no + '|' + l.name },
+				l.id,
+			]);
+		});
+		for (const c of [12, 13]) sm.getColumn(c).hidden = true;
+		for (const c of [10, 11, 12, 13]) ct.getColumn(c).hidden = true;
+		sm.autoFilter = `A1:K${N}`;
+		ct.autoFilter = `A1:I${M}`;
+		const h = ['Sample no.', 'Total', ...li.map((l) => l.name)],
+			w = [16, 8, ...li.map(() => 14)];
+		head(lc, h, w);
+		head(lp, h, w);
+		for (const x of [lc, lp]) x.getRow(1).height = 48;
+		const E = col(li.length + 2);
+		ss.forEach((s, i) => {
+			const r = i + 2,
+				t = total(s);
+			lc.addRow([
+				{ formula: `Samples!A${r}`, result: s.no },
+				{ formula: `SUM(C${r}:${E}${r})`, result: t },
+				...li.map((l, j) => ({ formula: `SUMIFS(${rg('H')},${rg('L')},$A${r}&"|"&${col(j + 3)}$1)`, result: sum(s.c[l.id]) })),
+			]);
+			lp.addRow([
+				{ formula: `Samples!A${r}`, result: s.no },
+				{ formula: `'Lithology counts'!B${r}`, result: t },
+				...li.map((l, j) => ({
+					formula: `IF($B${r}=0,0,'Lithology counts'!${col(j + 3)}${r}/$B${r})`,
+					result: t ? sum(s.c[l.id]) / t : 0,
+				})),
+			]);
+			for (let j = 0; j < li.length; j++) {
+				lc.getRow(r).getCell(j + 3).numFmt = '0;-0;"–"';
+				lp.getRow(r).getCell(j + 3).numFmt = '0.0%;-0.0%;"–"';
+			}
+			for (const x of [lc, lp])
+				x.getRow(r).eachCell((c, n) => {
+					if (n > 1) c.alignment = { horizontal: 'right' };
+				});
+		});
+		head(ll, ['ID', 'Code', 'Lithology', 'Note to ask for', 'Hidden', 'Lab notes'], [14, 9, 32, 26, 9, 60]);
+		S.lith.filter((l) => l.name).forEach((l) => ll.addRow([l.id, l.code, l.name, l.ask, l.off ? 'yes' : '', l.tip || '']));
+		// Form: the paper sheet, filled for whichever sample is picked in C3
+		const s = ss.find((x) => x.uid === S.cur) || ss.at(-1),
+			lk = (c) => `IFERROR(INDEX(Samples!$${c}$2:$${c}$${N},MATCH($C$3,Samples!$A$2:$A$${N},0)),"")`;
+		fm.columns = [32, 8, 8, 8, 8, 8, 9, 40].map((width) => ({ width }));
+		fm.getCell('A1').value = 'Pebble counts';
+		fm.getCell('A1').font = { ...F, bold: true, size: 16 };
+		fm.getCell('A2').value = 'Pick a sample number in the yellow cell to fill this page.';
+		fm.getCell('A2').font = { ...F, italic: true, color: { argb: 'FF5B5D61' } };
+		const put = (a, v, b) => {
+			const c = fm.getCell(a);
+			c.value = v;
+			if (b) c.font = { ...F, bold: true, italic: true };
+		};
+		put('A3', 'Sample no.:', 1);
+		fm.mergeCells('C3:F3');
+		put('C3', s ? s.no : '');
+		fm.getCell('C3').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFCF1F' } };
+		fm.getCell('C3').font = { ...F, bold: true };
+		if (s) fm.getCell('C3').dataValidation = { type: 'list', allowBlank: true, formulae: [`Samples!$A$2:$A$${N}`] };
+		put('A4', 'Project:', 1);
+		fm.mergeCells('C4:F4');
+		put('C4', { formula: lk('B'), result: s?.project || '' });
+		put('G3', 'Date:', 1);
+		put('H3', { formula: lk('C'), result: s?.date ? new Date(s.date + 'T00:00:00Z') : '' });
+		fm.getCell('H3').numFmt = 'yyyy-mm-dd';
+		fm.getCell('H3').alignment = { horizontal: 'left' };
+		put('G4', 'Done by:', 1);
+		put('H4', { formula: lk('D'), result: s?.by || '' });
+		const thin = { style: 'thin' },
+			box = { top: thin, left: thin, bottom: thin, right: thin };
+		fm.getRow(6).values = ['Lithology', ...SH, 'Totals', 'Comments'];
+		fm.getRow(6).eachCell((c) => {
+			c.font = { ...F, bold: true };
+			c.border = { ...box, bottom: { style: 'medium' } };
+			c.alignment = { horizontal: 'center' };
+		});
+		li.forEach((l, i) => {
+			const r = i + 7,
+				a = s?.c[l.id] || [0, 0, 0, 0, 0],
+				R = fm.getRow(r);
+			R.values = [
+				l.name,
+				...SH.map((_, k) => ({ formula: `SUMIFS(${rg(col(k + 3))},${rg('L')},$C$3&"|"&$A${r})`, result: a[k] })),
+				{ formula: `SUM(B${r}:F${r})`, result: sum(a) },
+				{ formula: `IFERROR(INDEX(${rg('I')},MATCH($C$3&"|"&$A${r},${rg('L')},0))&"","")`, result: s?.n[l.id] || '' },
+			];
+			for (let c = 1; c < 9; c++) {
+				const x = R.getCell(c);
+				x.border = box;
+				if (c === 1) x.font = { ...F, italic: true };
+				else if (c < 8) {
+					x.numFmt = '0;-0;;@';
+					x.alignment = { horizontal: 'center' };
+				} else x.alignment = { wrapText: true };
+			}
+		});
+		const T = li.length + 7;
+		fm.getRow(T).values = [
+			'Totals',
+			...[...'BCDEFG'].map((c, k) => ({ formula: `SUM(${c}7:${c}${T - 1})`, result: s ? (k < 5 ? by(s, k) : total(s)) : 0 })),
+		];
+		for (let c = 1; c < 9; c++) {
+			const x = fm.getRow(T).getCell(c);
+			x.font = { ...F, bold: true };
+			x.border = { ...box, top: { style: 'double' } };
+			x.alignment = { horizontal: c === 1 ? 'right' : 'center' };
+		}
+		put('A' + (T + 2), 'Remarks:', 1);
+		fm.mergeCells(`B${T + 2}:H${T + 2}`);
+		put('B' + (T + 2), { formula: lk('K') + '&""', result: s?.remarks || '' });
+		return wb;
+	}
+	const val = (c) => {
+		const v = c?.value;
+		return v == null
+			? ''
+			: v.richText
+				? v.richText.map((x) => x.text).join('')
+				: typeof v === 'object' && !(v instanceof Date)
+					? (v.result ?? v.text ?? '')
+					: v;
+	};
+	function table(w) {
+		const h = {};
+		w.getRow(1).eachCell((c, i) => (h[String(val(c)).trim()] = i));
+		const o = [];
+		w.eachRow((r, i) => {
+			if (i > 1) o.push((k) => (h[k] ? val(r.getCell(h[k])) : ''));
+		});
+		return o;
+	}
+	async function load(buf) {
+		// merge a workbook in: newest edit of each sample wins, ties go to the file
+		const wb = new ExcelJS.Workbook();
+		await wb.xlsx.load(buf);
+		const a = wb.getWorksheet('Samples'),
+			b = wb.getWorksheet('Counts'),
+			c = wb.getWorksheet('Lithologies');
+		if (!a || !b) throw Error('not-ours');
+		return ingest(table(a), table(b), c && table(c));
+	}
+	function ingest(a, b, c, all) {
+		if (c)
+			c.forEach((g) => {
+				const id = String(g('ID')),
+					name = String(g('Lithology')).trim();
+				if (!name) return;
+				const l = L(id);
+				if (l) {
+					if (!l.name) Object.assign(l, { name, code: String(g('Code')), ask: String(g('Note to ask for')) });
+					if (!l.tip) l.tip = String(g('Lab notes'));
+				} else if (!S.lith.some((x) => x.name.toLowerCase() === name.toLowerCase()))
+					S.lith.push({
+						id: id || 'X' + uid(),
+						code: String(g('Code')),
+						name,
+						ask: String(g('Note to ask for')),
+						off: g('Hidden') === 'yes',
+						tip: String(g('Lab notes')),
+					});
+			});
+		const inn = [];
+		a.forEach((g) => {
+			const no = String(g('Sample no.')).trim(),
+				id = String(g('ID'));
+			if (!no && !id) return;
+			const d = g('Date');
+			inn.push(
+				blank({
+					uid: id || uid(),
+					no,
+					project: String(g('Project')),
+					date:
+						d instanceof Date
+							? d.toISOString().slice(0, 10)
+							: /^\d{4}-\d\d-\d\d/.test(d)
+								? d.slice(0, 10)
+								: d && !isNaN(new Date(d))
+									? new Date(new Date(d) + ' UTC').toISOString().slice(0, 10)
+									: '',
+					by: String(g('Done by')),
+					remarks: String(g('Remarks')),
+					u: +g('Last edited') || 1,
+				}),
+			);
+		});
+		b.forEach((g) => {
+			const no = String(g('Sample no.')).trim(),
+				id = String(g('Sample ID')),
+				name = String(g('Lithology')).trim();
+			if (!name) return;
+			const s = inn.find((x) => (id ? x.uid === id : x.no === no));
+			if (!s) return;
+			let l = S.lith.find((x) => x.name.toLowerCase() === name.toLowerCase()) || L(String(g('Lithology ID')));
+			if (!l) {
+				l = { id: 'X' + uid(), code: '', name, ask: '', off: false };
+				S.lith.push(l);
+			}
+			const p = s.c[l.id] || [0, 0, 0, 0, 0];
+			s.c[l.id] = SH.map((h, k) => p[k] + Math.max(0, Math.round(+g(h) || 0)));
+			const n = String(g('Comments'));
+			if (n) s.n[l.id] = n;
+		});
+		let n = 0;
+		for (const s of inn) {
+			if (S.del[s.uid] >= s.u) continue;
+			const i = S.samples.findIndex((x) => x.uid === s.uid);
+			if (i < 0) {
+				S.samples.push(s);
+				n++;
+			} else if (s.u >= S.samples[i].u) S.samples[i] = s;
+		}
+		if (S.samples.length > 1) {
+			const keep = S.samples.filter((s) => used(s) || s.uid === S.cur);
+			S.samples = keep.length ? keep : S.samples;
+			if (!used(cur()) && n) {
+				S.cur = S.samples.find(used).uid;
+				S.samples = S.samples.filter(used);
+			}
+		}
+		S.samples = [...S.samples.filter(used), ...S.samples.filter((s) => !used(s))];
+		S.ch = Date.now();
+		persist();
+		return n;
+	}
+
+	/* ---------- file link (Chrome and Edge, when opened as a file or site of its own) ---------- */
+	let H = null,
+		perm = false,
+		mod = 0,
+		busy = false,
+		again = false,
+		err = '',
+		qt;
+	const can = self === top_() && 'showSaveFilePicker' in window;
+	function top_() {
+		try {
+			return window.top;
+		} catch {
+			return null;
+		}
+	}
+	const idb = (m, f) =>
+		new Promise((y, n) => {
+			const r = indexedDB.open('pebble-counter', 1);
+			r.onupgradeneeded = () => r.result.createObjectStore('h');
+			r.onerror = () => n(r.error);
+			r.onsuccess = () => {
+				try {
+					const q = f(r.result.transaction('h', m).objectStore('h'));
+					q.onsuccess = () => y(q.result);
+					q.onerror = () => n(q.error);
+				} catch (e) {
+					n(e);
+				}
+			};
+		});
+	const dirty = () => S.ch > S.saved && S.samples.some(used);
+	function status() {
+		let t;
+		if (S.sh) t = gerr ? gerr : gbusy ? 'Syncing…' : S.sa >= S.ch ? 'Synced to Google' : 'Syncing soon';
+		else
+			t =
+				H && !perm
+					? 'Reconnect ' + H.name
+					: busy
+						? 'Saving…'
+						: err
+							? err
+							: dirty()
+								? H
+									? 'Saving soon'
+									: 'Not saved yet'
+								: S.saved
+									? H
+										? 'Saved in ' + H.name
+										: 'Up to date'
+									: 'Nothing yet';
+		$('xls').textContent = t;
+	}
+	function queue() {
+		clearTimeout(gt);
+		if (S.sh) gt = setTimeout(sync, gerr ? 30000 : 8000);
+		clearTimeout(qt);
+		if (H && perm) qt = setTimeout(saveNow, err ? 10000 : 6000);
+	}
+	async function saveNow() {
+		if (S.sh) sync();
+		if (!H || !perm || (!dirty() && !err)) return;
+		if (busy) {
+			again = true;
+			return;
+		}
+		clearTimeout(qt);
+		busy = true;
+		status();
+		try {
+			const f = await H.getFile();
+			if (f.size && f.lastModified !== mod) {
+				await load(await f.arrayBuffer());
+				if (view !== 'count') go(view);
+				else if (document.activeElement?.id?.startsWith('f-')) cells();
+				else count();
+			}
+			const at = S.ch,
+				buf = await book().xlsx.writeBuffer(),
+				w = await H.createWritable();
+			await w.write(buf);
+			await w.close();
+			mod = (await H.getFile()).lastModified;
+			S.saved = at;
+			err = '';
+			persist();
+		} catch (e) {
+			console.warn(e);
+			err = e.message === 'not-ours' ? 'That file is not a pebble workbook' : 'Close the file in Excel to save';
+		}
+		busy = false;
+		status();
+		if (again) {
+			again = false;
+			saveNow();
+		} else if (err || dirty()) queue();
+	}
+	async function link(h) {
+		H = h;
+		perm = true;
+		mod = 0;
+		err = '';
+		S.ch = Date.now();
+		try {
+			await idb('readwrite', (s) => s.put(h, 'x'));
+		} catch {}
+		await saveNow();
+		if (!err) toast('Connected. Counts now save to ' + h.name + ' by themselves.');
+		else toast(err);
+	}
+	/* ---------- Google Sheet: read, merge newest edit of each sample, write back only if something differs ---------- */
+	const TABS = { Samples: 'P5000', Counts: 'N20000', Lithologies: 'J300', Sync: 'D2000' },
+		art = !!window.claude?.use,
+		HS = ['ID', 'Sample no.', 'Project', 'Date', 'Done by', 'Total pebbles', ...SH, 'Remarks', 'Last edited'],
+		HC = ['Sample ID', 'Sample no.', 'Lithology', ...SH, 'Total', 'Comments', 'Lithology ID'],
+		HL = ['ID', 'Code', 'Lithology', 'Note to ask for', 'Hidden', 'Lab notes'];
+	let gbusy = false,
+		gerr = '',
+		gt,
+		gagain = false;
+	const grid = (v) => {
+		const [h = [], ...o] = v || [];
+		return o.filter((x) => x.some((y) => y !== '')).map((x) => (k) => x[h.indexOf(k)] ?? '');
+	};
+	function sheets() {
+		const ss = S.samples.filter(used),
+			li = S.lith.filter((l) => l.name),
+			by = (s, k) => Object.values(s.c).reduce((x, a) => x + a[k], 0);
+		return {
+			Counts: [
+				HC,
+				...ss.flatMap((s) =>
+					S.lith
+						.filter((l) => sum(s.c[l.id]) || s.n[l.id])
+						.map((l) => [s.uid, s.no, l.name, ...(s.c[l.id] || [0, 0, 0, 0, 0]), sum(s.c[l.id]), s.n[l.id] || '', l.id]),
+				),
+			],
+			Percent: [
+				['Sample no.', 'Total', ...li.map((l) => l.name)],
+				...ss.map((s) => {
+					const t = total(s);
+					return [s.no, t, ...li.map((l) => (t ? Math.round((sum(s.c[l.id]) / t) * 1e4) / 1e4 : 0))];
+				}),
+			],
+			Lithologies: [HL, ...S.lith.map((l) => [l.id, l.code || '', l.name || '', l.ask || '', l.off ? 'yes' : '', l.tip || ''])],
+			Sync: [
+				['Kind', 'Key', 'Value'],
+				['set', 'lithologies', String(S.lu)],
+				['set', 'target', String(S.target)],
+				['set', 'prefix', S.prefix || ''],
+				...Object.entries(S.del).map(([k, v]) => ['deleted', k, String(v)]),
+			],
+			Samples: [
+				HS,
+				...ss.map((s) => [s.uid, s.no, s.project, s.date, s.by, total(s), ...SH.map((_, k) => by(s, k)), s.remarks, String(s.u)]),
+			],
+		};
+	}
+	const norm = (v) =>
+		JSON.stringify(
+			(v || [])
+				.map((x) => {
+					const y = x.map(String);
+					while (y.length && y.at(-1) === '') y.pop();
+					return JSON.stringify(y);
+				})
+				.filter((x) => x !== '[]')
+				.sort(),
+		);
+	// Put a tab's columns in this tool's order, whatever order (or extra columns) the sheet has
+	const HEAD = { Samples: HS, Counts: HC, Lithologies: HL, Sync: ['Kind', 'Key', 'Value'] };
+	const tidyTab = (t, v) => {
+		const h = (v?.[0] || []).map(String);
+		return h.some(Boolean)
+			? [HEAD[t], ...v.slice(1).map((x) => HEAD[t].map((k) => (h.includes(k) ? String(x[h.indexOf(k)] ?? '') : '')))]
+			: [];
+	};
+	const same2 = (a, b) => Object.keys(TABS).every((t) => norm(a[t]) === norm(b[t]));
+	function absorb(R) {
+		const before = JSON.stringify([S.samples, S.lith, S.target, S.prefix]),
+			ch = S.ch,
+			g = grid(R.Sync),
+			get = (k) => g.find((x) => x('Kind') === 'set' && x('Key') === k)?.('Value');
+		g.forEach((x) => {
+			if (x('Kind') === 'deleted') S.del[x('Key')] = Math.max(S.del[x('Key')] || 0, +x('Value') || 0);
+		});
+		const lu = +get('lithologies') || 0;
+		if (lu > S.lu) {
+			const old = S.lith,
+				rows = grid(R.Lithologies).map((x) => {
+					const id = x('ID') || 'X' + uid();
+					return {
+						id,
+						code: x('Code'),
+						name: x('Lithology'),
+						ask: x('Note to ask for'),
+						off: x('Hidden') === 'yes',
+						tip: x('Lab notes'),
+						cut: LITH.find((l) => l.id === id)?.cut,
+					};
+				});
+			if (rows.length)
+				S.lith = [...rows, ...old.filter((l) => !rows.some((x) => x.id === l.id) && S.samples.some((s) => s.c[l.id] || s.n[l.id]))];
+			S.lu = lu;
+			S.target = +get('target') || 0;
+			S.prefix = get('prefix') || '';
+		}
+		ingest(grid(R.Samples), grid(R.Counts), null);
+		S.samples = S.samples.filter((s) => !(S.del[s.uid] >= s.u));
+		if (!S.samples.length) S.samples.push(blank());
+		if (!S.samples.some((s) => s.uid === S.cur)) S.cur = S.samples[0].uid;
+		const changed = before !== JSON.stringify([S.samples, S.lith, S.target, S.prefix]);
+		S.ch = changed ? Date.now() : ch;
+		return changed;
+	}
+	function redraw() {
+		const a = document.activeElement?.id || '';
+		if (D.open) return;
+		if (view !== 'count') {
+			if (!/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) go(view);
+			return;
+		}
+		if (a.startsWith('f-') || $('q').value) cells();
+		else {
+			const l = $('last').innerHTML;
+			count();
+			$('last').innerHTML = l;
+		}
+	}
+	/* two ways in: the claude.ai connector (inside Claude) or a small script on the sheet (own site or file) */
+	const dig = (o, k, d = 0) => {
+		if (o == null || typeof o !== 'object' || d > 5) return;
+		if (o[k] !== undefined) return o[k];
+		for (const v of Object.values(o)) {
+			const x = dig(v, k, d + 1);
+			if (x !== undefined) return x;
+		}
+	};
+	let mc;
+	async function tool(sv, t, i) {
+		mc ||= await claude.use('mcp');
+		if (!mc) {
+			mc = null;
+			throw Object.assign(Error('no-mcp'), { code: 'no_mcp' });
+		}
+		const x = await mc.callTool(sv, t, i);
+		let p = x?.payload;
+		if (p == null || typeof p === 'string') {
+			const s = p ?? x?.content?.find((c) => c.text)?.text;
+			try {
+				p = JSON.parse(s);
+			} catch {}
+		}
+		return p ?? x;
+	}
+	const GS = 'Google Sheets';
+	const viaTool = {
+		async read() {
+			const id = S.sh.id,
+				k = Object.keys(TABS),
+				v = await Promise.all(k.map((t) => tool(GS, 'get_values', { spreadsheetId: id, range: `${t}!A1:${TABS[t]}` })));
+			return Object.fromEntries(k.map((t, i) => [t, tidyTab(t, dig(v[i], 'values'))]));
+		},
+		async write(o, R) {
+			for (const t of Object.keys(o)) {
+				const w = Math.max(...o[t].map((x) => x.length), R[t] ? Math.max(0, ...R[t].map((x) => x.length)) : o[t][0].length + 3),
+					n = Math.max(o[t].length, (R[t] || R.Samples).length);
+				const all = Array.from({ length: n }, (_, i) =>
+					Array.from({ length: w }, (_, j) => {
+						const v = o[t][i]?.[j] ?? '';
+						return typeof v === 'string' && v && !(t === 'Samples' && j === 3 && i) ? "'" + v : v;
+					}),
+				);
+				for (let i = 0; i < n; i += 1500)
+					await tool(GS, 'update_values', {
+						spreadsheetId: S.sh.id,
+						range: `${t}!A${i + 1}:${col(w)}${Math.min(n, i + 1500)}`,
+						values: all.slice(i, i + 1500),
+					});
+			}
+		},
+		tabs(id, fresh) {
+			const sz = { Samples: [5000, 16], Counts: [20000, 14], Percent: [5000, 80], Lithologies: [300, 10], Sync: [2000, 4] },
+				fmt = (i, f, x, o = {}) => ({
+					repeatCell: { range: { sheetId: i, ...o }, cell: { userEnteredFormat: x }, fields: 'userEnteredFormat.' + f },
+				});
+			return tool(GS, 'update_spreadsheet', {
+				spreadsheetId: id,
+				requests: [
+					...Object.entries(sz).map(([title, [rowCount, columnCount]], i) => ({
+						addSheet: {
+							properties: {
+								title,
+								sheetId: 7701 + i,
+								hidden: title === 'Sync',
+								gridProperties: { rowCount, columnCount, frozenRowCount: 1 },
+							},
+						},
+					})),
+					...[0, 1, 2, 3].map((i) =>
+						fmt(7701 + i, 'textFormat.bold', { textFormat: { bold: true } }, { startRowIndex: 0, endRowIndex: 1 }),
+					),
+					fmt(7703, 'numberFormat', { numberFormat: { type: 'PERCENT', pattern: '0.0%' } }, { startRowIndex: 1, startColumnIndex: 2 }),
+					...(fresh ? [{ deleteSheet: { sheetId: 0 } }] : []),
+				],
+			});
+		},
+	};
+	/* The shared sheet script (raiwet.ca/projects): send only the records that changed, matched by their first column */
+	const viaWeb = {
+		async call(b) {
+			const x = await fetch(S.sh.url, { method: 'POST', body: JSON.stringify({ key: S.sh.key, now: new Date().toISOString(), ...b }) });
+			let j;
+			try {
+				j = await x.json();
+			} catch {
+				throw Object.assign(Error('not data'), { code: 'page' });
+			}
+			if (!j.ok) throw Object.assign(Error(j.error), { code: j.error });
+			return j;
+		},
+		async read() {
+			const { tables } = await this.call({ pull: Object.keys(TABS) });
+			return Object.fromEntries(
+				Object.keys(TABS).map((t) => [t, tables[t]?.headers.length ? tidyTab(t, [tables[t].headers, ...tables[t].rows]) : []]),
+			);
+		},
+		async write(o, R) {
+			const ops = [],
+				fm = (t) =>
+					o[t][0].map((k, i) =>
+						k === 'Date' ? 'yyyy-mm-dd' : t === 'Percent' && i > 1 ? '0.0%' : [...SH, 'Total', 'Total pebbles'].includes(k) ? '0' : '@',
+					);
+			const by = (v) => {
+				const m = new Map();
+				(v || []).slice(1).forEach((x) => m.set(String(x[0]), [...(m.get(String(x[0])) || []), x.map(String)]));
+				return m;
+			};
+			for (const t of ['Counts', 'Samples']) {
+				const a = by(o[t]),
+					b = by(R[t]),
+					gone = [...b.keys()].filter((k) => !a.has(k)),
+					key = (x) => JSON.stringify([...(x || [])].map((y) => JSON.stringify(y)).sort());
+				if (gone.length) ops.push({ action: 'delete', table: t, id: o[t][0][0], ids: gone });
+				const rows = o[t].slice(1).filter((x) => key(a.get(String(x[0]))) !== key(b.get(String(x[0]))));
+				if (rows.length || !R[t].length) ops.push({ action: 'save', table: t, headers: o[t][0], formats: fm(t), rows });
+			}
+			for (const t of ['Lithologies', 'Sync'])
+				if (norm(o[t]) !== norm(R[t])) ops.push({ action: 'replace', table: t, headers: o[t][0], formats: fm(t), rows: o[t].slice(1) });
+			const now = new Set(o.Percent[0]),
+				old = [
+					...new Set(
+						(R.Lithologies || [])
+							.slice(1)
+							.map((x) => x[2])
+							.filter((n) => n && !now.has(n)),
+					),
+				],
+				head = [...o.Percent[0], ...old]; // a renamed lithology's old column is emptied
+			ops.push({
+				action: 'replace',
+				table: 'Percent',
+				headers: head,
+				formats: head.map((_, i) => (i > 1 ? '0.0%' : i ? '0' : '@')),
+				rows: o.Percent.slice(1).map((x) => [...x, ...old.map(() => '')]),
+			});
+			return this.call({ ops });
+		},
+	};
+	const why = (e) =>
+		({
+			no_mcp: 'Google is not available here',
+			server_not_connected: 'Connect Google Sheets in Claude',
+			key: 'The key is wrong',
+			page: 'That address is not the script. Check it ends in /exec and access is Anyone',
+		})[e.code] ||
+		(!navigator.onLine || e instanceof TypeError
+			? 'Offline, will sync later'
+			: /denied|authz|consent|permission/i.test(e.code + e.message)
+				? 'Google access was not allowed'
+				: 'Sync failed, will retry');
+	async function sync() {
+		if (!S.sh) return;
+		if (gbusy) {
+			gagain = true;
+			return;
+		}
+		clearTimeout(gt);
+		gbusy = true;
+		status();
+		const T = S.sh.id ? viaTool : viaWeb,
+			w = S.sh;
+		try {
+			const R = await T.read();
+			if (S.sh !== w) return;
+			const ch = absorb(R),
+				at = S.ch,
+				o = sheets();
+			if (ch) redraw();
+			if (!same2(o, R)) await T.write(o, R);
+			S.sa = at;
+			gerr = '';
+			persist();
+		} catch (e) {
+			console.warn('sync', e);
+			gerr = why(e);
+		} finally {
+			gbusy = false;
+			status();
+			if (gagain) {
+				gagain = false;
+				sync();
+			} else if (gerr || S.ch > (S.sa || 0)) queue();
+		}
+	}
+	async function joinSheet(sh, mk) {
+		const old = S.sh;
+		S.sh = sh;
+		gerr = '';
+		S.sa = 0;
+		if (mk)
+			try {
+				await mk();
+			} catch (e) {
+				console.warn(e);
+				S.sh = old;
+				status();
+				return toast(why(e));
+			}
+		await sync();
+		if (gerr && sh.id && !mk && !/Offline|not allowed|Connect|available/.test(gerr)) {
+			try {
+				await viaTool.tabs(sh.id);
+				gerr = '';
+				await sync();
+			} catch (e) {
+				console.warn(e);
+			}
+		}
+		if (gerr) {
+			const m = gerr;
+			S.sh = old || null;
+			gerr = '';
+			clearTimeout(gt);
+			persist();
+			status();
+			return toast(m + '. The sheet was not connected.');
+		}
+		persist();
+		status();
+		toast('Connected. Every device that uses this sheet now shares the same samples.');
+	}
+	const seen = () => {
+		if (S?.sh && !document.hidden && Date.now() - lastS > 4000) {
+			lastS = Date.now();
+			sync();
+		}
+	};
+	let lastS = 0;
+	document.addEventListener('visibilitychange', seen);
+	addEventListener('online', seen);
+	setInterval(seen, 60000);
+	/* a connection link from the sheet's Connect tab: …/pebble-counter/#connect=<id>.<key> */
+	const REL = '/projects/assets/js/2026-12-25-2/sheet-script.gs',
+		GSURL = /^(localhost|raiwet\.ca)$/.test(location.hostname) ? REL : 'https://raiwet.ca' + REL;
+	const linkOf = (t) => {
+		const m = String(t).match(/#connect=([\w-]+)\.([\w-]+)\s*$/);
+		return m && { url: `https://script.google.com/macros/s/${m[1]}/exec`, key: m[2] };
+	};
+	const isExec = (u) => /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u);
+	function fromLink() {
+		const l = art ? null : linkOf(location.hash);
+		if (!l) return;
+		history.replaceState(null, '', location.pathname + location.search);
+		if (S.sh?.url === l.url && S.sh.key === l.key) return toast('This device is already connected to that sheet.');
+		const n = S.samples.filter(used).length;
+		open(
+			`<h2>Connect this device?</h2><p>It will share samples with the Google Sheet this link came from.${n ? ` The ${n} sample${n > 1 ? 's' : ''} already on this device will be added to it.` : ''} Only continue if it's your own link.</p><div class="row"><button class="b p" id="ly">Connect</button><button class="b" id="ln">Not now</button></div>`,
+		);
+		$('ln').onclick = shut;
+		$('ly').onclick = () => {
+			shut();
+			toast('Connecting…');
+			joinSheet(l);
+		};
+	}
+	addEventListener('hashchange', fromLink);
+	const fname = () => 'Pebble counts.xlsx';
+	async function download() {
+		const at = S.ch,
+			b = new Blob([await book().xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+		try {
+			if (window.claude?.use) {
+				const d = await claude.use('downloads');
+				if (!d) return toast('Downloads are not available in this view. Use the HTML file instead.');
+				await d.save({ filename: fname(), data: b });
+			} else {
+				const a = document.createElement('a');
+				a.href = URL.createObjectURL(b);
+				a.download = fname();
+				a.click();
+				setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+			}
+			S.saved = at;
+			persist();
+			status();
+			shut();
+		} catch (e) {
+			console.warn(e);
+			toast('The Excel file was not saved.');
+		}
+	}
+	$('file').onchange = async (e) => {
+		const f = e.target.files[0];
+		e.target.value = '';
+		if (!f) return;
+		try {
+			const n = await load(await f.arrayBuffer());
+			shut();
+			go(view);
+			status();
+			toast(n + (n === 1 ? ' sample' : ' samples') + ' added from ' + f.name + '.');
+		} catch (x) {
+			console.warn(x);
+			toast('That file is not a workbook made by this tool.');
+		}
+	};
+	const sid = (t) => (t.match(/\/d\/([\w-]{25,})/) || t.match(/^\s*([\w-]{25,})\s*$/) || [])[1];
+	$('xl').onclick = async () => {
+		if (H && !perm && !S.sh) {
+			try {
+				perm = (await H.requestPermission({ mode: 'readwrite' })) === 'granted';
+			} catch {}
+			status();
+			if (perm) {
+				S.ch = Date.now();
+				err = '';
+				return saveNow();
+			}
+		}
+		const def = document.querySelector('meta[name=pebble-sheet]')?.content,
+			xl = !!window.ExcelJS;
+		open(`<h2>Save</h2><div class="sec"><h3>Google Sheet</h3>${
+			S.sh
+				? `<p>Connected. Samples sync a few seconds after you pause, when you open the tool, and when you pull down to refresh.${gerr ? ` <b style="color:var(--red)">${esc(gerr)}.</b>` : ''}</p>${S.sh.id ? `<p><a style="color:inherit" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${esc(S.sh.id)}/edit">Open the sheet</a></p>` : ''}<div class="row"><button class="b p" id="g-s">Sync now</button>${S.sh.url ? '<button class="b" id="g-k">Copy connection link</button>' : ''}<button class="b" id="g-x">Disconnect</button></div>`
+				: art
+					? `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><div class="row">${def ? '<button class="b p" id="g-d">Connect my Pebble counts sheet</button>' : ''}</div><details><summary>Use a different sheet</summary><label>Google Sheet link<input id="g-l" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/…"></label><div class="row"><button class="b" id="g-j">Connect this sheet</button><button class="b" id="g-n">Create a new sheet</button></div></details>`
+					: `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><label>Connection link, from the sheet’s Connect tab<input id="g-c" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://raiwet.ca/pebble-counter/#connect=…"></label><div class="row"><button class="b p" id="g-j">Connect</button></div>
+      <details><summary>Use an address and key instead</summary><label>Script address<input id="g-u" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label><label style="margin-top:8px">Key<input id="g-y" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div class="row"><button class="b" id="g-w">Connect</button></div></details>
+      <details><summary>Set up a sheet for the first time</summary><p>Do this once, on a computer. It’s the same script as the other tools at raiwet.ca, but use a sheet of its own.</p><ol class="hl"><li>Open the Google Sheet. Choose Extensions, then Apps Script.</li><li>Delete what’s there, paste the script and save. <br><button class="b" id="g-cp" style="margin-top:6px" disabled>Copy script</button></li><li>Choose <b>setup</b> at the top and click Run. Allow access when Google asks. It adds a Connect tab to the sheet.</li><li>Click Deploy, New deployment, Web app. Set “Execute as” to Me and “Who has access” to Anyone, then Deploy.</li><li>Paste the web app address into the sheet’s Connect tab. A connection link appears there.</li><li>Open that link on each device, or paste it above.</li></ol><p class="dim">Keep the link to yourself. Anyone with it can read and change what’s in the sheet. On an iPhone, paste it inside the Home Screen app, which keeps its own copy of everything.</p></details>`
+		}</div>
+  <div class="sec"><h3>Excel workbook</h3>${
+		!xl
+			? '<p>The Excel part did not load. Check your connection and reopen the tool.</p>'
+			: `${H && perm ? `<p>Connected to <b>${esc(H.name)}</b>.${err ? ' <b style="color:var(--red)">' + esc(err) + '.</b>' : ''}</p>` : can ? '<p>Connect a workbook on this computer and every sample saves into it as you go.</p>' : '<p>Download every sample in one workbook, or add samples from an earlier one.</p>'}
+  <div class="row">${can ? `${H && perm ? '<button class="b" id="x-s">Save now</button>' : ''}<button class="b" id="x-n">Create new file</button><button class="b" id="x-e">Connect existing file</button>` : ''}<button class="b" id="x-d">Download Excel file</button><button class="b" id="x-o">Add samples from a file</button></div>`
+	}</div><div class="sec row"><button class="b" id="x-c">Close</button></div>`);
+		const on = (i, f) => {
+				if ($(i)) $(i).onclick = f;
+			},
+			copy = async (t, m) => {
+				try {
+					await navigator.clipboard.writeText(t);
+					toast(m);
+				} catch {
+					toast('Copying was blocked. Select the text and copy it yourself.');
+				}
+			};
+		const pick = async (f) => {
+				try {
+					const h = await f();
+					shut();
+					await link(h);
+				} catch (e) {
+					if (e.name !== 'AbortError') {
+						console.warn(e);
+						toast('Could not connect that file.');
+					}
+				}
+			},
+			types = [
+				{ description: 'Excel workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } },
+			];
+		on('x-c', shut);
+		on('x-d', download);
+		on('x-o', () => $('file').click());
+		on('x-s', () => {
+			S.ch = Date.now();
+			shut();
+			saveNow();
+		});
+		on('x-n', () => pick(() => showSaveFilePicker({ suggestedName: fname(), types })));
+		on('x-e', () =>
+			pick(async () => {
+				const [h] = await showOpenFilePicker({ types });
+				if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new DOMException('', 'AbortError');
+				return h;
+			}),
+		);
+		on('g-s', () => {
+			shut();
+			sync();
+		});
+		on('g-x', () => {
+			S.sh = null;
+			gerr = '';
+			clearTimeout(gt);
+			persist();
+			status();
+			shut();
+			toast('Disconnected. Your samples are still on this device and in the sheet.');
+		});
+		on('g-k', () =>
+			copy(
+				'https://raiwet.ca/pebble-counter/#connect=' + S.sh.url.split('/').at(-2) + '.' + S.sh.key,
+				'Link copied. Open it on your other device, or paste it into Save there.',
+			),
+		);
+		on('g-d', () => {
+			shut();
+			toast('Connecting…');
+			joinSheet({ id: def });
+		});
+		on('g-n', () => {
+			shut();
+			toast('Creating the sheet…');
+			const sh = { id: 'new' };
+			joinSheet(sh, async () => {
+				const id = dig(
+					await tool('Google Drive', 'create_file', { title: 'Pebble counts', contentMimeType: 'application/vnd.google-apps.spreadsheet' }),
+					'id',
+				);
+				if (!id) throw Error('no id');
+				sh.id = id;
+				await viaTool.tabs(id, true);
+			});
+		});
+		if (art)
+			on('g-j', () => {
+				const id = sid($('g-l').value);
+				if (!id) return toast('That is not a Google Sheet link.');
+				shut();
+				toast('Connecting…');
+				joinSheet({ id });
+			});
+		else {
+			const go2 = (l) => {
+				shut();
+				toast('Connecting…');
+				joinSheet(l);
+			};
+			on('g-j', () => {
+				const l = linkOf($('g-c').value.trim());
+				if (!l) return toast('That does not look like a connection link. It has #connect= in it.');
+				go2(l);
+			});
+			on('g-w', () => {
+				const url = $('g-u').value.trim(),
+					key = $('g-y').value.trim();
+				if (!isExec(url)) return toast('The address should start with https://script.google.com/macros/s/ and end in /exec.');
+				if (!key) return toast('Enter the key too. It is in the sheet’s Connect tab.');
+				go2({ url, key });
+			});
+			if ($('g-cp'))
+				fetch(GSURL)
+					.then((x) => {
+						if (!x.ok) throw 0;
+						return x.text();
+					})
+					.then((t) => {
+						const c = t.replace("const TOOL = '';", "const TOOL = 'pebble-counter';");
+						if ($('g-cp')) {
+							$('g-cp').disabled = false;
+							on('g-cp', () => copy(c, 'Script copied.'));
+						}
+					})
+					.catch(() => {
+						if ($('g-cp')) $('g-cp').textContent = 'Go online to copy the script';
+					});
+		}
+	};
+	/* ---------- guide ---------- */
+	$('help').onclick = (e) => {
+		e.stopPropagation();
+		open(
+			`<div class="dh"><div><h2>How to use this</h2></div><button id="hx" aria-label="Close">×</button></div><div class="db" tabindex="-1">
+  <h3 style="margin-top:0">Count</h3><ul class="hl"><li>Tap the cell where the lithology and the shape meet. Each tap adds one pebble.</li><li>Made a mistake? Tap Undo, or choose −1 and tap the cell. Choose +1 again to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>
+  <p><b>Shapes:</b> ${SH.map((x, i) => x + ' ' + SN[i].toLowerCase()).join(', ')}.</p>
+  <h3>Move between samples</h3><ul class="hl"><li>Use the arrows. Tap the sample number between them to jump to any sample.</li><li>On the last sample the right arrow becomes a plus, which starts a new sample.</li></ul>
+  <h3>Sample numbers</h3><ul class="hl"><li>In Samples, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import list adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li></ul>
+  <h3>Save</h3><ul class="hl"><li>Counts are kept on this device as you tap. Use Save to connect a Google Sheet, so your phone and laptop share samples, or to get an Excel file.</li><li>If two devices change the same sample before syncing, the newest version is kept.</li><li>Pull down from the top to refresh.</li></ul>
+  <h3>Keyboard</h3><ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology. Ctrl+Z undoes. Left and right arrows change samples.</li></ul>
+  </div><div class="df"><button class="b p" id="hc">Start counting</button></div>`,
+			1,
+		);
+		D.querySelector('.db').focus();
+		$('hx').onclick = shut;
+		$('hc').onclick = () => {
+			shut();
+			go('count');
+		};
+	};
+	/* ---------- pull to refresh at the top, no bounce at the bottom ---------- */
+	{
+		const C = $('scr'),
+			P = $('ptr');
+		let y0 = null,
+			x0,
+			pd = 0,
+			going = false;
+		const setP = (v, t) => {
+			P.style.height = v + 'px';
+			if (t != null) P.textContent = t;
+		};
+		C.addEventListener(
+			'touchstart',
+			(e) => {
+				y0 = null;
+				P.classList.remove('a');
+				if (e.touches.length > 1 || going) return;
+				y0 = e.touches[0].clientY;
+				x0 = e.touches[0].clientX;
+				pd = C.scrollTop <= 0 && e.target.tagName !== 'TEXTAREA' ? 1 : 0;
+			},
+			{ passive: true },
+		);
+		C.addEventListener(
+			'touchmove',
+			(e) => {
+				if (y0 == null || e.touches.length > 1) return;
+				const dy = e.touches[0].clientY - y0,
+					dx = e.touches[0].clientX - x0;
+				if (Math.abs(dx) > Math.abs(dy)) return;
+				if (dy < 0 && C.scrollTop + C.clientHeight >= C.scrollHeight - 1 && e.cancelable) e.preventDefault();
+				if (pd && dy > 0 && C.scrollTop <= 0) {
+					if (e.cancelable) e.preventDefault();
+					pd = Math.min(80, dy * 0.45) + 1;
+					setP(pd - 1, pd > 53 ? 'Release to refresh' : 'Pull to refresh');
+				}
+			},
+			{ passive: false },
+		);
+		const end = async () => {
+			if (y0 == null) return;
+			y0 = null;
+			P.classList.add('a');
+			if (pd <= 53) {
+				setP(0);
+				return;
+			}
+			going = true;
+			setP(44, 'Refreshing…');
+			try {
+				await refresh();
+			} finally {
+				setP(0);
+				going = false;
+			}
+		};
+		C.addEventListener('touchend', end);
+		C.addEventListener('touchcancel', () => {
+			y0 = null;
+			setP(0);
+		});
+	}
+	const site = !art && /^http/.test(location.protocol);
+	async function refresh() {
+		if (S.sh) await sync();
+		if (site && navigator.onLine) {
+			try {
+				sessionStorage.setItem('pebble-view', view);
+			} catch {}
+			return location.reload();
+		}
+		if (!S.sh) await new Promise((r) => setTimeout(r, 350));
+		go(view);
+		status();
+		if (S.sh) toast(gerr ? gerr + '.' : 'Synced with Google.');
+	}
+	async function boot(d) {
+		let a = read(),
+			b = null;
+		try {
+			const t = await Promise.race([idb('readonly', (s) => s.get('s')), new Promise((r) => setTimeout(r, 1500))]);
+			b = t ? JSON.parse(t) : null;
+		} catch {}
+		S = fix((b && (!a || (b.t || 0) > (a.t || 0)) ? b : a) || (d?.lith ? d : null) || fresh());
+		setStep(1);
+		go('count');
+		status();
+		seen();
+		if (can)
+			idb('readonly', (s) => s.get('x'))
+				.then(async (h) => {
+					if (!h) return;
+					H = h;
+					perm = (await h.queryPermission({ mode: 'readwrite' })) === 'granted';
+					status();
+					if (perm && dirty()) saveNow();
+				})
+				.catch(() => {});
+		try {
+			const v = sessionStorage.getItem('pebble-view');
+			sessionStorage.removeItem('pebble-view');
+			if (/^(samples|setup)$/.test(v)) go(v);
+		} catch {}
+		fromLink();
+	}
+	window.claude?.hot?.snapshot(() => S);
+	window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
+}

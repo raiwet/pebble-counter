@@ -1,1 +1,50 @@
-# pebble-counter
+# Pebble counter
+
+Count cracked pebbles in till samples by lithology and shape, in place of a paper tally sheet. Saves on the device first, then to its own Google Sheet or an Excel workbook.
+
+Live at **[raiwet.ca/pebble-counter](https://raiwet.ca/pebble-counter/)**, served by GitHub Pages from `docs/`.
+
+## Before relying on it
+
+- **The lithology descriptions are general geology, not a lab manual.** The pelite, psammopelite and psammite limits come from the paper form. Check the rest against your own criteria.
+- **What's only on the device can be lost.** An iPhone's or iPad's browser can erase it after about a week without a visit, unless the tool's on the Home Screen, which keeps a separate copy of its own. Connect a Sheet, or download the Excel file.
+- **If two devices change the same sample before syncing, the newest version of that sample is kept.** Changes to different samples are all kept.
+- **Anyone with the Sheet's address and key, or its connection link, can read and change what's in it.** Treat them like a password.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `docs/index.html` | The page |
+| `docs/assets/css/style.css` | Its styles |
+| `docs/assets/js/lithologies.js` | The lithology list and what each one looks like |
+| `docs/assets/js/app.js` | Counting, samples, Excel and syncing |
+| `docs/assets/js/exceljs.min.js` | ExcelJS 4.4.0 (MIT licence), which reads and writes the workbooks |
+| `docs/assets/fonts/` | Barlow (SIL Open Font License) |
+
+## Shared files
+
+It also loads files shared by all the tools from the main site (raiwet.github.io), by dated release. This one uses **2026-12-25-2**:
+
+- `/projects/assets/js/2026-12-25-2/install.js` and `sw-core.js`: works offline, and can be installed
+- `/projects/assets/js/2026-12-25-2/sheet-script.gs`: the script its Google Sheet runs
+
+To move it to a newer release, change `2026-12-25-2` in `docs/index.html`, `docs/sw.js`, `docs/assets/js/app.js` and `tests/playwright.config.mjs`, then run the tests.
+
+## In the Sheet
+
+"Samples" has a row for each sample and "Counts" a row for each lithology in it. You can edit both, and add columns of your own. "Percent" and "Lithologies" are rewritten by the tool. "Sync" is its own record of what's been deleted.
+
+## Tests
+
+The tests check counting, sample numbers, syncing between two devices, Excel files and working offline. They run on GitHub after every push.
+
+To run them on your own computer (needs Node):
+
+```
+cd tests
+git clone https://github.com/raiwet/raiwet.github.io .site
+npm ci
+npx playwright install chromium
+npx playwright test
+```

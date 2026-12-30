@@ -1,0 +1,25 @@
+{
+	"id": "/pebble-counter/",
+	"name": "Pebble counter",
+	"short_name": "Pebbles",
+	"description": "Count till sample pebbles by lithology and shape.",
+	"start_url": "/pebble-counter/",
+	"scope": "/pebble-counter/",
+	"display": "standalone",
+	"background_color": "#ffcf1f",
+	"theme_color": "#ffcf1f",
+	"icons": [
+		{ "src": "assets/png/icon.png", "sizes": "192x192", "type": "image/png" },
+		{
+			"src": "assets/png/icon-512.png",
+			"sizes": "512x512",
+			"type": "image/png"
+		},
+		{
+			"src": "assets/png/icon-maskable.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	]
+}
