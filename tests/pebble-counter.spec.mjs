@@ -708,6 +708,9 @@ test('coordinates: typed for one sample, or imported for many, and carried to th
 	await page.fill('#f-no', 'T-1');
 	await tap(page, 'Granite', 'Rounded');
 	await page.click('#geo');
+	await expect(page.locator('#gx')).toBeVisible();
+	await expect(page.locator('#ga')).toBeHidden();  // one kind at a time
+	expect(await page.evaluate(() => { const a = [...document.querySelectorAll('[id]')].map(x => x.id); return a.filter((x, i) => a.indexOf(x) !== i); })).toEqual([]);
 	await page.fill('#gx', '512,345'); await page.fill('#gy', '6112345');
 	await page.click('#gk');
 	await expect(page.locator('#ge')).toContainText('UTM zone');
@@ -718,6 +721,7 @@ test('coordinates: typed for one sample, or imported for many, and carried to th
 	await page.click('#geo');
 	await expect(page.locator('#gz')).toHaveValue('13N');  // carried on from the last one
 	await page.click('[data-gk=""]');
+	await expect(page.locator('#gx')).toBeHidden();
 	await page.fill('#ga', '155.1'); await page.fill('#go', '-105.2'); await page.click('#gk');
 	await expect(page.locator('#ge')).toContainText('Latitude');
 	await page.fill('#ga', '55.1'); await page.click('#gk');
@@ -1097,13 +1101,13 @@ test('the sides can be resized, remembered and reset', async ({ page }) => {
 		await page.mouse.move(b.x + 5 + by, 400, { steps: 4 });
 		await page.mouse.up();
 	};
-	await drag('#gl', 80);
+	await drag('#gL', 80);
 	await drag('#gR', -60);
 	expect(await wide()).toEqual([336, 385]);
 	await page.reload();
 	await page.waitForSelector('.lr');
 	expect(await wide()).toEqual([336, 385]);
-	await page.locator('#gl').dblclick({ position: { x: 5, y: 300 } });
+	await page.locator('#gL').dblclick({ position: { x: 5, y: 300 } });
 	await page.locator('#gR').dblclick({ position: { x: 5, y: 300 } });
 	expect(await wide()).toEqual(first);
 	await page.click('#pj');

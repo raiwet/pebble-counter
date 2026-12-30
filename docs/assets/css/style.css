@@ -783,7 +783,7 @@ select {
 .gr:focus-visible {
 	outline: 0;
 }
-#gl {
+#gL {
 	right: -6px;
 }
 #gR {
@@ -795,7 +795,7 @@ select {
 	}
 }
 @media (min-width: 900px) {
-	#gl {
+	#gL {
 		display: block;
 	}
 }

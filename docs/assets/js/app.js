@@ -1074,7 +1074,7 @@
 					return {};
 				}
 			})();
-		const G = { gl: ['lw', $('side'), 215, () => innerWidth * 0.32, 1], gR: ['rw', $('rp'), 200, () => innerWidth * 0.38, -1] };
+		const G = { gL: ['lw', $('side'), 215, () => innerWidth * 0.32, 1], gR: ['rw', $('rp'), 200, () => innerWidth * 0.38, -1] };
 		for (const [id, [k, el, lo, hi, dir]] of Object.entries(G)) {
 			const g = $(id),
 				set = (v) => {
@@ -3362,7 +3362,13 @@
 		go('count');
 		$('scr').scrollTop = 0;
 	};
-	document.querySelector('nav').onclick = (e) => e.target.dataset.v && go(e.target.dataset.v);
+	document.querySelector('nav').onclick = (e) => {
+		const v = e.target.dataset.v;
+		if (!v) return;
+		const same = v === view;
+		go(v);
+		if (!same) $('scr').scrollTop = 0;
+	};
 
 	/* ---------- Excel: Samples + Counts are the data; the other sheets are formulas on top ---------- */
 	const col = (n) => {
