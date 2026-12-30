@@ -346,6 +346,26 @@
 		status();
 		queue();
 	};
+	// a message about one field goes right under it, until the field is changed
+	const ferr = (f, m) => {
+		f.parentNode.querySelector('.fe')?.remove();
+		const x = document.createElement('span');
+		x.className = 'fe';
+		x.setAttribute('role', 'alert');
+		x.textContent = m;
+		f.after(x);
+		f.setAttribute('aria-invalid', true);
+		f.focus();
+		f.addEventListener(
+			'input',
+			() => {
+				x.remove();
+				f.removeAttribute('aria-invalid');
+			},
+			{ once: true },
+		);
+	};
+	// shown in the top layer, so an open pop-up never covers or dims it
 	let tt;
 	const toast = (m, lab, fn) => {
 		const T = $('toast');
@@ -360,6 +380,10 @@
 			T.append(b);
 		}
 		T.hidden = false;
+		if (T.showPopover) {
+			if (T.matches(':popover-open')) T.hidePopover();
+			T.showPopover();
+		}
 		clearTimeout(tt);
 		tt = setTimeout(() => (T.hidden = true), lab ? 12000 : 5000);
 	};
@@ -2387,9 +2411,11 @@
 			v = e.target.value.trim(),
 			o = PJ(v);
 		if (!v || (o && o !== q)) {
-			toast(v ? `There’s already a project called ${o.name}.` : 'A project needs a name.');
 			e.target.value = old;
-			return;
+			return ferr(
+				e.target,
+				v ? `${o.name} is already a project, so the name wasn’t changed.` : 'A project needs a name, so it wasn’t changed.',
+			);
 		}
 		if (v === old) return;
 		const mine = inP(old);
@@ -2604,8 +2630,8 @@
 		$('n-x').onclick = shut;
 		const go2 = () => {
 			const n = $('n-n').value.trim();
-			if (!n) return toast('Give the project a name.');
-			if (PJ(n)) return toast(`There’s already a project called ${PJ(n).name}.`);
+			if (!n) return ferr($('n-n'), 'Give the project a name.');
+			if (PJ(n)) return ferr($('n-n'), `${PJ(n).name} is already a project. Choose another name.`);
 			delete S.del['p:' + n.toLowerCase()];
 			const q = newP(n, {
 				by: $('n-b').value.trim(),

@@ -497,7 +497,11 @@ test('projects keep their samples, numbers and settings apart', async ({ page })
 	await expect(page.locator('.sm')).toContainText('A-1');
 	// a second project with the same name can't be made
 	await page.click('#pj'); await page.click('#pjw'); await page.fill('#n-n', 'SOUTH BLOCK'); await page.click('#n-k');
-	await expect(page.locator('#toast')).toContainText('already a project');
+	await expect(page.locator('#dlg label:has(#n-n) .fe')).toContainText('already a project');  // right under the name
+	await page.fill('#n-n', 'South block 2');
+	await expect(page.locator('.fe')).toHaveCount(0);
+	// any other message sits above an open pop-up, not behind it
+	expect(await page.evaluate(() => { const t = document.getElementById('toast'); t.textContent = 'x'; t.hidden = false; t.hidePopover(); t.showPopover(); const b = t.getBoundingClientRect(); const top = t.matches(':popover-open'); t.hidden = true; return top && b.width > 0; })).toBe(true);
 	await page.click('#n-x');
 	// moving a sample follows it, and can be undone
 	await page.click('#home');
