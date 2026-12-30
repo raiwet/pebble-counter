@@ -88,6 +88,8 @@
 			toast('This browser is not keeping counts between visits. Save before you close the page.');
 		}
 	};
+	const DM = matchMedia('(min-width:900px)'),
+		RM = matchMedia('(min-width:1120px)'); // desktop: sample list on the left; then the breakdown on the right
 	const cur = () => S.samples.find((s) => s.uid === S.cur) || S.samples[0];
 	const sum = (a) => (a || []).reduce((x, y) => x + y, 0),
 		total = (s) => Object.values(s.c).reduce((x, a) => x + sum(a), 0);
@@ -251,10 +253,11 @@
 							? 2
 							: n.split(/[\s/(-]+/).some((w) => w.startsWith(q))
 								? 3
-								: n.includes(q)
+								: q.length > 1 && n.includes(q)
 									? 4
 									: 9;
 			r.hidden = !!q && k === 9;
+			r.classList.toggle('mt', !!q && k < 9);
 			r.classList.remove('hit');
 			if (k < best) {
 				best = k;
@@ -265,13 +268,14 @@
 		const no = $('none'),
 			nf = !!q && !hit;
 		no.hidden = !nf;
-		$('grid').style.minHeight = q ? '100vh' : '';
+		$('grid').style.minHeight = q && !DM.matches ? '100vh' : '';
 		if (nf) {
 			no.innerHTML = `<p>No lithology matches “${esc($('q').value.trim())}”</p><div class="row"><button class="b" data-cl="1">Clear search</button><button class="b" data-ad="1">Add it as a lithology</button></div>`;
 		}
 	}
 	const pull = () => {
-		$('scr').scrollTop = $('lay').offsetTop;
+		const y = $('lay').offsetTop;
+		$('scr').scrollTop = DM.matches ? Math.min($('scr').scrollTop, y) : y;
 	};
 	$('q').oninput = () => {
 		filter();
@@ -293,12 +297,13 @@
 		$('q').focus();
 	};
 	$('q').onkeydown = (e) => {
-		if (/^[1-5]$/.test(e.key) && !e.ctrlKey && !e.metaKey) {
+		const sd = e.shiftKey && !/^[1-5]$/.test(e.key) && /^Digit[1-5]$/.test(e.code);
+		if ((sd || /^[1-5]$/.test(e.key)) && !e.ctrlKey && !e.metaKey) {
 			e.preventDefault();
 			const q = $('q').value.trim(),
 				l = q ? hit : lastL;
 			if (!l) return toast(q ? 'No lithology matches “' + q + '”.' : 'Type a lithology first.');
-			log(l, e.key - 1);
+			log(l, (sd ? e.code[5] : e.key) - 1, sd ? -1 : step);
 			$('q').value = '';
 			filter();
 		} else if (e.key === 'Escape') {
@@ -313,6 +318,10 @@
 			e.preventDefault();
 			return undo();
 		}
+		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+			e.preventDefault();
+			return $('next').click();
+		}
 		if (
 			/^Arrow(Left|Right)$/.test(e.key) &&
 			!e.ctrlKey &&
@@ -324,9 +333,9 @@
 			e.preventDefault();
 			return move(e.key === 'ArrowLeft' ? -1 : 1);
 		}
-		if (!inp && !e.ctrlKey && !e.metaKey && !e.altKey && /^[a-z1-5]$/i.test(e.key)) {
+		if (!inp && !e.ctrlKey && !e.metaKey && !e.altKey && (/^[a-z1-5]$/i.test(e.key) || (e.shiftKey && /^Digit[1-5]$/.test(e.code)))) {
 			$('q').focus({ preventScroll: true });
-			if (/[1-5]/.test(e.key)) {
+			if (!/[a-z]/i.test(e.key)) {
 				e.preventDefault();
 				$('q').onkeydown(e);
 			}
@@ -358,6 +367,13 @@
 			$('q').value = '';
 			filter();
 		}
+	};
+	$('grid').oncontextmenu = (e) => {
+		const b = e.target.closest('[data-c]');
+		if (!b || !matchMedia('(pointer:fine)').matches) return;
+		e.preventDefault();
+		const [l, k] = b.dataset.c.split('.');
+		log(l, +k, -1);
 	};
 	const setStep = (n) => {
 		step = n;
@@ -416,7 +432,111 @@
 	};
 	const dup = (s) => s.no && S.samples.some((o) => o !== s && o.no.toLowerCase() === s.no.toLowerCase());
 
+	/* calendar for a mouse and keyboard; phones use their own */
+	{
+		const C = $('cal'),
+			Z = (v) => new Date(v + 'T00:00:00Z'),
+			I = (d) => d.toISOString().slice(0, 10),
+			add = (v, n) => {
+				const d = Z(v);
+				d.setUTCDate(d.getUTCDate() + n);
+				return I(d);
+			},
+			mon = (v, n) => {
+				const d = Z(v),
+					k = d.getUTCDate();
+				d.setUTCDate(1);
+				d.setUTCMonth(d.getUTCMonth() + n);
+				d.setUTCDate(Math.min(k, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+				return I(d);
+			};
+		let at;
+		const close = (f) => {
+				if (C.hidden) return;
+				C.hidden = true;
+				$('f-cal').setAttribute('aria-expanded', false);
+				if (f) $('f-cal').focus();
+			},
+			choose = (v) => {
+				$('f-date').value = v;
+				setDate(v);
+				close(1);
+			};
+		const draw = () => {
+			const m = at.slice(0, 7),
+				f = Z(m + '-01'),
+				s = add(m + '-01', -f.getUTCDay()),
+				sel = cur().date,
+				t = today();
+			C.innerHTML = `<header><button data-m="-1" aria-label="Previous month">‹</button><b>${f.toLocaleDateString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b><button data-m="1" aria-label="Next month">›</button></header><div class="cg">${['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((x) => `<span>${x}</span>`).join('')}${Array.from(
+				{ length: 42 },
+				(_, i) => add(s, i),
+			)
+				.map(
+					(v) =>
+						`<button data-v="${v}" class="${v.slice(0, 7) === m ? '' : 'o'}" tabindex="${v === at ? 0 : -1}" aria-selected="${v === sel}" ${v === t ? 'aria-current="date"' : ''}>${+v.slice(8)}</button>`,
+				)
+				.join('')}</div><footer><button data-v="${t}">Today</button><button data-v="">Clear</button></footer>`;
+			C.querySelector(`.cg [data-v="${at}"]`).focus();
+		};
+		$('f-cal').onclick = () => {
+			if (!C.hidden) return close(1);
+			at = cur().date || today();
+			C.hidden = false;
+			$('f-cal').setAttribute('aria-expanded', true);
+			draw();
+		};
+		C.onclick = (e) => {
+			const b = e.target.closest('button');
+			if (!b) return;
+			if (b.dataset.m) {
+				at = mon(at, +b.dataset.m);
+				draw();
+			} else choose(b.dataset.v);
+		};
+		C.onkeydown = (e) => {
+			const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+			e.stopPropagation();
+			if (n) at = add(at, n);
+			else if (e.key === 'PageUp' || e.key === 'PageDown') at = mon(at, e.key === 'PageUp' ? -1 : 1);
+			else {
+				if (e.key === 'Escape') close(1);
+				return;
+			}
+			e.preventDefault();
+			draw();
+		};
+		document.addEventListener('pointerdown', (e) => {
+			if (!e.target.closest('#cal,#f-cal')) close();
+		});
+	}
 	/* ---------- moving between samples ---------- */
+	function side() {
+		if (!DM.matches) return;
+		const q = $('sdq').value.trim().toLowerCase(),
+			a = S.samples.filter((s) => s.no.toLowerCase().includes(q));
+		$('sdn').textContent = S.samples.filter(used).length || '';
+		$('sdl').innerHTML =
+			a
+				.map((s) => {
+					const t = total(s);
+					return `<button class="sr" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''} title="${esc(s.no)}"><span><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></span><span>${t}${S.target ? ' / ' + S.target : ''}</span>${S.target ? `<i style="--p:${Math.min(100, (t / S.target) * 100)}%"></i>` : ''}</button>`;
+				})
+				.join('') || '<p class="dim" style="padding:0 16px">No sample matches.</p>';
+		$('sda').disabled = !used(S.samples.at(-1));
+	}
+	$('sdq').oninput = side;
+	$('sda').onclick = () => start();
+	$('sdl').onclick = (e) => {
+		const b = e.target.closest('.sr');
+		if (b) show(b.dataset.u);
+	};
+	const place = () => {
+		(RM.matches ? $('rpt') : document.querySelector('#lay>section')).append($('end'));
+		if (S) bar2();
+	};
+	RM.onchange = place;
+	DM.onchange = place;
 	const ic = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 	// a long sample number shows its end, not its start, until you tap it
 	const fit = () => {
@@ -427,6 +547,7 @@
 	addEventListener('resize', fit);
 	$('f-no').addEventListener('blur', fit);
 	function bar2() {
+		side();
 		const s = cur(),
 			i = S.samples.indexOf(s),
 			n = S.samples.length,
@@ -450,6 +571,7 @@
 		lastL = null;
 		$('q').value = '';
 		count();
+		document.querySelector('.sr[aria-current]')?.scrollIntoView({ block: 'nearest' });
 		if (S.ch > (S.sa || 0) || (H && perm && dirty())) queue();
 	}
 	function move(d) {
@@ -686,7 +808,7 @@
 								.slice(0, 3)
 								.map(([l, v]) => esc(l.name) + ' ' + Math.round((v / t) * 100) + '%')
 								.join(', ') || '<span class="dim">Not started</span>'
-						}</div><div class="row ac"><button class="b" data-o="${esc(s.uid)}">Open</button><button class="b r" data-d="${esc(s.uid)}">Delete</button></div></div>`;
+						}</div><div class="row ac"><button class="b" data-o="${esc(s.uid)}">Open</button><button class="b" data-d="${esc(s.uid)}">Delete</button></div></div>`;
 					})
 					.join('')
 			: `<p>Samples you count are listed here. To see a finished workbook first, load three made-up samples.</p><button class="b" data-ex="1">Load example samples</button>`;
@@ -1181,6 +1303,10 @@
 			.forEach((b) => (b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
 		({ count, samples, summary, setup })[v]();
 	}
+	$('home').onclick = () => {
+		go('count');
+		$('scr').scrollTop = 0;
+	};
 	document.querySelector('nav').onclick = (e) => e.target.dataset.v && go(e.target.dataset.v);
 
 	/* ---------- Excel: Samples + Counts are the data; the other sheets are formulas on top ---------- */
@@ -2212,7 +2338,7 @@
 		[
 			'move',
 			'Moving between samples',
-			`<ul class="hl"><li>Use the arrows. Tap the sample number between them to jump to any sample.</li><li>On the last sample the right arrow becomes a plus, which starts a new sample.</li></ul>`,
+			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or tap New.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
 		],
 		[
 			'nos',
@@ -2260,8 +2386,8 @@
 		],
 		[
 			'keys',
-			'Keyboard shortcuts',
-			`<ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology.</li><li>Ctrl+Z undoes. Left and right arrows change samples.</li></ul>`,
+			'Keyboard and mouse',
+			`<ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology.</li><li>Shift with a number takes one away. So does right-clicking a cell.</li><li>Left and right arrows change samples. Ctrl+Enter finishes the sample and goes to the next. Ctrl+Z undoes.</li></ul>`,
 		],
 	];
 	function guide(to) {
@@ -2446,6 +2572,7 @@
 			b = t ? JSON.parse(t) : null;
 		} catch {}
 		S = fix((b && (!a || (b.t || 0) > (a.t || 0)) ? b : a) || (d?.lith ? d : null) || fresh());
+		place();
 		setStep(1);
 		go('count');
 		status();

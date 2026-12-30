@@ -78,8 +78,7 @@ test('two devices share samples through the Sheet', async ({ page, device }) => 
 	expect(await samples(other)).toEqual(await samples(page));
 	expect((await samples(other))[0]).toEqual(['007', { L8: [0, 0, 1, 0, 0], L21: [1, 0, 0, 0, 0] }, { L21: 'Pink, medium grained' }]);
 	// Each changes a different sample while the other isn't looking: both are kept
-	await other.click('#pick');
-	await other.click('#pn');
+	await other.click('#sda');
 	await other.fill('#f-no', '008');
 	await tap(other, 'Diorite', 'Rounded');
 	await tap(page, 'Granite', 'Rounded');
@@ -211,4 +210,33 @@ test('refreshing keeps the page in place unless the tool has changed', async ({ 
 	await pull();
 	await expect.poll(() => page.evaluate(() => window.same).catch(() => true)).toBeUndefined();
 	await expect(page.locator('#v-summary')).toBeVisible();
+});
+
+test('on a computer: the desktop list, shortcuts and calendar', async ({ page }) => {
+	await open(page);
+	await page.fill('#f-no', 'D-1');
+	await page.click('#hd > div:nth-child(3)');
+	await page.keyboard.type('gra33');
+	await page.keyboard.press('Shift+Digit3');
+	await expect(page.locator('#tot')).toContainText('1');
+	await tap(page, 'Diorite', 'Rounded');
+	await page.click('button[aria-label^="Diorite, Rounded,"]', { button: 'right' });
+	expect((await samples(page))[0][1]).toEqual({ L8: [0, 0, 1, 0, 0], L2: [0, 0, 0, 0, 0] });
+	await page.fill('#q', 'd');
+	await expect(page.locator('.lr.mt')).toHaveCount(2);  // diorite and dark fine-grained mafic
+	await page.fill('#q', '');
+	await page.click('#sda');
+	await expect(page.locator('.sr')).toHaveCount(2);
+	await expect(page.locator('#f-no')).toHaveValue('D-2');
+	await page.click('.sr >> nth=0');
+	await expect(page.locator('#f-no')).toHaveValue('D-1');
+	await page.fill('#f-date', '2026-07-31');
+	await page.click('#f-cal');
+	await page.keyboard.press('PageDown');
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('Enter');
+	await expect(page.locator('#f-date')).toHaveValue('2026-09-01');
+	await page.click('nav [data-v=setup]');
+	await page.click('#home');
+	await expect(page.locator('#v-count')).toBeVisible();
 });

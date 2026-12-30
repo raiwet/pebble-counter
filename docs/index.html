@@ -43,19 +43,27 @@
 			<header>
 				<div class="w">
 					<h1>
-						<svg id="ico" viewBox="0 0 48 48" aria-hidden="true">
-							<path d="M13 17c1-7 6-11 13-10s11 6 10 12-6 9-13 8-11-4-10-10z" fill="#5d6166" />
-							<path d="M4 33c-1-7 4-11.500 11-11.500s12 4.500 11.500 11.500c-.5 6-5 8.500-11.500 8.500S5 39 4 33z" fill="#191a1c" />
-							<path d="M24.500 33c0-6 4.500-9.500 10-9.500s10 4 9.500 10c-.5 5.500-4.500 8-9.500 8s-10-2.500-10-8.500z" fill="#a8432a" />
-							<path
-								d="M17.500 15.500c1.500-3 4.500-4.500 8-4.500M8.500 30.500c1-2.500 3-4.500 6-4.500M29.500 31c.8-2 2.200-3.200 4.500-3.200"
-								stroke="#fff"
-								stroke-width="2"
-								stroke-linecap="round"
-								fill="none"
-								opacity=".7"
-							/></svg
-						>Pebble counter
+						<button id="home" aria-label="Pebble counter, go to Count">
+							<svg id="ico" viewBox="0 0 48 48" aria-hidden="true">
+								<path
+									d="M16.500 17c.5-5.500 4-8.700 9.500-8.500s9 3.700 8.700 8.700-4 7.500-9.200 7.500-9.500-2.700-9-7.700z"
+									fill="#a8432a"
+								/>
+								<path d="M4 33c-1-7 4-11.500 11-11.500s12 4.500 11.500 11.500c-.5 6-5 8.500-11.500 8.500S5 39 4 33z" fill="#191a1c" />
+								<path
+									d="M23.500 32.500c0-6.500 5-10.500 11-10.500s11 4.500 10.500 11c-.5 6-5 8.500-10.500 8.500s-11-2.500-11-9z"
+									fill="#625e54"
+								/>
+								<path
+									d="M20.500 15.500c.8-2 2.300-3.200 4.600-3.200M8.500 30.500c1-2.500 3-4.500 6-4.500M28.500 30.500c1-2.500 2.800-4.200 5.500-4.200"
+									stroke="#fff"
+									stroke-width="2"
+									stroke-linecap="round"
+									fill="none"
+									opacity=".7"
+								/></svg
+							>Pebble counter
+						</button>
 					</h1>
 					<nav>
 						<button data-v="count" aria-current="page">Count</button><button data-v="samples">Samples</button
@@ -68,6 +76,14 @@
 
 			<main id="v-count">
 				<div class="w">
+					<aside id="side" aria-label="Samples">
+						<div id="sdh">
+							<h2>Samples</h2>
+							<span id="sdn" class="dim"></span><button id="sda" class="b" title="New sample">New</button>
+						</div>
+						<input id="sdq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false" />
+						<div id="sdl"></div>
+					</aside>
 					<div id="meta">
 						<label class="sn"
 							>Sample number<span class="cutl"
@@ -89,6 +105,8 @@
 									aria-hidden="true"
 								>
 									<path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4" /></svg
+								><button type="button" id="f-cal" aria-label="Open calendar" aria-haspopup="dialog" aria-expanded="false"></button
+								><span id="cal" role="dialog" aria-label="Choose a date" hidden></span
 								><input type="date" id="f-dp" tabindex="-1" aria-label="Pick a date"
 							/></span>
 						</div>
@@ -124,13 +142,28 @@
 							<div id="end">
 								<label>Sample remarks<textarea id="f-remarks" rows="2"></textarea></label>
 								<div class="row" style="margin-top: 12px"><button id="next" class="b p">Finish and go to next sample</button></div>
-								<p class="dim" id="kb">
-									Keyboard: type a few letters or the code, then 1 to 5 for shape. A number by itself repeats the last lithology. Ctrl+Z
-									undoes. Left and right arrow keys change samples.
-								</p>
 							</div>
 						</section>
-						<aside id="sum"></aside>
+						<aside id="rp">
+							<div id="rpt"></div>
+							<div id="sum"></div>
+							<dl id="kb">
+								<dt>gra 3</dt>
+								<dd>Add a pebble: name or code, then shape</dd>
+								<dt>3</dt>
+								<dd>Same lithology again</dd>
+								<dt>Shift 3</dt>
+								<dd>Take one away</dd>
+								<dt>Right-click</dt>
+								<dd>Take one from a cell</dd>
+								<dt>← →</dt>
+								<dd>Change sample</dd>
+								<dt>Ctrl Enter</dt>
+								<dd>Finish and go to next</dd>
+								<dt>Ctrl Z</dt>
+								<dd>Undo</dd>
+							</dl>
+						</aside>
 					</div>
 				</div>
 			</main>
