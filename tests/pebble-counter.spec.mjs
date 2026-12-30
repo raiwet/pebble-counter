@@ -1493,3 +1493,27 @@ test('a shared link has a picture', async ({ page }) => {
 	const b = await img.body();
 	expect([b.readUInt32BE(16), b.readUInt32BE(20)].map(String)).toEqual([await meta('image:width'), await meta('image:height')]);
 });
+
+test('a sample can be deleted from the Count page', async ({ page }) => {
+	await open(page);
+	await expect(page.locator('#sdel')).toBeDisabled();  // nothing to delete yet
+	await page.click('nav [data-v=samples]');
+	await page.click('[data-ex]');
+	await page.click('nav [data-v=count]');
+	await page.click('.sr:has-text("EXAMPLE-04")');
+	await page.click('#sdel');
+	await expect(page.locator('#dlg h2')).toHaveText('Delete EXAMPLE-04?');
+	await page.click('#dy');
+	await expect(page.locator('.sr')).toHaveCount(14);
+	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-05');  // the next one opens
+	await page.click('#toast button');
+	await expect(page.locator('.sr')).toHaveCount(15);
+	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-04');
+	for (const width of [1920, 1280, 1120, 900, 390]) {  // the icons share a row, all the same width
+		await page.setViewportSize({ width, height: 800 });
+		const b = await page.evaluate(() => [...document.querySelectorAll('.tri .b')].filter(x => x.offsetParent).map(x => { const r = x.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.width)]; }));
+		expect(new Set(b.map(x => x[0])).size).toBe(1);
+		expect(Math.max(...b.map(x => x[1])) - Math.min(...b.map(x => x[1]))).toBeLessThanOrEqual(1);
+		expect(b[0][1]).toBeGreaterThanOrEqual(46);
+	}
+});

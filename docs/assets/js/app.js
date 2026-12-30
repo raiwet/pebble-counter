@@ -6,7 +6,7 @@
 		SN = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
 	const KEY = 'pebble-counter-v1',
 		uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-	const VERSION = '0.17'; // shown in Setup; CHANGELOG.md says what each one changed
+	const VERSION = '0.18'; // shown in Setup; CHANGELOG.md says what each one changed
 	const today = () => {
 		const d = new Date();
 		return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -1217,7 +1217,7 @@
 					return {};
 				}
 			})();
-		const G = { gL: ['lw', $('side'), 215, () => innerWidth * 0.32, 1], gR: ['rw', $('rp'), 200, () => innerWidth * 0.38, -1] };
+		const G = { gL: ['lw', $('side'), 215, () => innerWidth * 0.32, 1], gR: ['rw', $('rp'), 244, () => innerWidth * 0.38, -1] };
 		for (const [id, [k, el, lo, hi, dir]] of Object.entries(G)) {
 			const g = $(id),
 				set = (v) => {
@@ -1364,7 +1364,9 @@
 	};
 	addEventListener('resize', fit);
 	$('f-no').addEventListener('blur', fit);
+	$('sdel').onclick = () => remove([cur()]);
 	function bar2() {
+		$('sdel').disabled = !used(cur());
 		side();
 		const s = cur(),
 			v = vis(),
@@ -1934,6 +1936,12 @@
 		};
 	}
 	function drop(a) {
+		const v = vis(),
+			at = v.indexOf(cur());
+		if (a.includes(v[at])) {
+			const n = [...v.slice(at + 1), ...v.slice(0, at).reverse()].find((s) => !a.includes(s));
+			if (n) S.cur = n.uid;
+		} // the next one down opens, or the one above
 		S.samples = S.samples.filter((s) => !a.includes(s));
 		a.forEach((s) => (S.del[s.uid] = Math.max(Date.now(), s.u + 1)));
 		settle();
@@ -5231,7 +5239,7 @@
 		[
 			'count',
 			'Counting',
-			`<ul class="hl"><li>Find the cell where the lithology and the shape meet. <b>On a phone,</b> each tap adds one pebble. <b>With a mouse,</b> a click selects the cell and a double-click adds one.</li><li><b>Fewer pebbles than the target?</b> Count what there is, then choose Mark as completed. The count becomes the full number for that sample, so it isn’t listed as unfinished. If you count more later, it goes up with them. Choose it again to undo it.</li><li>Made a mistake? Use Undo, or choose −1 and do the same again. Choose +1 to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>`,
+			`<ul class="hl"><li>Find the cell where the lithology and the shape meet. <b>On a phone,</b> each tap adds one pebble. <b>With a mouse,</b> a click selects the cell and a double-click adds one.</li><li><b>Fewer pebbles than the target?</b> Count what there is, then choose Mark as completed. The count becomes the full number for that sample, so it isn’t listed as unfinished. If you count more later, it goes up with them. Choose it again to undo it.</li><li><b>Delete a sample</b> with the trash can below Mark as completed. It asks first, and you can undo it.</li><li>Made a mistake? Use Undo, or choose −1 and do the same again. Choose +1 to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>`,
 		],
 		['shape', 'Shapes', `<ul class="hl">${SH.map((x, i) => `<li><b>${x}</b> ${SN[i].toLowerCase()}</li>`).join('')}</ul>`],
 		[

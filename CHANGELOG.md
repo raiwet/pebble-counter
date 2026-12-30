@@ -2,6 +2,10 @@
 
 The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
 
+## 0.18 (2026-12-30)
+
+- A sample can be deleted from the Count page, with the trash can below Mark as completed. The next sample then opens.
+
 ## 0.17 (2026-12-30)
 
 - Double-click a project to open its settings, in Setup or in the project list, and again in Setup to close them. On a phone, tap it in Setup. The edit buttons are gone.

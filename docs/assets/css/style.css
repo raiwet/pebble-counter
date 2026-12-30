@@ -870,7 +870,7 @@ select {
 }
 @media (max-width: 1279px) {
 	#gR {
-		right: calc(min(var(--rw, 226px), 38vw) - 6px);
+		right: calc(min(var(--rw, 232px), 38vw) - 6px);
 	}
 }
 @media (min-width: 900px) {
@@ -3028,7 +3028,7 @@ button.hd:hover {
 	}
 }
 .tri {
-	flex: 1 1 auto;
+	flex: 1 0 100%;
 	display: flex;
 	gap: 6px;
 }
@@ -3036,7 +3036,7 @@ button.hd:hover {
 	flex: 1 1 46px;
 }
 #next {
-	flex: 1000 1 155px;
+	flex: 1 0 100%;
 	white-space: nowrap;
 }
 #end .row {
@@ -3084,7 +3084,7 @@ button.hd:hover {
 }
 @media (min-width: 1120px) and (max-width: 1279px) {
 	#lay {
-		grid-template-columns: minmax(0, 1fr) min(var(--rw, 226px), 38vw) !important;
+		grid-template-columns: minmax(0, 1fr) min(var(--rw, 232px), 38vw) !important;
 	}
 	#rp {
 		padding-inline: 14px !important;
