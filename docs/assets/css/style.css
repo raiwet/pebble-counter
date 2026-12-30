@@ -429,15 +429,42 @@ header .w h1 {
 }
 .pe .pr1 b {
 	font-weight: 600;
+}
+.pe .pr1 .dim {
 	display: block;
 }
 .pe .fg {
 	padding: 4px 0 6px;
 }
 .pe.ed {
-	background: var(--soft);
-	margin-inline: -12px;
-	padding-inline: 12px;
+	padding-bottom: 8px;
+}
+.wd {
+	max-width: none;
+}
+#v-setup .dim {
+	max-width: none;
+}
+.act {
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: var(--book);
+	border: 2px solid var(--ink);
+	margin-left: 8px;
+	vertical-align: -1px;
+}
+.pjr .pen {
+	min-height: 44px;
+	width: 44px;
+	padding: 0;
+	text-align: center;
+}
+.pjr .pen .pi {
+	margin: 0;
+	width: 20px;
+	height: 20px;
 }
 #plist {
 	border-top: 1px solid var(--rule);
@@ -502,7 +529,7 @@ header .w h1 {
 }
 .pjr {
 	display: grid;
-	grid-template-columns: 24px minmax(0, 1fr);
+	grid-template-columns: 24px minmax(0, 1fr) auto;
 	gap: 10px;
 	align-items: center;
 	border-bottom: 1px solid var(--rule);
@@ -527,8 +554,10 @@ header .w h1 {
 	overflow-wrap: anywhere;
 }
 .pjr b {
-	display: block;
 	font-weight: 600;
+}
+.pjr .dim {
+	display: block;
 }
 @media (hover: hover) {
 	.pjr button:hover {
@@ -1275,6 +1304,101 @@ table.vs th:not(:first-child) {
 		display: none !important;
 	}
 }
+.hd,
+.hdt {
+	display: none;
+}
+@media (min-width: 900px) and (pointer: fine) {
+	.ls {
+		grid-template-columns: 30px 76px 1.3fr 1.3fr 84px;
+	}
+	.ls .hd {
+		display: block;
+		position: relative;
+		border: 0;
+		background: transparent;
+		padding: 0;
+		min-height: 34px;
+		cursor: grab;
+		touch-action: none;
+		user-select: none;
+		-webkit-user-select: none;
+		border-radius: 4px;
+		color: var(--dim);
+	}
+	.ls [data-a='up'],
+	.ls [data-a='dn'] {
+		display: none;
+	}
+	.ls .row .b {
+		width: 100%;
+	}
+	.ls .hd svg {
+		display: block;
+		margin: auto;
+		width: 22px;
+		height: 22px;
+		stroke: currentColor;
+		stroke-width: 3.2;
+		stroke-linecap: round;
+	}
+	.ls button.hd:hover {
+		background: var(--tint);
+		color: var(--ink);
+	}
+	.ls .hd i {
+		display: none;
+	}
+	.lsel .hd i:not(:empty) {
+		display: block;
+		font: 600 15px/34px inherit;
+		font-style: normal;
+		text-align: center;
+		color: var(--ink);
+	}
+	.lsel .hd:has(i:not(:empty)) svg {
+		display: none;
+	}
+	.ls.lsel {
+		background: var(--soft);
+	}
+	.hdt {
+		display: block;
+	}
+}
+#llist {
+	position: relative;
+}
+.ls.mv {
+	opacity: 0.4;
+}
+#lline {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 4px;
+	border-radius: 2px;
+	background: var(--ink);
+	pointer-events: none;
+}
+#ltag {
+	position: fixed;
+	left: 0;
+	top: 0;
+	z-index: 20;
+	padding: 5px 12px;
+	border-radius: 4px;
+	background: var(--ink);
+	color: var(--bg);
+	font-weight: 600;
+	pointer-events: none;
+}
+.ldr,
+.ldr * {
+	cursor: grabbing !important;
+	user-select: none !important;
+	-webkit-user-select: none !important;
+}
 #v-setup section {
 	padding-block: 18px;
 	border-bottom: 1px solid var(--rule);
@@ -1663,10 +1787,17 @@ table.vs th:not(:first-child) {
 		flex: none;
 		order: 3;
 	}
-	#ks .pi {
+	#ks .pi,
+	#geo .pi {
 		margin: 0;
 		width: 20px;
 		height: 20px;
+	}
+	#geo {
+		flex: none;
+	}
+	#geo .pi {
+		display: block;
 	}
 	#end .row {
 		flex-wrap: wrap;

@@ -48,6 +48,11 @@
 			at: {},
 		};
 	};
+	// Two rows on the paper form couldn't be read. Lists saved with them lose them, unless they were named or counted.
+	const tidyL = (a, ss) =>
+		a
+			.filter((l) => !/^L(5|15)$/.test(l.id) || l.name || l.code || ss.some((s) => s.c[l.id]?.some(Boolean) || s.n[l.id]))
+			.map(({ cut, ...l }) => l);
 	const read = () => {
 		try {
 			return JSON.parse(localStorage.getItem(KEY));
@@ -81,9 +86,8 @@
 			s.samples.forEach((x) => (x.project = s.projects.find((q) => low(q.name) === low(x.project)).name));
 			for (const k of ['dp', 'db', 'prefix', 'target']) delete s[k];
 		}
-		try {
-			if (localStorage.getItem('pebble-later')) s.later = 1;
-		} catch {}
+		s.lith = tidyL(s.lith, s.samples);
+		delete s.later;
 		return s;
 	};
 	let it,
@@ -115,7 +119,8 @@
 			toast('This browser is not keeping counts between visits. Save before you close the page.');
 		}
 	};
-	const DM = matchMedia('(min-width:900px)'),
+	const hdl = matchMedia('(min-width:900px) and (pointer:fine)'),
+		DM = matchMedia('(min-width:900px)'),
 		RM = matchMedia('(min-width:1120px)'); // desktop: sample list on the left; then the breakdown on the right
 	const cur = () => S.samples.find((s) => s.uid === S.cur) || S.samples[0];
 	/* projects: S.cp takes new samples; S.sc is what is showing, a list of names or null for all that aren't archived */
@@ -138,7 +143,8 @@
 		},
 		P = () => proj(S.cp),
 		tg = (s) => proj(s.project).target;
-	const shown = () => S.projects.filter((q) => (S.sc ? S.sc.includes(q.name) : !q.archived)),
+	const az = () => [...S.projects].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+	const shown = () => az().filter((q) => (S.sc ? S.sc.includes(q.name) : !q.archived)),
 		inScope = (s) => {
 			const q = proj(s.project);
 			return S.sc ? S.sc.includes(q.name) : !q.archived;
@@ -409,7 +415,7 @@
 	const missing = (s) => S.lith.filter((l) => l.ask && sum(s.c[l.id]) && !s.n[l.id]);
 	function count() {
 		const s = cur();
-		$('f-project').innerHTML = S.projects
+		$('f-project').innerHTML = az()
 			.filter((q) => !q.archived || q.name === s.project)
 			.map((q) => `<option>${esc(q.name)}</option>`)
 			.join('');
@@ -1098,7 +1104,7 @@
 	const D = $('dlg'),
 		open = (h, lg) => {
 			D.innerHTML = h;
-			D.onclick = null;
+			D.onclick = D.onchange = null;
 			D.className = lg ? 'lg' : '';
 			const f = [...D.querySelectorAll('input,textarea,select')].filter((x) => !x.disabled);
 			f.forEach((x) => (x.disabled = true));
@@ -1347,10 +1353,10 @@
 		banner();
 	}
 	$('add').onclick = start;
-	const edP = () => PJ($('dp').defaultValue);
+	const edP = (e) => PJ(e.target.closest('.pe').querySelector('#dp').defaultValue);
 	const PF = {
 		prefix(e) {
-			const q = edP();
+			const q = edP(e);
 			q.prefix = e.target.value.trim();
 			const s = cur();
 			if (q.prefix && s.project === q.name && (!used(s) || (s.auto && !total(s)))) {
@@ -1441,7 +1447,7 @@
 		const lg = lastGeo(into, null, 1),
 			head = (i) => (hd && String(rows[0][i] ?? '').trim()) || 'Column ' + (i + 1);
 		open(`<h2>Import samples</h2>${rows ? `<p class="dim">${from ? `From ${esc(from)}. ` : ''}Check that the columns were read correctly.</p>` : `<p class="dim">Paste a list, type a range such as TS-001 to TS-050, or choose an Excel, CSV or text file. A table can include coordinates, dates and more. A workbook exported from this tool brings its counts too.</p><div class="row"><button class="b" id="if">Choose file</button><button class="b" id="is">Download sample file</button></div>`}
-  <label style="margin-top:10px">Add to project<select id="iq">${S.projects
+  <label style="margin-top:10px">Add to project<select id="iq">${az()
 		.filter((q) => !q.archived || q.name === into)
 		.map((q) => `<option ${q.name === into ? 'selected' : ''}>${esc(q.name)}</option>`)
 		.join('')}</select></label>${map.project != null ? '<p class="dim">Rows with a project of their own go there instead.</p>' : ''}
@@ -1749,7 +1755,7 @@
 			.trim()
 			.replace(/\.+$/, '');
 	function exportAsk() {
-		const w = S.projects.filter((q) => inP(q.name).some(used)),
+		const w = az().filter((q) => inP(q.name).some(used)),
 			of = (x) => inP(x.name).filter(used),
 			vs = shown();
 		if (!w.length) return toast('There are no samples to export yet.');
@@ -1876,16 +1882,12 @@
 	}
 	const exs = () => S.samples.filter((s) => /^EXAMPLE-0/.test(s.no));
 	function banner() {
-		const cut = S.lith.filter((l) => l.cut && !l.name && !l.off),
-			ex = exs(),
+		const ex = exs(),
 			b = $('ban');
-		b.hidden = !(ex.length || (cut.length && !S.later));
-		b.innerHTML =
-			'<div class="w row">' +
-			(ex.length
-				? '<p>Example samples are made up.</p><button class="b" id="bx">Remove examples</button>'
-				: `<p>${cut.length} row name${cut.length > 1 ? 's were' : ' was'} cut off on the paper form.</p><button class="b" id="bc">Fill in</button><button class="b" id="bl">Later</button>`) +
-			'</div>';
+		b.hidden = !ex.length;
+		b.innerHTML = ex.length
+			? '<div class="w row"><p>Example samples are made up.</p><button class="b" id="bx">Remove examples</button></div>'
+			: '';
 		if (ex.length)
 			$('bx').onclick = () => {
 				drop(exs());
@@ -1896,20 +1898,6 @@
 					setScope([proj(S.cp).name]);
 				} else go(view);
 			};
-		else if (cut.length) {
-			$('bc').onclick = () => go('setup');
-			$('bl').onclick = () => {
-				S.later = 1;
-				try {
-					localStorage.setItem('pebble-later', '1');
-				} catch {}
-				S.ch = Date.now();
-				persist();
-				status();
-				queue();
-				banner();
-			};
-		}
 	}
 	let ed; // the project whose fields are open in Setup; undefined until you choose, null for none
 	const cnt = (q) => {
@@ -1917,15 +1905,21 @@
 			n = a.reduce((x, s) => x + total(s), 0);
 		return a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet';
 	};
+	const actDot = '<span class="act" role="img" aria-label="Active" title="Active project"></span>',
+		isAct = (q) => S.sc?.length === 1 && S.sc[0] === q.name;
+	const PENC =
+		'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19zM14 6.500l3.500 3.500"/></svg>';
+	const fields = (q) =>
+		`<div class="fg"><label>Project name<input id="dp" autocomplete="off" value="${esc(q.name)}"></label><label>Logged by<input id="db" autocomplete="off" value="${esc(q.by)}"></label><label>Sample prefix<input id="prefix" placeholder="For example TS-26-" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(q.prefix)}"></label><label>Pebbles per sample (target)<input id="target" type="number" min="0" inputmode="numeric" value="${q.target || ''}"></label><label>Pebble size counted<input id="psz" placeholder="For example 10 to 30 mm" autocomplete="off" value="${esc(q.size)}"></label></div><p class="dim wd">Leave Logged by blank to copy it from the previous sample. Pebble size matters when you compare projects.</p>`;
 	function plist() {
 		const E = ed === undefined ? (shown().length === 1 ? S.cp : null) : ed,
 			on = (q) => shown().includes(q);
 		const row = (q) => {
 			const x = q.name === E;
-			return `<div class="pe ${x ? 'ed' : ''}"><div class="pr1"><div><b>${esc(q.name)}</b><span class="dim">${cnt(q)}${on(q) ? ', showing now' : ''}</span></div>${S.sc?.length === 1 && S.sc[0] === q.name ? '' : `<button class="b" data-po="${esc(q.name)}">Open</button>`}<button class="b" data-pe="${esc(q.name)}" aria-expanded="${x}">${x ? 'Close' : 'Edit'}</button></div>${x ? `<div class="fg"><label>Project name<input id="dp" autocomplete="off" value="${esc(q.name)}"></label><label>Logged by<input id="db" autocomplete="off" value="${esc(q.by)}"></label><label>Sample prefix<input id="prefix" placeholder="For example TS-26-" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(q.prefix)}"></label><label>Pebbles per sample (target)<input id="target" type="number" min="0" inputmode="numeric" value="${q.target || ''}"></label><label>Pebble size counted<input id="psz" placeholder="For example 10 to 30 mm" autocomplete="off" value="${esc(q.size)}"></label></div><p class="dim">Leave Logged by blank to copy it from the previous sample. Pebble size matters when you compare projects.</p>` : ''}</div>`;
+			return `<div class="pe ${x ? 'ed' : ''}"><div class="pr1"><div><b>${esc(q.name)}</b>${isAct(q) ? actDot : ''}<span class="dim">${cnt(q)}</span></div>${isAct(q) ? '' : `<button class="b" data-po="${esc(q.name)}">Open</button>`}<button class="b" data-pe="${esc(q.name)}" aria-expanded="${x}">${x ? 'Close' : 'Edit'}</button></div>${x ? fields(q) : ''}</div>`;
 		};
-		const live = S.projects.filter((q) => !q.archived),
-			old = S.projects.filter((q) => q.archived);
+		const live = az().filter((q) => !q.archived),
+			old = az().filter((q) => q.archived);
 		$('plist').innerHTML =
 			live.map(row).join('') +
 			(old.length
@@ -1947,15 +1941,184 @@
 	function setup() {
 		plist();
 		saveUI();
+		llist();
+	}
+	function llist() {
 		$('llist').innerHTML =
-			'<div class="ls lsh"><span>Code</span><span>Lithology</span><span>Comment reminder</span><span></span></div>' +
+			'<div class="ls lsh"><span class="hd"></span><span>Code</span><span>Lithology</span><span>Comment reminder</span><span></span></div>' +
 			S.lith
 				.map(
 					(l, i) =>
-						`<div class="ls " data-i="${i}"><input data-f="code" value="${esc(l.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(l.name)}" aria-label="Lithology name" placeholder="${l.cut === 5 ? 'Form row 5, reads “…etc.)”' : l.cut ? 'Form row 15, reads “g…et, etc.)”' : 'Lithology name'}"><label class="as"><span>Comment reminder</span><input data-f="ask" value="${esc(l.ask)}" placeholder="Such as colour" aria-label="Comment reminder"></label><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button>${l.id[0] === 'X' && !S.samples.some((s) => (s.c[l.id] && sum(s.c[l.id])) || s.n[l.id]) ? '<button class="b" data-a="rm">Remove</button>' : `<button class="b" data-a="off">${l.off ? 'Show' : 'Hide'}</button>`}</div></div>`,
+						`<div class="ls " data-i="${i}"><button class="hd" aria-label="Move ${esc(l.name || l.code || 'this lithology')}" title="Drag to move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg><i></i></button><input data-f="code" value="${esc(l.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(l.name)}" aria-label="Lithology name" placeholder="Lithology name"><label class="as"><span>Comment reminder</span><input data-f="ask" value="${esc(l.ask)}" placeholder="Such as colour" aria-label="Comment reminder"></label><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button>${l.id[0] === 'X' && !S.samples.some((s) => (s.c[l.id] && sum(s.c[l.id])) || s.n[l.id]) ? '<button class="b" data-a="rm">Remove</button>' : `<button class="b" data-a="off">${l.off ? 'Show' : 'Hide'}</button>`}</div></div>`,
 				)
 				.join('');
 		flag();
+		lmark();
+	}
+	/* Handles: click, Ctrl-click and Shift-click pick rows, and dragging any picked one moves them all, in the order they were picked */
+	let ls = [],
+		la = '',
+		ld = null;
+	const lrows = () => [...document.querySelectorAll('#llist .ls[data-i]')],
+		lid = (x) => S.lith[x.dataset.i].id;
+	const lmark = () => {
+		ls = ls.filter(L);
+		lrows().forEach((x) => {
+			const n = ls.indexOf(lid(x));
+			x.classList.toggle('lsel', n >= 0);
+			x.querySelector('.hd').setAttribute('aria-pressed', n >= 0);
+			x.querySelector('.hd i').textContent = n >= 0 && ls.length > 1 ? n + 1 : '';
+		});
+	};
+	function lpick(id, e) {
+		const ids = S.lith.map((l) => l.id),
+			add = e.ctrlKey || e.metaKey;
+		if (e.shiftKey && ids.includes(la)) {
+			const a = ids.indexOf(la),
+				b = ids.indexOf(id),
+				g = ids.slice(Math.min(a, b), Math.max(a, b) + 1);
+			ls = add ? [...ls, ...g.filter((x) => !ls.includes(x))] : g;
+		} else {
+			la = id;
+			ls = add ? (ls.includes(id) ? ls.filter((x) => x !== id) : [...ls, id]) : [id];
+		}
+		lmark();
+	}
+	function lmove(at, say = true) {
+		// at: the gap to drop into, counted in the list as it is now
+		const old = [...S.lith],
+			mv = ls.map(L),
+			b = S.lith.slice(0, at).filter((l) => !mv.includes(l)).length,
+			rest = S.lith.filter((l) => !mv.includes(l));
+		rest.splice(b, 0, ...mv);
+		if (rest.every((l, i) => l === old[i])) return false;
+		S.lith = rest;
+		lch();
+		llist();
+		if (say)
+			toast(`Moved ${mv.length === 1 ? mv[0].name || mv[0].code || '1 lithology' : mv.length + ' lithologies'}.`, 'Undo', () => {
+				const now = S.lith;
+				S.lith = [...old.filter((l) => now.includes(l)), ...now.filter((l) => !old.includes(l))];
+				lch();
+				go(view);
+			});
+		return true;
+	}
+	{
+		const B = $('llist'),
+			line = document.createElement('div'),
+			tag = document.createElement('div');
+		line.id = 'lline';
+		tag.id = 'ltag';
+		const end = (drop) => {
+			const d = ld;
+			ld = null;
+			if (!d) return;
+			cancelAnimationFrame(d.f);
+			line.remove();
+			tag.remove();
+			document.body.classList.remove('ldr');
+			B.querySelectorAll('.mv').forEach((x) => x.classList.remove('mv'));
+			if (drop && d.on) lmove(d.at);
+		};
+		const aim = () => {
+			const d = ld;
+			if (!d?.on) return;
+			const s = $('scr'),
+				b = s.getBoundingClientRect(),
+				up = b.top + 60 - d.y,
+				dn = d.y - (b.bottom - 60);
+			if (up > 0) s.scrollTop -= Math.min(12, up / 4);
+			else if (dn > 0) s.scrollTop += Math.min(12, dn / 4);
+			const rs = lrows();
+			d.at = rs.filter((x) => {
+				const q = x.getBoundingClientRect();
+				return d.y > q.top + q.height / 2;
+			}).length;
+			const q = (rs[d.at] || rs.at(-1)).getBoundingClientRect(),
+				o = B.getBoundingClientRect();
+			line.style.top = (rs[d.at] ? q.top : q.bottom) - o.top - 2 + 'px';
+			tag.style.transform = `translate(${d.x + 16}px,${d.y + 10}px)`;
+			d.f = requestAnimationFrame(aim);
+		};
+		B.addEventListener('pointerdown', (e) => {
+			const x = e.target.closest('.ls[data-i]');
+			if (!x || e.button || !e.target.closest('.hd')) return;
+			ld = { id: lid(x), x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY };
+			B.setPointerCapture?.(e.pointerId);
+		});
+		B.addEventListener('pointermove', (e) => {
+			const d = ld;
+			if (!d) return;
+			d.x = e.clientX;
+			d.y = e.clientY;
+			if (d.on || Math.hypot(d.x - d.sx, d.y - d.sy) < 5) return;
+			d.on = true;
+			if (!ls.includes(d.id)) {
+				ls = [d.id];
+				la = d.id;
+				lmark();
+			}
+			lrows().forEach((x) => x.classList.toggle('mv', ls.includes(lid(x))));
+			tag.textContent = ls.length > 1 ? ls.length + ' lithologies' : L(d.id).name || L(d.id).code || '1 lithology';
+			document.body.append(tag);
+			B.append(line);
+			document.body.classList.add('ldr');
+			aim();
+		});
+		B.addEventListener('pointerup', (e) => {
+			const d = ld;
+			if (!d) return;
+			if (!d.on) lpick(d.id, e);
+			end(true);
+		});
+		B.addEventListener('pointercancel', () => end());
+		addEventListener('keydown', (e) => {
+			if (e.key !== 'Escape' || view !== 'setup' || D.open) return;
+			if (ld) end();
+			else if (ls.length) {
+				ls = [];
+				lmark();
+			}
+		});
+		// Ctrl or Shift works anywhere on a row; an ordinary click elsewhere lets go
+		B.addEventListener('mousedown', (e) => {
+			const x = e.target.closest('.ls[data-i]');
+			if (!x || e.target.closest('.hd') || e.button || !hdl.matches) return;
+			if ((e.ctrlKey || e.metaKey || e.shiftKey) && !e.target.closest('button') && e.target !== document.activeElement) {
+				e.preventDefault();
+				lpick(lid(x), e);
+			}
+		});
+		addEventListener('mousedown', (e) => {
+			if (ls.length && view === 'setup' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest?.('.hd,#toast')) {
+				ls = [];
+				lmark();
+			}
+		});
+		B.addEventListener('keydown', (e) => {
+			const x = e.target.closest('.hd')?.closest('.ls');
+			if (!x) return;
+			const id = lid(x),
+				i = +x.dataset.i;
+			if (e.key === ' ' || e.key === 'Enter') {
+				e.preventDefault();
+				lpick(id, { ctrlKey: e.ctrlKey || e.metaKey || e.key === ' ', shiftKey: e.shiftKey });
+			} else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+				e.preventDefault();
+				if (!ls.includes(id)) {
+					ls = [id];
+					la = id;
+				}
+				const p = ls.map((y) => S.lith.findIndex((l) => l.id === y));
+				lmove(e.key === 'ArrowUp' ? Math.max(0, Math.min(...p) - 1) : Math.min(S.lith.length, Math.max(...p) + 2), false);
+				lmark();
+				lrows()
+					.find((y) => lid(y) === id)
+					?.querySelector('.hd')
+					.focus();
+			}
+		});
 	}
 	let pickL = '';
 	// projects side by side, as shares, with a warning when they may not be comparable
@@ -2174,7 +2337,7 @@
 		}
 	};
 	PF.dp = (e) => {
-		const q = edP(),
+		const q = edP(e),
 			old = q.name,
 			v = e.target.value.trim(),
 			o = PJ(v);
@@ -2201,13 +2364,13 @@
 		bar2();
 		e.target.defaultValue = v;
 		const w = e.target.closest('.pe');
-		w.querySelector('b').textContent = v;
+		if (w.querySelector('b')) w.querySelector('b').textContent = v;
 		w.querySelectorAll('[data-po],[data-pe]').forEach((x) => {
 			for (const k of ['po', 'pe']) if (x.dataset[k]) x.dataset[k] = v;
 		});
 	};
 	PF.db = (e) => {
-		const q = edP(),
+		const q = edP(e),
 			old = q.by,
 			v = e.target.value.trim();
 		q.by = v;
@@ -2221,13 +2384,13 @@
 		touchP(q);
 	}; // samples not started yet follow the change
 	PF.target = (e) => {
-		const q = edP();
+		const q = edP(e);
 		q.target = Math.max(0, parseInt(e.target.value) || 0);
 		touchP(q);
 		bar2();
 	};
 	PF.psz = (e) => {
-		const q = edP();
+		const q = edP(e);
 		q.size = e.target.value.trim();
 		touchP(q);
 	};
@@ -2240,7 +2403,7 @@
 	const names = (a) => (a.length === 1 ? a[0].name : a.length + ' projects');
 	function archiveAsk() {
 		open(
-			`<h2>Archive projects</h2><p class="dim">Tick the finished ones. They’re hidden, but every sample is kept. Untick one to bring it back.</p>${ticks(S.projects, (q) => q.archived)}<p id="ke" role="status" style="font-weight:600"></p><div class="row"><button class="b p" id="kk">Save</button><button class="b" id="kx">Cancel</button></div>`,
+			`<h2>Archive projects</h2><p class="dim">Tick the finished ones. They’re hidden, but every sample is kept. Untick one to bring it back.</p>${ticks(az(), (q) => q.archived)}<p id="ke" role="status" style="font-weight:600"></p><div class="row"><button class="b p" id="kk">Save</button><button class="b" id="kx">Cancel</button></div>`,
 		);
 		const upd = () => {
 			const t = ticked(),
@@ -2278,7 +2441,7 @@
 	}
 	function deleteAsk() {
 		open(
-			`<h2>Delete projects</h2><p class="dim">Deleting removes a project and its samples from every device${S.sh ? ' and the Google Sheet' : ''}. To hide a finished one instead, archive it.</p>${ticks(S.projects, () => false)}<div class="row"><button class="b p" id="kk" disabled>Delete</button><button class="b" id="kx">Cancel</button></div>`,
+			`<h2>Delete projects</h2><p class="dim">Deleting removes a project and its samples from every device${S.sh ? ' and the Google Sheet' : ''}. To hide a finished one instead, archive it.</p>${ticks(az(), () => false)}<div class="row"><button class="b p" id="kk" disabled>Delete</button><button class="b" id="kx">Cancel</button></div>`,
 		);
 		const count = (t) => t.reduce((x, q) => x + inP(q.name).filter(used).length, 0);
 		$('kx').onclick = shut;
@@ -2338,11 +2501,11 @@
 		const row = (q) => {
 			const a = inP(q.name).filter(used),
 				n = a.reduce((x, s) => x + total(s), 0),
-				on = S.sc?.length === 1 && S.sc[0] === q.name;
-			return `<div class="pjr ${on ? 'on' : ''}"><input type="checkbox" data-t="${esc(q.name)}" aria-label="Tick ${esc(q.name)} to compare" ${S.sc?.length > 1 && S.sc.includes(q.name) ? 'checked' : ''}><button data-p="${esc(q.name)}" ${on ? 'aria-current="true"' : ''}><b>${esc(q.name)}</b><span class="dim">${a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet'}</span></button></div>`;
+				on = isAct(q);
+			return `<div class="pjr ${on ? 'on' : ''}"><input type="checkbox" data-t="${esc(q.name)}" aria-label="Tick ${esc(q.name)} to compare" ${S.sc?.length > 1 && S.sc.includes(q.name) ? 'checked' : ''}><button data-p="${esc(q.name)}" ${on ? 'aria-current="true"' : ''}><b>${esc(q.name)}</b>${on ? actDot : ''}<span class="dim">${a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet'}</span></button><button class="pen" data-e="${esc(q.name)}" aria-label="Edit ${esc(q.name)}" title="Edit project">${PENC}</button></div>`;
 		};
-		const live = S.projects.filter((q) => !q.archived),
-			old = S.projects.filter((q) => q.archived);
+		const live = az().filter((q) => !q.archived),
+			old = az().filter((q) => q.archived);
 		open(
 			`<h2>Projects</h2><p class="dim">Choose one to work in. Tick two or more to show and compare them together.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b" id="pja">Archive</button><button class="b" id="pjx">Close</button></div>`,
 		);
@@ -2357,6 +2520,7 @@
 		$('pjl').onclick = (e) => {
 			const b = e.target.closest('button');
 			if (!b) return;
+			if (b.dataset.e) return editProject(PJ(b.dataset.e));
 			shut();
 			setScope(b.dataset.all ? null : [b.dataset.p]);
 		};
@@ -2368,6 +2532,23 @@
 		$('pjw').onclick = newProject;
 		$('pja').onclick = archiveAsk;
 		$('pjx').onclick = shut;
+	}
+	function editProject(q) {
+		if (view === 'setup') {
+			ed = null;
+			plist();
+		}
+		open(
+			`<h2>Edit project</h2><div class="pe" style="border:0;margin-top:10px">${fields(q)}</div><div class="row"><button class="b p" id="ez">Done</button></div>`,
+		);
+		D.onchange = (e) => {
+			PF[e.target.id]?.(e);
+			if (view === 'setup') plist();
+		};
+		$('ez').onclick = () => {
+			shut();
+			go(view);
+		};
 	}
 	function newProject() {
 		const c = P();
@@ -2973,10 +3154,9 @@
 			Sync: [
 				['Kind', 'Key', 'Value'],
 				['set', 'lithologies', String(S.lu)],
-				...S.projects
+				...az()
 					.filter((q) => q.u > 1 || inP(q.name).some(used))
 					.map((q) => ['project', q.name, JSON.stringify([q.prefix, q.target, q.by, q.size, q.archived ? 1 : 0, q.u])]),
-				['set', 'notice', S.later ? 'later' : ''],
 				...(mark2() ? [['set', 'archive', mark2()]] : []),
 				...Object.entries(S.del).map(([k, v]) => ['deleted', k, String(v)]),
 			],
@@ -3065,18 +3245,13 @@
 			const old = S.lith,
 				rows = grid(R.Lithologies).map((x) => {
 					const id = x('ID') || 'X' + uid();
-					return {
-						id,
-						code: x('Code'),
-						name: x('Lithology'),
-						ask: x('Comment reminder'),
-						off: x('Hidden') === 'yes',
-						tip: x('Lab notes'),
-						cut: LITH.find((l) => l.id === id)?.cut,
-					};
+					return { id, code: x('Code'), name: x('Lithology'), ask: x('Comment reminder'), off: x('Hidden') === 'yes', tip: x('Lab notes') };
 				});
 			if (rows.length)
-				S.lith = [...rows, ...old.filter((l) => !rows.some((x) => x.id === l.id) && S.samples.some((s) => s.c[l.id] || s.n[l.id]))];
+				S.lith = [
+					...tidyL(rows, S.samples),
+					...old.filter((l) => !rows.some((x) => x.id === l.id) && S.samples.some((s) => s.c[l.id] || s.n[l.id])),
+				];
 			S.lu = lu;
 		}
 		g.forEach((x) => {
@@ -3095,7 +3270,7 @@
 			q ? Object.assign(q, o) : S.projects.push(newP(n, o));
 		});
 		S.projects = S.projects.filter((q) => !(S.del['p:' + q.name.toLowerCase()] >= q.u) || inP(q.name).some(used));
-		if (get('notice')) S.later = 1;
+
 		ingest(whole(R.Samples, R.Counts), grid(R.Counts), null);
 		S.samples = S.samples.filter((s) => !(S.del[s.uid] >= s.u));
 		settle();

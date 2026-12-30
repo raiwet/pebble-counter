@@ -266,12 +266,20 @@ test('defaults in Setup fill new samples, and blanks copy the last one', async (
 	await expect(page.locator('#f-by')).toHaveValue('KL');
 });
 
-test('blank lithologies turn yellow once left, and the notice stays dismissed', async ({ page }) => {
+test('blank lithologies turn yellow once left, and unreadable form rows are gone', async ({ page }) => {
 	await open(page);
-	await page.click('#bl');
+	await page.fill('#f-no', 'x');
+	const old = await state(page);  // a list saved with the two blank rows: one unused, one counted
+	old.lith.splice(4, 0, { id: 'L5', code: '', name: '', ask: '', off: false, cut: 5 });
+	old.lith.splice(14, 0, { id: 'L15', code: '', name: '', ask: '', off: false, cut: 15 });
+	old.samples[0].c.L15 = [1, 0, 0, 0, 0];
+	old.t = Date.now() + 1e6;
+	await page.addInitScript(([k, v]) => { if (!sessionStorage.old) { sessionStorage.old = 1; localStorage.setItem(k, v); } }, [KEY, JSON.stringify(old)]);
 	await page.reload();
 	await page.waitForSelector('.lr');
 	await expect(page.locator('#ban')).toBeHidden();
+	await page.fill('#f-remarks', 'x');
+	expect((await state(page)).lith.filter(l => !l.name).map(l => l.id)).toEqual(['L15']);  // the counted one stays, to be named
 	await page.click('nav [data-v=setup]');
 	await page.click('#ladd');
 	const row = page.locator('#llist .ls').last();
@@ -800,4 +808,64 @@ test('samples save to a Sheet or an Excel file, and connecting one replaces the 
 	await page.click('[data-pn=x]');
 	await expect(page.locator('#x-n')).toBeVisible();
 	expect((await samples(page)).map(s => s[0])).toEqual(['A-1']);
+});
+
+test('lithologies move by their handles, several at once, in the order picked', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=setup]');
+	const names = () => page.locator('#llist [data-f=name]').evaluateAll(a => a.map(x => x.value));
+	const first = await names();
+	const grip = n => page.locator('#llist .ls[data-i] .hd').nth(first.indexOf(n));
+	const drag = async (from, to, below) => {
+		await page.evaluate(() => document.querySelector('#llist').scrollIntoView());  // clear of the edges, where dragging scrolls
+		await page.evaluate(() => { document.querySelector('#scr').scrollTop -= 150; });
+		const a = await from.boundingBox(), b = await to.boundingBox();
+		await page.mouse.move(a.x + 10, a.y + 10);
+		await page.mouse.down();
+		await page.mouse.move(a.x + 14, a.y + 30, { steps: 3 });
+		await page.mouse.move(b.x + 14, b.y + (below ? b.height - 3 : 3), { steps: 5 });
+		await page.waitForTimeout(80);
+		await page.mouse.up();
+	};
+	await expect(page.locator('#llist [data-a=up]').first()).toBeHidden();
+	await grip(first[3]).click();
+	await grip(first[0]).click({ modifiers: ['Control'] });
+	await page.locator('#llist [data-f=name]').nth(5).click({ modifiers: ['Control'] });  // anywhere on the row
+	await expect(page.locator('.lsel .hd i')).toHaveText(['2', '1', '3']);
+	await drag(grip(first[0]), grip(first[7]), true);  // any picked handle takes them all
+	const pick = [first[3], first[0], first[5]], rest = first.filter(n => !pick.includes(n));
+	const want = [...rest.slice(0, 5), ...pick, ...rest.slice(5)];
+	expect(await names()).toEqual(want);
+	await page.click('#toast button');
+	expect(await names()).toEqual(first);
+	await page.keyboard.press('Escape');
+	await grip(first[1]).click();
+	await grip(first[3]).click({ modifiers: ['Shift'] });
+	await expect(page.locator('.lsel')).toHaveCount(3);
+	await drag(grip(first[2]), grip(first[0]));
+	expect((await names()).slice(0, 5)).toEqual([first[1], first[2], first[3], first[0], first[4]]);
+	await page.click('h2:has-text("Setup")');
+	await expect(page.locator('.lsel')).toHaveCount(0);
+	await page.locator('#llist .hd[aria-pressed]').first().focus();  // and from the keyboard
+	await page.keyboard.press('ArrowDown');
+	expect((await names()).slice(0, 2)).toEqual([first[2], first[1]]);
+});
+
+test('projects are listed A to Z, and can be edited from the popup', async ({ page }) => {
+	await open(page);
+	await project(page, 'Zinc 10');
+	await project(page, 'zinc 9');
+	await project(page, 'Alder');
+	await page.click('#pj');
+	await expect(page.locator('#pjl .pjr b')).toHaveText(['Alder', 'Recon Till Sampling Proj.', 'zinc 9', 'Zinc 10', 'All projects']);
+	await expect(page.locator('#pjl .pjr:has(.act) b')).toHaveText('Alder');
+	await page.click('[data-e="zinc 9"]');
+	await page.fill('#dlg #target', '75');
+	await page.fill('#dlg #dp', 'Beta');
+	await page.click('#ez');
+	expect((await state(page)).projects.find(q => q.name === 'Beta').target).toBe(75);
+	await expect(page.locator('#pjn')).toHaveText('Alder');
+	await page.click('nav [data-v=setup]');
+	await expect(page.locator('#plist .pr1 b')).toHaveText(['Alder', 'Beta', 'Recon Till Sampling Proj.', 'Zinc 10']);
+	await expect(page.locator('#plist .act')).toHaveCount(1);
 });
