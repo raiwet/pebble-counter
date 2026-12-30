@@ -1184,26 +1184,29 @@
 		});
 	}
 	/* ---------- moving between samples ---------- */
+	const srRow = (s, before, many, on) => {
+		const t = total(s),
+			T = tg(s);
+		return `${many && s.project !== before?.project ? `<div class="sph">${esc(s.project)}</div>` : ''}<button class="sr" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''} tabindex="-1" aria-selected="${on}" title="${esc(s.no)}"><span><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></span><span>${t}${T ? ' / ' + T : ''}</span>${T ? `<i style="--p:${Math.min(100, (t / T) * 100)}%"></i>` : ''}</button>`;
+	};
+	const countS = () => {
+		const n = allv().filter(used).length;
+		return S.f || nhid() ? `${got().length} of ${n}` : n || '';
+	};
 	function side() {
 		if (!DM.matches) return;
 		const q = $('sdq').value.trim().toLowerCase(),
 			all = vis(),
 			many = shown().length > 1,
 			a = all.filter((s) => s.no.toLowerCase().includes(q));
-		$('sdn').textContent = S.f || nhid() ? `${got().length} of ${allv().filter(used).length}` : all.filter(used).length || '';
+		$('sdn').textContent = countS();
 		$('sdf').innerHTML = frow();
 		sel = new Set(a.filter((s) => sel.has(s.uid)).map((s) => s.uid));
 		if (sel.size < 2) sel = new Set([S.cur]);
 		$('sdb').classList.toggle('on', sel.size > 1);
 		if (sel.size > 1) $('sdb').firstElementChild.textContent = sel.size + ' selected';
 		$('sdl').innerHTML =
-			a
-				.map((s, i) => {
-					const t = total(s),
-						T = tg(s);
-					return `${many && s.project !== a[i - 1]?.project ? `<div class="sph">${esc(s.project)}</div>` : ''}<button class="sr" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''} tabindex="-1" aria-selected="${sel.has(s.uid)}" title="${esc(s.no)}"><span><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></span><span>${t}${T ? ' / ' + T : ''}</span>${T ? `<i class="${t < T ? '' : 'fu'}" style="--p:${Math.min(100, (t / T) * 100)}%"></i>` : ''}</button>`;
-				})
-				.join('') || '<p class="dim" style="padding:0 16px">No sample matches.</p>';
+			a.map((s, i) => srRow(s, a[i - 1], many, sel.has(s.uid))).join('') || '<p class="dim" style="padding:0 16px">No sample matches.</p>';
 		$('sda').disabled = canNew();
 	}
 	const canNew = () => inP(S.cp).some((s) => !used(s));
@@ -1421,23 +1424,23 @@
 		const V = vis(),
 			many = shown().length > 1;
 		open(
-			`<h2>Go to sample</h2>${frow()}${V.length > 8 ? '<input id="pq" placeholder="Find a sample number" aria-label="Find a sample number" autocomplete="off" style="margin-top:12px">' : ''}<div id="pl"></div><div class="row"><button class="b p" id="pn" ${canNew() ? 'disabled' : ''}>New sample</button></div>`,
+			`<div class="dh"><h2>Samples</h2><span class="dim">${countS()}</span><button class="b" id="pn" ${canNew() ? 'disabled' : ''}>New sample</button><button id="px" aria-label="Close" title="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div id="pf">${frow()}<input id="pq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false"></div><div id="pl"></div>`,
+			1,
 		);
+		D.classList.add('spk');
 		const draw = () => {
-			const q = ($('pq')?.value || '').toLowerCase();
+			const q = $('pq').value.trim().toLowerCase();
 			$('pl').innerHTML =
 				V.filter((s) => s.no.toLowerCase().includes(q))
-					.map(
-						(s, i, a) =>
-							`${many && s.project !== a[i - 1]?.project ? `<div class="sph">${esc(s.project)}</div>` : ''}<button class="pk" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''}><span>${esc(s.no || 'No sample number')}</span><span>${total(s)}${tg(s) ? ' / ' + tg(s) : ''}</span></button>`,
-					)
-					.join('') || '<p class="dim">No sample matches.</p>';
+					.map((s, i, a) => srRow(s, a[i - 1], many, s.uid === S.cur))
+					.join('') || '<p class="dim" style="padding:0 16px">No sample matches.</p>';
 		};
 		draw();
 		$('pl').querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
-		if ($('pq')) $('pq').oninput = draw;
+		$('pq').oninput = draw;
+		$('px').onclick = shut;
 		$('pl').onclick = (e) => {
-			const b = e.target.closest('.pk');
+			const b = e.target.closest('.sr');
 			if (b) {
 				shut();
 				show(b.dataset.u);

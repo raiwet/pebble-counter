@@ -1576,3 +1576,31 @@ test('closing something opened from the project menu goes back to it', async ({ 
 	await expect(page.locator('#dlg')).toBeHidden();
 	await expect(page.locator('#pjn')).toHaveText('C');
 });
+
+test('on a phone the pages line up, and the sample pop-up looks like the list beside Count', async ({ browser }) => {
+	const c = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+	const page = await c.newPage();
+	await open(page);
+	await page.tap('nav [data-v=samples]');
+	await page.tap('[data-ex]');
+	await page.tap('#bz');
+	const edges = q => page.locator(q).first().evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.right]; });
+	const list = await edges('.smh');
+	await page.tap('#home');
+	expect(await edges('#hd')).toEqual(list);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+	await page.tap('#pick');
+	await expect(page.locator('#dlg h2')).toHaveText('Samples');
+	await expect(page.locator('#pl .sr i')).toHaveCount(15);
+	const rows = await page.locator('#pl .sr').evaluateAll(a => a.slice(0, 3).map(e => { const r = e.getBoundingClientRect(); return [r.left, r.width]; }));
+	expect(new Set(rows.map(String)).size).toBe(1);  // one under another, the full width
+	expect(rows[0][1]).toBe(await page.locator('#dlg').evaluate(e => e.clientWidth));
+	for (const x of ['#px', '#qx']) expect(await page.locator(x + ' svg').evaluate(e => getComputedStyle(e).stroke)).not.toBe('none');  // the X can be seen
+	await page.fill('#pq', '-07');
+	await page.tap('#pl .sr');
+	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-07');
+	await page.tap('#pick');
+	await page.tap('#pn');
+	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-16');
+	await c.close();
+});
