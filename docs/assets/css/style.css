@@ -175,7 +175,7 @@ body {
 	height: 100%;
 	overflow: hidden;
 	overscroll-behavior: none;
-	background: var(--book);
+	background: var(--bg);
 }
 #bot0 {
 	flex: none;
@@ -203,8 +203,8 @@ body {
 #ptr {
 	height: 0;
 	overflow: hidden;
-	background: var(--book);
-	color: var(--cover);
+	background: var(--bg);
+	color: var(--ink);
 	text-align: center;
 	font-weight: 600;
 	font-size: 14px;
@@ -213,6 +213,12 @@ body {
 }
 #ptr.a {
 	transition: height 0.2s;
+}
+@media (prefers-color-scheme: dark) {
+	#ico path:nth-child(2) {
+		stroke: #777;
+		stroke-width: 1.2;
+	}
 }
 #ico {
 	width: 34px;
@@ -246,8 +252,9 @@ nav #help {
 	}
 }
 header {
-	background: var(--book);
-	color: var(--cover);
+	background: var(--bg);
+	color: var(--ink);
+	border-bottom: 1px solid var(--rule);
 }
 header .w {
 	display: flex;
@@ -272,17 +279,17 @@ nav button {
 	min-height: 44px;
 	padding: 6px 14px;
 	font-weight: 600;
-	border-radius: 4px 4px 0 0;
-	color: var(--cover);
+	border-bottom: 4px solid transparent;
+	padding-top: 10px !important;
+	color: inherit;
 }
 nav [aria-current='page'] {
-	background: var(--bg);
-	color: var(--ink);
+	border-color: var(--book);
 }
 #xl {
 	border-color: var(--cover);
 	color: var(--cover);
-	background: #fff6;
+	background: var(--book);
 	text-align: left;
 	line-height: 1.15;
 	padding-block: 4px;
@@ -846,8 +853,9 @@ nav [aria-current='page'] {
 	flex: none;
 	z-index: 3;
 	display: flex;
-	background: var(--book);
-	color: var(--cover);
+	background: var(--bg);
+	color: var(--ink);
+	border-top: 2px solid var(--ink);
 }
 :root {
 	--sb: env(safe-area-inset-bottom, 0px);
@@ -879,13 +887,13 @@ nav [aria-current='page'] {
 	cursor: default;
 }
 #nav .ar:not(:disabled):active {
-	background: var(--cover);
-	color: #ffcf1f;
+	background: var(--book);
+	color: var(--cover);
 }
 #pick {
 	flex: 1;
 	line-height: 1.2;
-	border-inline: 1px solid #0003 !important;
+	border-inline: 1px solid var(--rule) !important;
 }
 #pick b {
 	display: block;
@@ -936,6 +944,7 @@ nav [aria-current='page'] {
 		width: 56px;
 		height: 132px;
 		padding: 0;
+		color: var(--cover);
 		background: var(--book);
 	}
 	#prev {
