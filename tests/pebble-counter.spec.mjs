@@ -151,11 +151,11 @@ test('opens offline, and keeps samples if one copy is lost', async ({ page, cont
 test('the summary adds up every sample and leaves out empty shapes', async ({ page }) => {
 	await open(page);
 	await page.click('nav [data-v=samples]');
-	await page.click('[data-ex]');  // three made-up samples of 100
+	await page.click('[data-ex]');  // 15 made-up samples, 1,067 pebbles
 	await page.click('nav [data-v=summary]');
-	await expect(page.locator('#kf')).toContainText('300');
+	await expect(page.locator('#kf')).toContainText('1,067');
 	const totals = await page.locator('#shp td:last-child').allInnerTexts();
-	expect(totals.map(Number).reduce((a, b) => a + b, 0)).toBe(300);
+	expect(totals.map(Number).reduce((a, b) => a + b, 0)).toBe(1067);
 	await page.selectOption('#cl', 'L21');
 	await page.click('#cmp button >> nth=1');
 	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-02');
@@ -387,20 +387,20 @@ test('each view has its own print layout', async ({ page }) => {
 	await page.click('nav [data-v=samples]');
 	await page.click('[data-ex]');
 	await page.click('#ps');
-	await expect(page.locator('#print tbody tr')).toHaveCount(3);
+	await expect(page.locator('#print tbody tr')).toHaveCount(15);
 	await page.click('nav [data-v=summary]');
 	await page.click('#pv');
-	await expect(page.locator('#print #kf')).toContainText('300');
+	await expect(page.locator('#print #kf')).toContainText('1,067');
 	await page.click('#home');
 	await page.click('.sr >> nth=0');
 	await page.click('#pr');
 	await page.click('#p2');
-	await expect(page.locator('#print .ps')).toHaveCount(3);
+	await expect(page.locator('#print .ps')).toHaveCount(15);
 	expect(await page.evaluate(() => window.printed)).toBe(3);
 	await page.emulateMedia({ media: 'print' });
 	const pdf = await page.pdf({ preferCSSPageSize: true });
 	await expect(page.locator('#print')).not.toContainText('Limestone');  // comments stay on screen
-	expect(pdf.toString('latin1').match(/\/Type \/Page\b/g).length).toBe(3);  // a page each
+	expect(pdf.toString('latin1').match(/\/Type \/Page\b/g).length).toBe(15);  // a page each
 });
 
 test('on a phone one tap still counts', async ({ browser }) => {
@@ -713,7 +713,7 @@ test('coordinates: typed for one sample, or imported for many, and carried to th
 	expect(await page.evaluate(() => { const a = [...document.querySelectorAll('[id]')].map(x => x.id); return a.filter((x, i) => a.indexOf(x) !== i); })).toEqual([]);
 	await page.fill('#gx', '512,345'); await page.fill('#gy', '6112345');
 	await page.click('#gk');
-	await expect(page.locator('#ge')).toContainText('UTM zone');
+	await expect(page.locator('#ge')).toContainText('Enter a zone');
 	await page.fill('#gz', '13'); await page.click('#gk');
 	expect(await geo(page, 'T-1')).toEqual({ x: '512345', y: '6112345', z: '13N', d: 'NAD83' });
 	await page.click('#sda');
@@ -1123,14 +1123,14 @@ test('on a phone samples are dragged by touch, and tapping handles picks several
 	const list = () => page.locator('#slist .sm > div:nth-child(2) > b').allInnerTexts(), first = await list(), grip = i => page.locator('#slist .hd').nth(i);
 	await grip(2).tap();
 	await grip(0).tap();
-	await expect(page.locator('#slist .hd i')).toHaveText(['2', '', '1']);
+	await expect(page.locator('#slist .hd i')).toHaveText(['2', '', '1', ...Array(12).fill('')]);
 	const cdp = await c.newCDPSession(page), a = await grip(2).boundingBox(), b = await page.locator('#slist .sm').nth(1).boundingBox(), x = a.x + 15;
 	const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
 	await touch('touchStart', a.y + 20);
 	for (let i = 1; i <= 8; i++) await touch('touchMove', a.y + 20 + ((b.y + b.height - 4 - a.y - 20) * i) / 8);
 	await page.waitForTimeout(80);
 	await touch('touchEnd');
-	expect(await list()).toEqual([first[1], first[2], first[0]]);
+	expect(await list()).toEqual([first[1], first[2], first[0], ...first.slice(3)]);
 	await c.close();
 });
 

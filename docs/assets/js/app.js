@@ -384,7 +384,7 @@
 			if (v) return put(v);
 			$('ge').textContent = utm
 				? !gzone($('gz').value)
-					? 'Enter a UTM zone from 1 to 60.'
+					? 'Enter a zone from 1 to 60.'
 					: 'Check the numbers. An easting is usually 6 digits and a northing 7.'
 				: 'Check the numbers. Latitude goes from -90 to 90 and longitude from -180 to 180. West is negative.';
 		};
@@ -1555,7 +1555,7 @@
 						}</div><div class="row ac"><button class="b" data-o="${esc(s.uid)}">Open</button><button class="b" data-d="${esc(s.uid)}">Delete</button></div></div>`;
 					})
 					.join('')
-			: `<p>Samples you count are listed here. To see a finished workbook first, load three made-up samples.</p><button class="b" data-ex="1">Load example samples</button>`;
+			: `<p>Samples you count are listed here. To see a finished workbook first, load 15 made-up samples.</p><button class="b" data-ex="1">Load example samples</button>`;
 		$('srow').hidden = a.length < 2;
 		$('ssel').innerHTML =
 			(k.length > 1 ? '<option value="">Different in each project</option>' : '') +
@@ -1704,7 +1704,7 @@
 		['no', 'Sample number', /sample|station|site|^(no\.?|number|id|name)$/i],
 		['x', 'Easting', /east|^(utm)?[ _]?x$|^utm[ _]?e$/i],
 		['y', 'Northing', /north|^(utm)?[ _]?y$|^utm[ _]?n$/i],
-		['z', 'UTM zone', /zone/i],
+		['z', 'Zone', /zone/i],
 		['lat', 'Latitude', /^lat/i],
 		['lon', 'Longitude', /^(lon|lng)/i],
 		['d', 'Datum', /datum/i],
@@ -1748,7 +1748,7 @@
   ${
 		rows
 			? `<details style="margin-top:8px"><summary>Columns</summary><div class="fg">${COLS.map(([k, n]) => `<label>${n}<select data-m="${k}">${k === 'no' ? '' : '<option value="">None</option>'}${cols.map((i) => `<option value="${i}" ${map[k] === i ? 'selected' : ''}>${esc(head(i))}</option>`).join('')}</select></label>`).join('')}</div></details>
-  <div id="iz" class="fg" style="margin-top:10px"><label id="izz">UTM zone, where the file doesn’t say<input id="iz1" autocomplete="off" placeholder="For example 13V" value="${esc(lg?.z || '')}"></label><label id="izd">Datum, where the file doesn’t say<select id="id1">${DATUM.map((d) => `<option ${d === (lg?.d || 'NAD83') ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div><div class="scroll" id="pv0"></div>`
+  <div id="iz" class="fg" style="margin-top:10px"><label id="izz">Zone, where the file doesn’t say<input id="iz1" autocomplete="off" placeholder="For example 13V" value="${esc(lg?.z || '')}"></label><label id="izd">Datum, where the file doesn’t say<select id="id1">${DATUM.map((d) => `<option ${d === (lg?.d || 'NAD83') ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div><div class="scroll" id="pv0"></div>`
 			: `<label style="margin-top:10px">Sample numbers<textarea id="it" rows="6" spellcheck="false" autocapitalize="off"></textarea></label>`
 	}
   <label class="rb" id="ipl"><input id="ip" type="checkbox"><span></span></label>
@@ -1874,7 +1874,7 @@
 			else if (both[1])
 				t.push('This file has both kinds of coordinates. The latitudes and longitudes are rounded, so easting and northing are used');
 			if (east) t.push(`${east} ha${east === 1 ? 's' : 've'} a longitude east of zero. In Canada it should be negative`);
-			if (noz) t.push(`${noz} need a UTM zone before their coordinates can be used`);
+			if (noz) t.push(`${noz} need a zone before their coordinates can be used`);
 			if (bad) t.push(`${bad} with coordinates that don’t look right, which will be left out`);
 			$('in').textContent = t.length ? t.join('. ').replace(/(^|\. )([a-z])/g, (m, a, b) => a + b.toUpperCase()) + '.' : '';
 			$('ia').disabled = !o.length && !up.length;
@@ -1990,7 +1990,7 @@
 				12,
 			],
 			['Northing', 6112345, '', 'In metres.', 12],
-			['UTM zone', '13V', 'With easting', '13, 13N and 13V all work.', 11],
+			['Zone', '13V', 'With easting', '13, 13N and 13V all work.', 11],
 			['Latitude', '', '', 'Decimal degrees with at least 4 decimals, such as 55.12345. Degrees, minutes and seconds also work.', 12],
 			['Longitude', '', '', 'West is negative, such as -105.12345.', 12],
 			['Datum', 'NAD83', '', 'NAD83, WGS84 or NAD27. The tool asks if it’s blank. A zone here, such as 13V, is read as the zone.', 10],
@@ -2159,30 +2159,50 @@
 		delete S.del['p:' + EXP.toLowerCase()];
 		let r = 7;
 		const R = () => (r = (r * 16807) % 2147483647) / 2147483647,
-			mix = [
-				['L8', 30],
-				['L9', 14],
-				['L18', 12],
-				['L17', 9],
-				['L16', 8],
-				['L12', 8],
-				['L21', 9],
-				['L1', 5],
-				['L20', 3],
-				['L3', 2],
-			];
-		for (let i = 3; i > 0; i--) {
-			const s = blank({ no: 'EXAMPLE-0' + i, project: EXP, by: 'Example', date: today(), u: Date.now() });
-			for (let p = 0; p < 100; p++) {
-				let x = R() * 100,
+			N = [100, 64, 100, 81, 47, 100, 38, 72, 100, 55, 26, 100, 90, 61, 33];
+		for (let i = 14; i >= 0; i--) {
+			const d = (i % 5) / 4,
+				line = Math.floor(i / 5),
+				day = new Date(today() + 'T00:00:00Z');
+			day.setUTCDate(day.getUTCDate() - 2 + line);
+			const s = blank({
+				no: 'EXAMPLE-' + String(i + 1).padStart(2, '0'),
+				project: EXP,
+				by: 'Example',
+				date: day.toISOString().slice(0, 10),
+				u: Date.now(),
+				geo: {
+					x: (-104.62 - d * 0.3 - line * 0.07 + (R() - 0.5) * 0.03).toFixed(5),
+					y: (55.36 - d * 0.2 + line * 0.05 + (R() - 0.5) * 0.015).toFixed(5),
+					z: '',
+					d: 'NAD83',
+				},
+			});
+			const mix = [
+					['L21', 44 * (1 - d) ** 1.6 + 2],
+					['L25', line === 2 ? 20 * (1 - d) ** 2 : 0],
+					['L8', 14 + 24 * d],
+					['L9', 8 + 8 * d],
+					['L18', 12],
+					['L17', 9],
+					['L16', 8],
+					['L12', 7],
+					['L1', 5],
+					['L20', 3],
+					['L3', i % 4 ? 0 : 2],
+				],
+				W = mix.reduce((x, m) => x + m[1], 0);
+			for (let p = 0; p < N[i]; p++) {
+				let x = R() * W,
 					l;
 				for (const [a, w] of mix) {
 					l = a;
 					if ((x -= w) < 0) break;
 				}
-				(s.c[l] ||= [0, 0, 0, 0, 0])[Math.min(4, Math.floor(R() * 2.4 + R() * 2.6))]++;
+				(s.c[l] ||= [0, 0, 0, 0, 0])[Math.min(4, Math.floor(R() * (1.7 + 1.2 * d) + R() * (1.9 + 1.3 * d)))]++;
 			}
-			if (s.c.L21) s.n.L21 = ['Pink, medium grained', 'Purple, fine grained', 'White, coarse grained'][i - 1];
+			if (N[i] < 100 && i !== 14) s.all = 1;
+			if (s.c.L21 && i !== 3) s.n.L21 = ['Pink, medium grained', 'Purple, fine grained', 'White, coarse grained'][i % 3];
 			if (s.c.L3) s.n.L3 = 'Limestone';
 			S.samples.unshift(s);
 		}
@@ -2191,8 +2211,9 @@
 		status();
 		queue();
 		setScope([EXP], 'samples');
+		banner();
 	}
-	const exs = () => S.samples.filter((s) => /^EXAMPLE-0/.test(s.no));
+	const exs = () => S.samples.filter((s) => /^EXAMPLE-\d/.test(s.no));
 	function banner() {
 		const ex = exs(),
 			b = $('ban');
@@ -3425,7 +3446,7 @@
 				'Label',
 				'Easting',
 				'Northing',
-				'UTM zone',
+				'Zone',
 				'Latitude',
 				'Longitude',
 				'Datum',
@@ -3680,7 +3701,7 @@
 			);
 			const q =
 				ungsys(g('Easting or longitude'), g('Northing or latitude'), g('Coordinate system')) ||
-				mkgeo(g('Easting'), g('Northing'), g('UTM zone') || 'x', g('Datum')) ||
+				mkgeo(g('Easting'), g('Northing'), g('Zone') || g('UTM zone') || 'x', g('Datum')) ||
 				mkgeo(g('Longitude'), g('Latitude'), undefined, g('Datum'));
 			if (q) inn.at(-1).geo = q;
 			inn.at(-1).all = ALL === undefined ? g('All counted') === 'yes' : ALL ? ALL.has(id) : null;
