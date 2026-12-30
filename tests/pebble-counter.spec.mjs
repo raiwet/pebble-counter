@@ -404,6 +404,12 @@ test('on a computer only the page scrolls, not the breakdown', async ({ page }) 
 	await page.click('#home');
 	await page.click('.sr >> nth=0');
 	expect(await page.evaluate(() => { const r = document.getElementById('rp'); return [getComputedStyle(r).overflowY, r.scrollWidth <= r.clientWidth]; })).toEqual(['visible', true]);
+	await page.setViewportSize({ width: 1200, height: 700 });  // tight: codes in place of names
+	await expect(page.locator('#sum .bar .lc').first()).toBeVisible();
+	await expect(page.locator('#sum .bar .ln').first()).toBeHidden();
+	await page.setViewportSize({ width: 1440, height: 700 });
+	await expect(page.locator('#sum .bar .ln').first()).toBeVisible();
+	expect(await page.evaluate(() => { const c = document.getElementById('scr'); c.scrollTop = 99999; return document.querySelector('#sum .bar:last-child').getBoundingClientRect().bottom <= innerHeight; })).toBe(true);  // the page is long enough for all of it
 	await page.click('#ks');
 	await page.click('#kg');
 	await expect(page.locator('#gt [aria-current=true]')).toHaveText('Shortcuts');

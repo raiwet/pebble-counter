@@ -233,17 +233,17 @@
 		$('prog').firstElementChild.style.width = (S.target ? Math.min(100, (t / S.target) * 100) : 0) + '%';
 		$('undo').disabled = !hist.length;
 		bar2();
-		const bar = (n, v, m) =>
-			`<div class="bar"><span>${esc(n)}</span><b>${v} (${Math.round((v / t) * 100)}%)</b><i style="width:${(v / (RM.matches ? m : t)) * 100}%"></i></div>`;
+		const bar = (n, v, c) =>
+			`<div class="bar"><span title="${esc(n)}">${c ? `<span class="lc">${esc(c)}</span>` : ''}<span class="ln">${esc(n)}</span></span><b>${v} (${Math.round((v / t) * 100)}%)</b><i style="width:${(v / t) * 100}%"></i></div>`;
 		$('sum').innerHTML = t
 			? '<h2>Lithology</h2><div>' +
 				top(s)
-					.map(([l, v], i, a) => bar(DM.matches ? l.name.replace(/\s*\(.*\)$/, '') : l.name, v, a[0][1]))
+					.map(([l, v]) => bar(l.name, v, l.code))
 					.join('') +
 				'</div><h2>Shape</h2><div>' +
 				SH.map((_, k) => [SN[k], Object.values(s.c).reduce((x, a) => x + a[k], 0)])
 					.filter((x) => x[1])
-					.map((x, i, a) => bar(...x, Math.max(...a.map((y) => y[1]))))
+					.map((x) => bar(...x))
 					.join('') +
 				'</div>'
 			: '<h2>Lithology</h2><p class="dim">The breakdown builds here as you count.</p>';
