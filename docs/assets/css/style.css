@@ -3297,8 +3297,12 @@ button.hd:hover {
 		background: color-mix(in srgb, var(--soft) 55%, var(--bg));
 	}
 }
-.sr[aria-current] {
-	font-weight: 600;
+.sr {
+	color: light-dark(#4b4840, #c9c5ba);
+}
+.sr[aria-current],
+.sr[aria-current] > span:nth-child(2) {
+	color: var(--ink);
 }
 .sr[aria-current],
 .sr[aria-selected='true'] {
