@@ -2831,8 +2831,14 @@ button.hd:hover {
 	#sdh h2 {
 		font-size: 18px;
 	}
-	#sdh span {
+	#sdh > span {
 		flex: 1;
+	}
+	#sdh > * {
+		white-space: nowrap;
+	}
+	#sdh.tite #sda span {
+		display: none;
 	}
 	#sdq {
 		width: auto;
@@ -3335,7 +3341,7 @@ dialog.spk > * {
 	margin: 0;
 	padding: 8px 14px;
 	border: 1px solid var(--ink);
-	background: var(--bg);
+	background: var(--ink);
 	font-size: 16px;
 }
 #px {

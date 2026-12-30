@@ -1634,3 +1634,19 @@ test('a reload comes back to where you were', async ({ page }) => {
 	await next.goto(page.url());
 	await expect(next.locator('#v-count')).toBeVisible();
 });
+
+test('the sidebar button says New sample, or just New when the sidebar is narrow', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=samples]');
+	await page.click('[data-ex]');
+	await page.click('#home');
+	await expect(page.locator('#sda')).toHaveText('New sample', { useInnerText: true });
+	const g = await page.locator('#gL').boundingBox();
+	await page.mouse.move(g.x + 5, 300);
+	await page.mouse.down();
+	await page.mouse.move(100, 300);
+	await page.mouse.up();
+	await expect(page.locator('#sda')).toHaveText('New', { useInnerText: true });
+	await page.locator('#gL').dblclick({ position: { x: 5, y: 300 } });
+	await expect(page.locator('#sda')).toHaveText('New sample', { useInnerText: true });
+});

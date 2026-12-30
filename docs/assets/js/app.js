@@ -1193,6 +1193,14 @@
 		const n = allv().filter(used).length;
 		return S.f || nhid() ? `${got().length} of ${n}` : n || '';
 	};
+	// the button says just New when the whole label doesn't fit
+	const tite = () => {
+		const x = $('sdh'),
+			n = $('sdn');
+		x.classList.remove('tite');
+		x.classList.toggle('tite', x.scrollWidth > x.clientWidth || n.scrollWidth > n.clientWidth);
+	};
+	new ResizeObserver(tite).observe($('side'));
 	function side() {
 		if (!DM.matches) return;
 		const q = $('sdq').value.trim().toLowerCase(),
@@ -1208,6 +1216,7 @@
 		$('sdl').innerHTML =
 			a.map((s, i) => srRow(s, a[i - 1], many, sel.has(s.uid))).join('') || '<p class="dim" style="padding:0 16px">No sample matches.</p>';
 		$('sda').disabled = canNew();
+		tite();
 	}
 	const canNew = () => inP(S.cp).some((s) => !used(s));
 	// drag the line beside either side panel; the widths stay on this device
@@ -1424,7 +1433,7 @@
 		const V = vis(),
 			many = shown().length > 1;
 		open(
-			`<div class="dh"><h2>Samples</h2><span class="dim">${countS()}</span><button class="b" id="pn" ${canNew() ? 'disabled' : ''}>New sample</button><button id="px" aria-label="Close" title="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div id="pf">${frow()}<input id="pq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false"></div><div id="pl"></div>`,
+			`<div class="dh"><h2>Samples</h2><span class="dim">${countS()}</span><button class="b p" id="pn" ${canNew() ? 'disabled' : ''}>New sample</button><button id="px" aria-label="Close" title="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div id="pf">${frow()}<input id="pq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false"></div><div id="pl"></div>`,
 			1,
 		);
 		D.classList.add('spk');
@@ -5292,7 +5301,7 @@
 		[
 			'move',
 			'Moving between samples',
-			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or choose New at the top of it.</li><li><b>Order:</b> in Samples, sort the list or drag it into an order of your own. The list beside Count and the arrows follow it.</li><li><b>Filter:</b> in Samples, choose Filter to pick one or more people, and a month, a year or any two dates. Count, Summary, printing and CSV downloads then cover only those samples, until you choose Clear filter.</li><li><b>Hide:</b> the eye in Samples takes a sample out of Count, Summary, printing and CSV downloads without deleting it. It stays in the Samples list, fainter, so you can bring it back the same way. Hiding only applies on this device.</li><li>Export to Excel, the Google Sheet and the workbook always have everything, filtered and hidden samples included.</li><li><b>Open a sample from Samples:</b> double-click it, or tap it on a phone.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
+			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or choose New sample at the top of it.</li><li><b>Order:</b> in Samples, sort the list or drag it into an order of your own. The list beside Count and the arrows follow it.</li><li><b>Filter:</b> in Samples, choose Filter to pick one or more people, and a month, a year or any two dates. Count, Summary, printing and CSV downloads then cover only those samples, until you choose Clear filter.</li><li><b>Hide:</b> the eye in Samples takes a sample out of Count, Summary, printing and CSV downloads without deleting it. It stays in the Samples list, fainter, so you can bring it back the same way. Hiding only applies on this device.</li><li>Export to Excel, the Google Sheet and the workbook always have everything, filtered and hidden samples included.</li><li><b>Open a sample from Samples:</b> double-click it, or tap it on a phone.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
 		],
 		[
 			'nos',
