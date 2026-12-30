@@ -109,6 +109,15 @@ const toIsoDate = (v) => {
 	const d = v instanceof Date ? v : like ? new Date(new Date(t) + ' UTC') : null;
 	return d && !isNaN(d) ? d.toISOString().slice(0, 10) : '';
 };
+/* The date in a sample number, such as Name_2026_07_13_1442 or Name_20260823_1213, or '' if there isn't one.
+   Only real dates from 2000 to today count, so other long numbers aren't mistaken for one. */
+const dateInNumber = (no) => {
+	for (const m of String(no).matchAll(/(?:^|\D)(20\d\d)([-_. ]?)(\d\d)\2(\d\d)(?=\D|$|([01]\d|2[0-3])[0-5]\d([0-5]\d)?(\D|$))/g)) {
+		const d = `${m[1]}-${m[3]}-${m[4]}`;
+		if (isDate(d) && d <= today()) return d;
+	}
+	return '';
+};
 const safeFileName = (n) =>
 	n
 		.replace(/[^\p{L}\p{N} ._-]+/gu, ' ')

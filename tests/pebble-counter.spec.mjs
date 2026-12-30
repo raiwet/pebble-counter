@@ -1417,6 +1417,48 @@ test('the date collected and the date logged are kept apart, through the Sheet, 
 	expect((await dates(page))[0]).toEqual(['T-1', '2026-07-02', '2026-10-02']);
 });
 
+test('importing reads the date collected from the sample number when the file has none', async ({ page }) => {
+	await open(page);
+	const load = async text => { await page.setInputFiles('#lf', { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from(text) }); await expect(page.locator('#in')).not.toBeEmpty(); };
+	const dates = async () => Object.fromEntries((await state(page)).samples.filter(s => s.no).map(s => [s.no, s.coll]));
+	const rows = [
+		['Person Name_2026_07_13_1442', '', '2026-07-13'],
+		['Person Name_20260823_1213', '', '2026-08-23'],
+		['Person Name_202608241213', '', '2026-08-24'],
+		['20260825', '', '2026-08-25'],
+		['Person Name_20260826_1213', '2026-08-01', '2026-08-01'],  // the file's own date comes first
+		['TS_20261345_1', '', ''],  // no 13th month
+		['TS_2026_0713', '', ''],
+		['TS_20990101', '', ''],  // hasn't happened yet
+		['TS-120260713', '', ''],  // part of a longer number
+		['TS-26-001', '', ''],
+	];
+	await load('Sample,Date collected\n' + rows.map(r => r.slice(0, 2).join(',')).join('\n'));
+	await expect(page.locator('#idnl')).toContainText('(4 samples)');
+	await expect(page.locator('#pv0')).toContainText('2026-07-13');
+	await page.uncheck('#idn');
+	await expect(page.locator('#pv0')).not.toContainText('2026-07-13');
+	await page.check('#idn');
+	await page.click('#ia');
+	expect(await dates()).toEqual(Object.fromEntries(rows.map(r => [r[0], r[2]])));
+
+	// pasted, with it turned off; then again with it on, which fills in only what's missing
+	await page.click('nav [data-v=setup]');
+	await page.click('#imp');
+	await page.fill('#it', 'TS-26-001');
+	await expect(page.locator('#idnl')).toBeHidden();
+	await page.fill('#it', 'Another_20260901_0900');
+	await page.uncheck('#idn');
+	await page.click('#ia');
+	expect((await dates())['Another_20260901_0900']).toBe('');
+	await page.click('nav [data-v=setup]');
+	await page.click('#imp');
+	await page.fill('#it', 'Another_20260901_0900\nPerson Name_20260826_1213');
+	await page.click('#ia');
+	expect((await dates())['Another_20260901_0900']).toBe('2026-09-01');
+	expect((await dates())['Person Name_20260826_1213']).toBe('2026-08-01');
+});
+
 test('samples can be hidden and shown again, and open with a double-click', async ({ page }) => {
 	await open(page);
 	await page.click('nav [data-v=samples]');

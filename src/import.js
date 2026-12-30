@@ -57,6 +57,7 @@ function openImport(text = '', rows, from = '', into = state.cp) {
 			: `<label style="margin-top:10px">Sample numbers<textarea id="it" rows="6" spellcheck="false" autocapitalize="off"></textarea></label>`
 	}
   <label class="rb" id="ipl"><input id="ip" type="checkbox"><span></span></label>
+  <label class="rb" id="idnl" hidden><input id="idn" type="checkbox" checked><span></span></label>
   <p id="in" role="status" style="font-weight:600"></p><div class="row"><button class="b p" id="ia">Import</button>${rows ? '<button class="b" id="ib">Start over</button>' : ''}<button class="b" id="ix">Cancel</button></div>`);
 	if (!rows) $('it').value = text;
 	let hand = false;
@@ -95,7 +96,8 @@ function openImport(text = '', rows, from = '', into = state.cp) {
 			zone = false,
 			datum = false,
 			noz = 0,
-			east = 0;
+			east = 0,
+			dated = 0; // how many could take their collected date from the sample number
 		const both = [0, 0];
 		state.samples.forEach((s) => {
 			if (s !== spare && s.no) seen.set(key(s.project, s.no), s);
@@ -134,9 +136,16 @@ function openImport(text = '', rows, from = '', into = state.cp) {
 					}
 				}
 			}
+			let coll = x ? toIsoDate(at(x, 'coll')) : '';
+			// a date in the file comes first, and one already on a sample stays
+			if (!coll && !(seen.has(k) && (!seen.get(k) || seen.get(k).coll))) {
+				const found = dateInNumber(v.no);
+				if (found) dated++;
+				if ($('idn').checked) coll = found;
+			}
 			if (seen.has(k)) {
 				const s = seen.get(k);
-				const cd = toIsoDate(at(x || [], 'coll')),
+				const cd = coll,
 					g2 = s && geo && JSON.stringify(s.geo) !== JSON.stringify(geo),
 					c2 = s && cd && cd !== s.coll;
 				if (g2 || c2) up.push([s, g2 ? geo : s.geo, c2 ? cd : s.coll || '', g2, c2]);
@@ -148,32 +157,38 @@ function openImport(text = '', rows, from = '', into = state.cp) {
 				no,
 				project: p,
 				geo,
-				coll: x ? toIsoDate(at(x, 'coll')) : '',
+				coll,
 				date: x ? toIsoDate(at(x, 'date')) : '',
 				by: x ? String(at(x, 'by')).trim() : '',
 				remarks: x ? String(at(x, 'remarks')).trim() : '',
 			});
 		}
-		return { o, up, dupe, bad, zone, datum, noz, spare, both, east };
+		return { o, up, dupe, bad, zone, datum, noz, spare, both, east, dated };
 	};
 	const what = (u) => [u.some((x) => x[3]) && 'coordinates', u.some((x) => x[4]) && 'collected dates'].filter(Boolean).join(' and ');
 	const upd = () => {
-		const { o, up, dupe, bad, zone, datum, noz, both, east } = plan(),
+		const { o, up, dupe, bad, zone, datum, noz, both, east, dated } = plan(),
 			c = (n) => n + ' sample' + (n === 1 ? '' : 's'),
 			t = [];
+		$('idnl').hidden = !dated;
+		$('idnl').lastElementChild.textContent = `Use the date in the sample number as the date collected (${c(dated)})`;
 		if (rows) {
 			$('iz').hidden = !zone && !datum;
 			$('izz').hidden = !zone;
 			$('izd').hidden = !datum;
-			const g = o.some((v) => v.geo) || up.length;
+			const g = o.some((v) => v.geo) || up.some((v) => v[1]),
+				cl = o.some((v) => v.coll) || up.some((v) => v[2]);
 			$('pv0').innerHTML =
 				o.length || up.length
-					? `<table class="pvw"><thead><tr><th>Sample</th>${g ? '<th>Coordinates</th>' : ''}</tr></thead><tbody>${[
-							...o.map((v) => [v.no, v.geo]),
-							...up.map(([s, y]) => [s.no, y]),
+					? `<table class="pvw"><thead><tr><th>Sample</th>${cl ? '<th>Collected</th>' : ''}${g ? '<th>Coordinates</th>' : ''}</tr></thead><tbody>${[
+							...o.map((v) => [v.no, v.geo, v.coll]),
+							...up.map(([s, y, d]) => [s.no, y, d]),
 						]
 							.slice(0, 4)
-							.map(([n, y]) => `<tr><td>${escapeHtml(n)}</td>${g ? `<td>${escapeHtml(coordinatesLabel(y))}</td>` : ''}</tr>`)
+							.map(
+								([n, y, d]) =>
+									`<tr><td>${escapeHtml(n)}</td>${cl ? `<td style="white-space:nowrap">${escapeHtml(d)}</td>` : ''}${g ? `<td>${y ? escapeHtml(coordinatesLabel(y)) : ''}</td>` : ''}</tr>`,
+							)
 							.join('')}</tbody></table>`
 					: '';
 		}
@@ -221,6 +236,7 @@ function openImport(text = '', rows, from = '', into = state.cp) {
 		hand = false;
 		upd();
 	};
+	$('idn').onchange = upd;
 	$('ip').onchange = () => {
 		hand = true;
 		upd();
@@ -305,7 +321,13 @@ async function downloadImportTemplate() {
 		['Latitude', '', '', 'Decimal degrees with at least 4 decimals, such as 55.12345. Degrees, minutes and seconds also work.', 12],
 		['Longitude', '', '', 'West is negative, such as -105.12345.', 12],
 		['Datum', 'NAD83', '', 'NAD83, WGS84 or NAD27. The tool asks if it’s blank. A zone here, such as 13V, is read as the zone.', 10],
-		['Date collected', '2026-07-12', '', 'yyyy-mm-dd. When it was collected in the field.', 14],
+		[
+			'Date collected',
+			'2026-07-12',
+			'',
+			'yyyy-mm-dd. When it was collected in the field. If it’s blank and the sample number has a date in it, such as Name_20260712_1430, that’s used.',
+			14,
+		],
 		['Date logged', '', '', 'Leave this blank. It fills in by itself when counting starts.', 13],
 		['Logged by', '', '', 'Blank uses the project’s own.', 16],
 		['Project', '', '', 'Blank uses the project you choose when importing.', 28],

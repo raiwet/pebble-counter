@@ -545,6 +545,7 @@ header .w h1 {
 }
 .ck input,
 .rb input {
+	flex: none;
 	width: 22px;
 	height: 22px;
 	min-height: 22px !important;
