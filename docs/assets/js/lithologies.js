@@ -1,6 +1,6 @@
-// The lithology list, in the order of the paper form, and what each one looks like
-// id, code, name, note to ask for
-const LITH = [
+// The lithology list, in the order of the paper form, and what each one looks like.
+// id, code, name, note to ask for. An id is never reused or changed: it's what counts are kept under.
+const DEFAULT_LITHOLOGIES = [
 	['L1', 'DFM', 'Dark fine-grained mafic'],
 	['L2', 'DIO', 'Diorite'],
 	['L3', 'EXO', 'Exotic/other', 'Type'],
@@ -32,9 +32,8 @@ const LITH = [
 	['L23', 'UMF', 'Ultramafic intrusive'],
 	['L24', 'WEA', 'Weathered/rotten'],
 ].map(([id, code, name, ask = '']) => ({ id, code, name, ask, off: false }));
-
 // Field guide: look, colour, minerals, how to tell it apart, colour chips, feature chips. n=1: no grain-size chips
-const GUIDE = {
+const LITH_GUIDE = {
 	L1: {
 		k: 'Dark and dense, with grains too fine to pick out, even with a hand lens. The cracked face is dull and even. Mafic volcanic rocks such as basalt go here, along with fine-grained dykes and metamorphosed versions of either.',
 		c: 'Black, dark grey or dark green',
