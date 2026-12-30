@@ -1120,3 +1120,78 @@ test('on a phone samples are dragged by touch, and tapping handles picks several
 	expect(await list()).toEqual([first[1], first[2], first[0]]);
 	await c.close();
 });
+
+test('a sample with fewer pebbles than the target can be finished as it is', async ({ page, device }) => {
+	const { readFile } = await import('node:fs/promises');
+	await sheet.reset();
+	const key = await sheet.key();
+	await connect(page, key);
+	await page.click('nav [data-v=count]');
+	await page.fill('#f-no', 'F-1');
+	await expect(page.locator('#allc')).toBeDisabled();
+	await tap(page, 'Granite', 'Rounded');
+	await tap(page, 'Diorite', 'Rounded');
+	await page.click('#allc');
+	await expect(page.locator('#tot')).toHaveText('2 / 2');
+	await tap(page, 'Diorite', 'Rounded');  // one more turned up
+	await expect(page.locator('#tot')).toHaveText('3 / 3');
+	await page.click('#allc');
+	await expect(page.locator('#tot')).toHaveText('3 / 100');
+	await page.click('#next');  // finishing marks it without asking
+	await expect(page.locator('#dlg')).toBeHidden();
+	await expect(page.locator('#f-no')).toHaveValue('F-2');
+	await expect(page.locator('#toast')).toContainText('F-1 is finished, with 3 pebbles');
+	await tap(page, 'Granite', 'Rounded');
+	await page.click('#toast button');  // Undo goes back to it
+	await expect(page.locator('#tot')).toHaveText('3 / 100');
+	await page.click('#next');
+	await syncNow(page);
+	const other = await device();
+	await connect(other, key);
+	const all = async p => Object.fromEntries((await state(p)).samples.filter(s => s.no).map(s => [s.no, !!s.all]));
+	expect(await all(other)).toMatchObject({ 'F-1': true, 'F-2': false });
+	await other.click('nav [data-v=summary]');
+	await expect(other.locator('#sumv')).toContainText('1 of 100 pebbles');  // only F-2 needs attention
+	await expect(other.locator('#sumv')).not.toContainText('3 of 100');
+	await other.click('nav [data-v=count]');  // and unmarking it goes back the other way
+	await other.click('.sr:has-text("F-1")');
+	await other.click('#allc');
+	await syncNow(other);
+	await syncNow(page);
+	expect(await all(page)).toMatchObject({ 'F-1': false, 'F-2': false });
+	await page.click('.sr:has-text("F-1")');
+	await page.click('#allc');
+	await page.click('nav [data-v=setup]');
+	const [file] = await Promise.all([page.waitForEvent('download'), page.click('#x-d').then(() => page.click('#ek'))]);
+	const third = await device();
+	await open(third);
+	await third.setInputFiles('#lf', { name: 'x.xlsx', mimeType: '', buffer: await readFile(await file.path()) });
+	await expect.poll(() => all(third)).toMatchObject({ 'F-1': true, 'F-2': false });
+});
+
+test('ticked projects are archived or deleted without a second list', async ({ page }) => {
+	await open(page);
+	for (const n of ['A', 'B', 'C']) await project(page, n);
+	await page.fill('#f-no', 'C-1');
+	const tick = async (...n) => { await page.click('#pj'); for (const b of await page.locator('[data-t]').all()) await b.setChecked(n.includes(await b.getAttribute('data-t'))); };
+	const names = async () => (await state(page)).projects.map(q => q.name + (q.archived ? '*' : '')).sort();
+	await tick('A', 'B');
+	await expect(page.locator('#pja')).toHaveText('Archive 2');
+	await page.click('#pja');
+	await expect(page.locator('#dlg')).toBeHidden();
+	expect(await names()).toEqual(['A*', 'B*', 'C', 'Recon Till Sampling Proj.']);
+	await page.click('#pj');
+	await page.click('#pjl summary');
+	await page.check('[data-t="A"]');
+	await expect(page.locator('#pja')).toHaveText('Bring back 1');
+	await page.click('#pja');
+	expect(await names()).toEqual(['A', 'B*', 'C', 'Recon Till Sampling Proj.']);
+	await tick('A', 'C');
+	await page.click('#pjd');
+	await expect(page.locator('#dlg h2')).toHaveText('Delete 2 projects?');  // C has a sample, so it asks once
+	await page.click('#ky');
+	expect(await names()).toEqual(['B*', 'Recon Till Sampling Proj.']);
+	await page.click('#pj');
+	await page.click('#pjd');  // nothing ticked: the list
+	await expect(page.locator('#ckl')).toBeVisible();
+});

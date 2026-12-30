@@ -821,6 +821,30 @@ select {
 	gap: 12px;
 	align-items: center;
 }
+#allc {
+	white-space: nowrap;
+}
+#allc svg {
+	width: 18px;
+	height: 18px;
+	margin-right: 7px;
+	vertical-align: -4px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#allc path {
+	visibility: hidden;
+}
+#allc[aria-pressed='true'] {
+	background: var(--tint);
+}
+#allc[aria-pressed='true'] path {
+	visibility: visible;
+	stroke-width: 2.8;
+}
 #tot {
 	font-size: 46px;
 	min-width: 1.6em;
@@ -1056,6 +1080,7 @@ input.att {
 	}
 	#tot {
 		font-size: 38px;
+		min-width: 2.75em;
 	}
 	.cd {
 		display: none;
@@ -1866,7 +1891,7 @@ button.hd:hover {
 	#top {
 		top: 0;
 		display: grid;
-		grid-template-columns: minmax(120px, auto) minmax(0, 1fr) auto auto;
+		grid-template-columns: minmax(104px, auto) auto minmax(0, 1fr) auto auto;
 		gap: 0 12px;
 		align-items: center;
 		padding-top: 8px;
@@ -1887,8 +1912,12 @@ button.hd:hover {
 	#undo {
 		margin-left: 0;
 	}
+	#allc {
+		order: 2;
+	}
 	#qw {
 		order: 3;
+		grid-column: 3;
 	}
 	#step {
 		order: 4;

@@ -33,7 +33,7 @@ To move it to a newer release, change `2026-12-25-2` in `docs/index.html`, `docs
 
 ## In the Sheet
 
-"Samples" has a row for each sample and "Counts" a row for each lithology in it. You can edit both, and add columns of your own. "Percent" and "Lithologies" are rewritten by the tool. "Sync" is its own record of the projects and what's been deleted.
+"Samples" has a row for each sample and "Counts" a row for each lithology in it. You can edit both, and add columns of your own. "Percent" and "Lithologies" are rewritten by the tool. "Sync" is its own record of the projects, what's been deleted, and which samples had fewer pebbles than the target but are all counted.
 
 Coordinates are in three columns of "Samples": easting or longitude, northing or latitude, and the coordinate system, such as "NAD83 UTM 13N". Excel files split them into easting, northing, zone, latitude, longitude and datum.
 

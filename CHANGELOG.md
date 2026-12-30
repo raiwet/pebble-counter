@@ -2,6 +2,11 @@
 
 The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
 
+## 0.12 (2026-12-30)
+
+- A sample with fewer pebbles than the target can be marked as all counted, with That's all or by finishing it. Its count is then its full number, and it isn't listed as unfinished.
+- Projects ticked in the project list are archived or deleted straight away, without choosing them again.
+
 ## 0.11 (2026-12-30)
 
 - Samples can be sorted by number or date, or dragged into any order, several at once. The list beside Count and the arrows follow it, and so do exports. Each project keeps its own order.

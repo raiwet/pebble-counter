@@ -6,7 +6,7 @@
 		SN = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
 	const KEY = 'pebble-counter-v1',
 		uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-	const VERSION = '0.11'; // shown in Setup; CHANGELOG.md says what each one changed
+	const VERSION = '0.12'; // shown in Setup; CHANGELOG.md says what each one changed
 	const today = () => {
 		const d = new Date();
 		return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -161,7 +161,13 @@
 			return q;
 		},
 		P = () => proj(S.cp),
-		tg = (s) => proj(s.project).target;
+		tg = (s) => (s.all && total(s)) || proj(s.project).target,
+		isShort = (s) => total(s) > 0 && total(s) < tg(s);
+	const setAll = (s, v) => {
+		if (v) s.all = 1;
+		else delete s.all;
+		touch(s);
+	};
 	const az = () => [...S.projects].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 	const shown = () => az().filter((q) => (S.sc ? S.sc.includes(q.name) : !q.archived)),
 		inScope = (s) => {
@@ -486,7 +492,7 @@
 		});
 		navigator.vibrate?.(12);
 		const T = tg(s);
-		if (!un && T && real > 0 && total(s) >= T && total(s) - real < T) toast(`Target of ${T} reached.`);
+		if (!un && !s.all && T && real > 0 && total(s) >= T && total(s) - real < T) toast(`Target of ${T} reached.`);
 	}
 	function undo() {
 		const h = hist.pop();
@@ -552,7 +558,11 @@
 		[...$('trow').children].forEach((d, i) => {
 			if (i) d.textContent = (i < 6 ? Object.values(s.c).reduce((x, a) => x + a[i - 1], 0) : t) || '';
 		});
-		const T = tg(s);
+		const T = tg(s),
+			B = $('allc');
+		B.hidden = !proj(s.project).target;
+		B.disabled = !s.all && !isShort(s);
+		B.setAttribute('aria-pressed', !!s.all);
 		$('tot').innerHTML = t + (T ? `<small> / ${T}</small>` : '');
 		$('prog').firstElementChild.style.width = (T ? Math.min(100, (t / T) * 100) : 0) + '%';
 		$('undo').disabled = !hist.length;
@@ -1467,26 +1477,60 @@
 		$('scr').scrollTop = 0;
 		saveNow();
 	}
-	const check = (done) => {
+	// Finish says a sample is done, so one under the target is marked as all there was. The arrows only ask.
+	const check = (done, fin) => {
 		const s = cur(),
 			t = total(s),
+			short = isShort(s),
+			T = tg(s),
 			w = [];
 		if (!s.no) w.push('No sample number');
 		if (dup(s)) w.push('Another sample has the same number');
 		if (!t) w.push('No pebbles counted');
-		else if (tg(s) && t < tg(s)) w.push(`${t} of ${tg(s)} pebbles counted`);
 		missing(s).forEach((l) => w.push(`${l.name}: ${l.ask.toLowerCase()} not noted`));
-		if (!w.length) return done();
+		const all = () => {
+				setAll(s, 1);
+				done();
+				toast(`${s.no || 'That sample'} is finished, with ${t} pebble${t === 1 ? '' : 's'}.`, 'Undo', () => {
+					setAll(s, 0);
+					if (!inScope(s)) setScope([s.project]);
+					S.cur = s.uid;
+					go('count');
+				});
+			},
+			on = () => (short && fin ? all() : done());
+		if (!w.length && (!short || fin)) return on();
+		if (!w.length) {
+			open(
+				`<h2>Is that every pebble?</h2><p>${esc(s.no || 'This sample')} has ${t} of ${T}.</p><div class="row"><button class="b p" id="gy">Yes, that’s all ${t}</button><button class="b" id="ga">No, finish it later</button></div>`,
+			);
+			$('gy').onclick = () => {
+				shut();
+				all();
+			};
+			$('ga').onclick = () => {
+				shut();
+				done();
+			};
+			return;
+		}
+		if (short && !fin) w.push(`${t} of ${T} pebbles counted`);
 		open(
 			`<h2>Before you move on</h2><ul>${w.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="b p" id="gb">Go back and fix</button><button class="b" id="ga">Continue anyway</button></div>`,
 		);
 		$('gb').onclick = shut;
 		$('ga').onclick = () => {
 			shut();
-			done();
+			on();
 		};
 	};
-	$('next').onclick = () => check(advance);
+	$('allc').onclick = () => {
+		const s = cur();
+		setAll(s, !s.all);
+		cells();
+		toast(s.all ? `Finished at ${total(s)}. That’s now the full count for this sample.` : `Back to a target of ${tg(s)}.`);
+	};
+	$('next').onclick = () => check(advance, true);
 
 	/* ---------- samples and setup ---------- */
 	function samples() {
@@ -2731,9 +2775,14 @@
 		$('ckl').onchange = upd;
 		$('kx').onclick = shut;
 		$('kk').onclick = () => {
-			const t = ticked(),
-				ch = S.projects.filter((q) => q.archived !== t.includes(q)),
-				sc = S.sc,
+			const t = ticked();
+			setArch(S.projects.filter((q) => q.archived !== t.includes(q)));
+		};
+	}
+	// archives each of these, or brings it back if it was archived
+	function setArch(ch) {
+		{
+			const sc = S.sc,
 				cp = S.cp;
 			const flip = () =>
 				ch.forEach((q) => {
@@ -2752,19 +2801,22 @@
 				S.cp = cp;
 				setScope(sc);
 			});
-		};
+		}
 	}
-	function deleteAsk() {
-		open(
-			`<h2>Delete projects</h2><p class="dim">Deleting removes a project and its samples from every device${S.sh ? ' and the Google Sheet' : ''}. To hide a finished one instead, archive it.</p>${ticks(az(), () => false)}<div class="row"><button class="b p" id="kk" disabled>Delete</button><button class="b" id="kx">Cancel</button></div>`,
-		);
+	function deleteAsk(pre) {
+		if (!pre)
+			open(
+				`<h2>Delete projects</h2><p class="dim">Deleting removes a project and its samples from every device${S.sh ? ' and the Google Sheet' : ''}. To hide a finished one instead, archive it.</p>${ticks(az(), () => false)}<div class="row"><button class="b p" id="kk" disabled>Delete</button><button class="b" id="kx">Cancel</button></div>`,
+			);
 		const count = (t) => t.reduce((x, q) => x + inP(q.name).filter(used).length, 0);
-		$('kx').onclick = shut;
-		$('ckl').onchange = () => {
-			const t = ticked();
-			$('kk').disabled = !t.length;
-			$('kk').textContent = t.length ? 'Delete ' + (t.length === 1 ? '1 project' : t.length + ' projects') : 'Delete';
-		};
+		if (!pre) {
+			$('kx').onclick = shut;
+			$('ckl').onchange = () => {
+				const t = ticked();
+				$('kk').disabled = !t.length;
+				$('kk').textContent = t.length ? 'Delete ' + (t.length === 1 ? '1 project' : t.length + ' projects') : 'Delete';
+			};
+		}
 		const go2 = (t) => {
 			const mine = S.samples.filter((s) => t.includes(PJ(s.project))),
 				sc = S.sc,
@@ -2798,9 +2850,8 @@
 				setScope(sc);
 			});
 		};
-		$('kk').onclick = () => {
-			const t = ticked(),
-				n = count(t);
+		const sure = (t) => {
+			const n = count(t);
 			if (!n) return go2(t);
 			open(
 				`<h2>Delete ${esc(t.length === 1 ? t[0].name : t.length + ' projects')}?</h2><p>This also deletes ${n === 1 ? 'the 1 sample' : `all ${n} samples`} in ${t.length === 1 ? 'it' : 'them'}.${t.length > 1 ? ' ' + esc(t.map((q) => q.name).join(', ')) + '.' : ''}</p><div class="row"><button class="b p" id="ky">Delete ${n === 1 ? 'project and sample' : (t.length === 1 ? 'project' : 'projects') + ' and samples'}</button><button class="b" id="kz">Keep ${t.length === 1 ? 'it' : 'them'}</button></div>`,
@@ -2808,9 +2859,11 @@
 			$('ky').onclick = () => go2(t);
 			$('kz').onclick = shut;
 		};
+		if (pre) sure(pre);
+		else $('kk').onclick = () => sure(ticked());
 	}
 	$('parc').onclick = archiveAsk;
-	$('pdel').onclick = deleteAsk;
+	$('pdel').onclick = () => deleteAsk();
 	/* the switcher */
 	function projects() {
 		const row = (q) => {
@@ -2822,13 +2875,16 @@
 		const live = az().filter((q) => !q.archived),
 			old = az().filter((q) => q.archived);
 		open(
-			`<h2>Projects</h2><p class="dim">Choose one to work in. Tick two or more to show and compare them together.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b" id="pja">Archive</button><button class="b" id="pjd">Delete</button><button class="b" id="pjx">Close</button></div>`,
+			`<h2>Projects</h2><p class="dim">Choose one to work in. Tick some to compare, archive or delete them.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b" id="pja">Archive</button><button class="b" id="pjd">Delete</button><button class="b" id="pjx">Close</button></div>`,
 		);
 		const ticks = () => [...D.querySelectorAll('[data-t]:checked')].map((x) => x.dataset.t),
 			upd = () => {
 				const n = ticks().length;
 				$('pjs').hidden = n < 2;
 				$('pjs').textContent = `Show these ${n} together`;
+				const t = ticks().map(PJ);
+				$('pja').textContent = (n && t.every((q) => q.archived) ? 'Bring back' : 'Archive') + (n ? ' ' + n : '');
+				$('pjd').textContent = 'Delete' + (n ? ' ' + n : '');
 			};
 		upd();
 		$('pjl').onchange = upd;
@@ -2845,8 +2901,17 @@
 			setScope(t);
 		};
 		$('pjw').onclick = newProject;
-		$('pja').onclick = archiveAsk;
-		$('pjd').onclick = deleteAsk;
+		$('pja').onclick = () => {
+			const t = ticks().map(PJ),
+				l = t.filter((q) => !q.archived);
+			if (!t.length) return archiveAsk();
+			if (l.length && l.length === live.length) return toast('Keep at least one project unarchived.');
+			setArch(l.length ? l : t);
+		};
+		$('pjd').onclick = () => {
+			const t = ticks().map(PJ);
+			deleteAsk(t.length ? t : null);
+		};
 		$('pjx').onclick = shut;
 	}
 	function editProject(q) {
@@ -2979,8 +3044,9 @@
 				'Latitude',
 				'Longitude',
 				'Datum',
+				'All counted',
 			],
-			[16, 28, 12, 16, 10, 8, 8, 8, 8, 8, 44, 8, 8, 8, 12, 12, 10, 12, 12, 10],
+			[16, 28, 12, 16, 10, 8, 8, 8, 8, 8, 44, 8, 8, 8, 12, 12, 10, 12, 12, 10, 12],
 		);
 		// numbers can repeat between projects, so everything is matched on the hidden ID
 		const multi = new Set(ss.map((s) => s.project)).size > 1,
@@ -2998,7 +3064,12 @@
 				s.uid,
 				s.u,
 				lab(s),
-				...(s.geo ? (s.geo.z ? [+s.geo.x, +s.geo.y, s.geo.z, null, null, s.geo.d] : [null, null, null, +s.geo.y, +s.geo.x, s.geo.d]) : []),
+				...(s.geo
+					? s.geo.z
+						? [+s.geo.x, +s.geo.y, s.geo.z, null, null, s.geo.d]
+						: [null, null, null, +s.geo.y, +s.geo.x, s.geo.d]
+					: [, , , , , ,].fill(null)),
+				s.all ? 'yes' : null,
 			]);
 			sm.getCell('C' + r).numFmt = 'yyyy-mm-dd';
 			sm.getCell('K' + r).alignment = { wrapText: true, vertical: 'top' };
@@ -3167,7 +3238,7 @@
 		return n;
 	};
 	async function load(buf) {
-		// merge a workbook in: newest edit of each sample wins, ties go to the file
+		ALL = undefined; // merge a workbook in: newest edit of each sample wins, ties go to the file
 		await excel();
 		const wb = new ExcelJS.Workbook();
 		await wb.xlsx.load(buf);
@@ -3177,6 +3248,7 @@
 		if (!a || !b) throw Error('not-ours');
 		return ingest(table(a), table(b), c && table(c));
 	}
+	let ALL; // which samples the Sheet says are all counted; null if it doesn't say, undefined for a workbook
 	function ingest(a, b, c, all) {
 		if (c)
 			c.forEach((g) => {
@@ -3226,6 +3298,7 @@
 				mkgeo(g('Easting'), g('Northing'), g('UTM zone') || 'x', g('Datum')) ||
 				mkgeo(g('Longitude'), g('Latitude'), undefined, g('Datum'));
 			if (q) inn.at(-1).geo = q;
+			inn.at(-1).all = ALL === undefined ? g('All counted') === 'yes' : ALL ? ALL.has(id) : null;
 		});
 		b.forEach((g) => {
 			const no = String(g('Sample no.')).trim(),
@@ -3249,6 +3322,9 @@
 		for (const s of inn) {
 			if (S.del[s.uid] >= s.u) continue;
 			const i = S.samples.findIndex((x) => x.uid === s.uid);
+			if (s.all === null && i >= 0 && s.u === S.samples[i].u) s.all = S.samples[i].all;
+			if (s.all) s.all = 1;
+			else delete s.all;
 			if (i < 0) {
 				S.samples.push(s);
 				n++;
@@ -3485,6 +3561,16 @@
 							...(q.sort ? [q.sort, (q.order || []).slice(0, 3000)] : []),
 						]),
 					]),
+				...az().flatMap((q) => {
+					const u = inP(q.name)
+							.filter((s) => s.all && total(s))
+							.map((s) => s.uid)
+							.sort(),
+						o = [];
+					for (let i = 0; i < u.length; i += 2000)
+						o.push(['all counted', q.name + (i ? ' ' + (i / 2000 + 1) : ''), JSON.stringify(u.slice(i, i + 2000))]);
+					return o;
+				}),
 				...(mark2() ? [['set', 'archive', mark2()]] : []),
 				...Object.entries(S.del).map(([k, v]) => ['deleted', k, String(v)]),
 			],
@@ -3560,6 +3646,18 @@
 			.concat(Object.keys(ARCH).filter((t) => a[t]))
 			.every((t) => norm(a[t]) === norm(b[t]));
 	function absorb(R) {
+		const al = grid(R.Sync).filter((x) => x('Kind') === 'all counted');
+		ALL = al.length
+			? new Set(
+					al.flatMap((x) => {
+						try {
+							return JSON.parse(x('Value'));
+						} catch {
+							return [];
+						}
+					}),
+				)
+			: null;
 		const snap = () => JSON.stringify([S.samples, S.lith, S.projects]),
 			before = snap(),
 			ch = S.ch,
@@ -4251,13 +4349,13 @@
 		[
 			'count',
 			'Counting',
-			`<ul class="hl"><li>Find the cell where the lithology and the shape meet. <b>On a phone,</b> each tap adds one pebble. <b>With a mouse,</b> a click selects the cell and a double-click adds one.</li><li>Made a mistake? Use Undo, or choose −1 and do the same again. Choose +1 to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>`,
+			`<ul class="hl"><li>Find the cell where the lithology and the shape meet. <b>On a phone,</b> each tap adds one pebble. <b>With a mouse,</b> a click selects the cell and a double-click adds one.</li><li><b>Fewer pebbles than the target?</b> Count what there is, then choose Finish and go to next sample, or That’s all. The count becomes the full number for that sample, so it isn’t listed as unfinished. If you count more later, it goes up with them.</li><li>Made a mistake? Use Undo, or choose −1 and do the same again. Choose +1 to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>`,
 		],
 		['shape', 'Shapes', `<ul class="hl">${SH.map((x, i) => `<li><b>${x}</b> ${SN[i].toLowerCase()}</li>`).join('')}</ul>`],
 		[
 			'proj',
 			'Projects',
-			`<ul class="hl"><li>Tap the project name at the top to switch. The sample list, Summary and printing then cover only that project.</li><li>To compare, tick two or more there and choose Show together, or pick All projects. Summary then puts them side by side.</li><li>Setup lists every project. Edit one there to change its name, prefix, target, default name and pebble size. The lithology list is shared by all of them.</li><li>Two projects can use the same sample numbers.</li><li>When a project is finished, choose Archive in the project list or in Setup. That hides it but keeps every sample. In a Google Sheet, its rows move to the “Archived” tabs, so syncing stays quick.</li></ul>`,
+			`<ul class="hl"><li>Tap the project name at the top to switch. The sample list, Summary and printing then cover only that project.</li><li>To compare, tick two or more there and choose Show together, or pick All projects. Summary then puts them side by side.</li><li>Setup lists every project. Edit one there to change its name, prefix, target, default name and pebble size. The lithology list is shared by all of them.</li><li>Two projects can use the same sample numbers.</li><li>When a project is finished, tick it in the project list and choose Archive, or use Setup. That hides it but keeps every sample. In a Google Sheet, its rows move to the “Archived” tabs, so syncing stays quick.</li></ul>`,
 		],
 		[
 			'move',
