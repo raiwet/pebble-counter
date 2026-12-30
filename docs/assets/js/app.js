@@ -370,7 +370,8 @@
 		}
 		if (b.dataset.n) return note(b.dataset.n);
 		const [l, k] = b.dataset.c.split('.');
-		log(l, +k);
+		log(l, +k, e.shiftKey ? -step : step);
+		if (e.detail) b.blur();
 		if ($('q').value) {
 			$('q').value = '';
 			filter();
@@ -1225,7 +1226,7 @@
   <div><h3>Shape, all samples together</h3>${sh.map((v, k) => (v ? bar(SN[k], v, N) : '')).join('')}
   <h3>Compare samples</h3><label>Lithology<select id="cl" style="width:100%;min-height:44px;border:1px solid var(--dim);border-radius:4px;background:var(--bg);padding:0 8px">${li.map((x) => `<option value="${esc(x.l.id)}" ${x.l.id === pickL ? 'selected' : ''}>${esc(x.l.name)}</option>`).join('')}</select></label><p class="dim" style="margin:8px 0 4px">The longest bar is the highest share. Tap a sample to open it.</p><div id="cmp"></div></div></div>
   <h3>Shape by lithology</h3><p class="dim" style="margin-top:0">Share of each lithology’s pebbles. Small totals can swing a lot.</p><table id="shp"><thead><tr><th>Lithology</th>${SH.map((x, k) => `<th title="${SN[k]}">${x}</th>`).join('')}<th>Tot.</th></tr></thead><tbody>${li.map((x) => `<tr><th scope="row">${esc(x.l.name)}</th>${x.sh.map((v) => `<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(12 + (v / x.n) * 48)}%,var(--bg))` : ''}">${v ? Math.round(pc(v, x.n)) + '%' : ''}</td>`).join('')}<td>${x.n}</td></tr>`).join('')}</tbody></table>
-  ${todo.length ? `<h3>Still to do</h3>${todo.map(([s, w]) => `<div class="fx"><span><b>${esc(s.no || 'No number')}</b><br><span class="dim">${esc(w.join(', '))}</span></span><button class="b" data-o="${esc(s.uid)}">Open</button></div>`).join('')}` : ''}`;
+  ${todo.length ? `<h3>Needs attention</h3><p class="dim" style="margin-top:0">Open a sample and what needs fixing is highlighted for a few seconds.</p>${todo.map(([s, w]) => `<div class="fx"><span><b>${esc(s.no || 'No number')}</b><br><span class="dim">${esc(w.join(', '))}</span></span><button class="b" data-o="${esc(s.uid)}" data-fix="1">Open</button></div>`).join('')}` : ''}`;
 		const cmp = () => {
 			const v = ss.map((s) => [s, sum(s.c[pickL]), total(s)]),
 				mx = Math.max(...v.map((x) => pc(x[1], x[2]))) || 1;
@@ -1242,6 +1243,29 @@
 			cmp();
 		};
 	}
+	let at0;
+	function attend() {
+		const s = cur(),
+			t = total(s),
+			a = []; // colour whatever is wrong with this sample
+		if (!s.no || dup(s)) a.push(...[$('f-no'), $('pick'), document.querySelector('.sr[aria-current]')].filter(Boolean));
+		if (!t || (S.target && t < S.target)) a.push($('tot'));
+		const rows = missing(s)
+			.map((l) => document.querySelector(`.lr[data-l="${l.id}"]`))
+			.filter(Boolean);
+		a.push(...rows);
+		document.querySelectorAll('.att').forEach((x) => x.classList.remove('att'));
+		if (a.includes($('f-no'))) $('f-no').parentNode.classList.add('att');
+		a.forEach((x) => x.classList.add('att'));
+		if (rows.length) {
+			const C = $('scr'),
+				y = rows[0].getBoundingClientRect(),
+				v = C.getBoundingClientRect();
+			if (y.bottom > v.bottom - 20) C.scrollTop += y.top - v.top - v.height / 2;
+		}
+		clearTimeout(at0);
+		at0 = setTimeout(() => document.querySelectorAll('.att').forEach((x) => x.classList.remove('att')), 4000);
+	}
 	$('sumv').onclick = (e) => {
 		const b = e.target.closest('[data-o]');
 		if (b) {
@@ -1249,6 +1273,7 @@
 			persist();
 			go('count');
 			$('scr').scrollTop = 0;
+			if (b.dataset.fix) attend();
 		}
 	};
 	let newL = '';
@@ -2417,7 +2442,7 @@
 			'New samples',
 			`<ul class="hl"><li>In Setup, enter the project and who’s logging, and every new sample starts with them. Leave one blank to copy it from the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import list, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li></ul>`,
 		],
-		['sum', 'Summary', `<p>Totals across every sample, one lithology compared between samples, and what’s still to do.</p>`],
+		['sum', 'Summary', `<p>Totals across every sample, one lithology compared between samples, and which samples need attention.</p>`],
 		[
 			'save',
 			'Where samples are saved',
@@ -2459,7 +2484,7 @@
 		[
 			'keys',
 			'Keyboard and mouse',
-			`<ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology.</li><li>Shift with a number takes one away. So does right-clicking a cell.</li><li>Left and right arrows change samples. Ctrl+Enter finishes the sample and goes to the next. Ctrl+Z undoes.</li></ul>`,
+			`<ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology.</li><li>Shift with a number takes one away. So does right-clicking a cell.</li><li>Hold Shift and click a cell to do the opposite of the −1 or +1 you’ve chosen.</li><li>Left and right arrows change samples. Ctrl+Enter finishes the sample and goes to the next. Ctrl+Z undoes.</li></ul>`,
 		],
 	];
 	function guide(to) {

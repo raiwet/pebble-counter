@@ -288,11 +288,28 @@ test('blank lithologies turn yellow once left, and the notice stays dismissed', 
 
 test('on a computer the tabs stay put, centred, above the scroll bar', async ({ page }) => {
 	await open(page);
-	const at = () => page.evaluate(() => ['[data-v=count]', '[data-v=setup]', '#help'].map(s => { const b = document.querySelector('nav ' + s).getBoundingClientRect(); return [b.left, b.right]; }));
+	const at = () => page.evaluate(() => ['#home', '[data-v=setup]', '#help'].map(s => { const b = document.querySelector('header ' + s).getBoundingClientRect(); return [b.left, b.right]; }));
 	const first = await at();
 	expect(Math.abs((first[0][0] + first[1][1]) / 2 - 640)).toBeLessThan(2);
 	for (const v of ['samples', 'summary', 'setup']) { await page.click(`nav [data-v=${v}]`); expect(await at()).toEqual(first); }
 	expect(await page.evaluate(() => document.getElementById('scr').getBoundingClientRect().top >= document.querySelector('header').getBoundingClientRect().bottom)).toBe(true);
 	await page.setViewportSize({ width: 390, height: 800 });  // on a phone it scrolls away with the page
 	await expect.poll(() => page.evaluate(() => !!document.querySelector('#scr > header'))).toBe(true);
+});
+
+test('Shift-click does the opposite, and opening what needs attention highlights it', async ({ page }) => {
+	await open(page);
+	const cell = page.locator('button[aria-label^="Sandstone, Rounded,"]');
+	await cell.click();
+	await cell.click();
+	await cell.click({ modifiers: ['Shift'] });
+	await expect(page.locator('#tot')).toContainText('1');
+	await page.click('[data-s="-1"]');
+	await cell.click({ modifiers: ['Shift'] });
+	await expect(page.locator('#tot')).toContainText('2');
+	expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+	await page.click('nav [data-v=summary]');
+	await page.click('[data-fix]');
+	for (const s of ['#f-no', '#tot', '.lr[data-l=L21]']) await expect(page.locator(s)).toHaveClass(/att/);  // no number, too few, no colour noted
+	await expect(page.locator('.att')).toHaveCount(0, { timeout: 6000 });
 });

@@ -275,6 +275,9 @@ nav #help {
 	}
 }
 header {
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
 	background: var(--bg);
 	color: var(--ink);
 	border-bottom: 1px solid var(--rule);
@@ -580,18 +583,36 @@ nav .al::after {
 .lr.mt {
 	background: light-dark(#edeae2, #38362f);
 }
-.hit .nm::before {
-	content: '';
-	display: inline-block;
-	border: 5px solid transparent;
-	border-left: 7px solid var(--ink);
-	border-right: 0;
-	margin-right: 6px;
+#grid {
+	user-select: none;
+	-webkit-user-select: none;
 }
-@media (hover: none) {
-	.hit .nm::before {
-		display: none;
-	}
+.lr > button:focus-visible {
+	outline: 2px solid var(--ink);
+	outline-offset: -2px;
+}
+/* what needs attention, for a few seconds after opening a sample from the Summary */
+.att,
+.att #nov {
+	background: var(--tint) !important;
+}
+.lr.att > .nm small {
+	color: var(--ink);
+}
+input.att {
+	border-color: light-dark(#8a6d00, #c9a93a);
+}
+#tot.att {
+	box-shadow: 0 0 0 6px var(--tint);
+	border-radius: 2px;
+}
+.lr,
+#tot,
+#f-no,
+#nov {
+	transition:
+		background-color 0.3s,
+		box-shadow 0.3s;
 }
 #qw {
 	flex: 1;
@@ -1092,7 +1113,7 @@ nav .al::after {
 	}
 	header .w {
 		display: grid;
-		grid-template-columns: 1fr repeat(4, auto) 1fr;
+		grid-template-columns: 1fr repeat(5, auto) 1fr;
 		gap: 0 4px;
 		padding-block: 0;
 		height: 52px;
@@ -1100,7 +1121,8 @@ nav .al::after {
 	}
 	h1 {
 		align-self: center;
-		justify-self: start;
+		grid-column: 2;
+		margin-right: 14px;
 	}
 	h1 {
 		font-size: 22px;
