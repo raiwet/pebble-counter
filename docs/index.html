@@ -42,6 +42,9 @@
 		<div id="scr">
 			<header>
 				<div class="w">
+					<button id="pj" aria-haspopup="dialog" title="Switch project">
+						<span id="pjn"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>
+					</button>
 					<h1>
 						<button id="home" aria-label="Pebble counter, go to Count">
 							<svg id="ico" viewBox="0 0 48 48" aria-hidden="true">
@@ -104,7 +107,7 @@
 								<span id="mrt"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>
 							</button>
 						</div>
-						<label class="xt pj">Project<input id="f-project" autocomplete="off" /></label>
+						<label class="xt pj">Project<select id="f-project"></select></label>
 						<div class="xt dt">
 							<label for="f-date">Date</label
 							><span class="cutl"
@@ -199,28 +202,29 @@
 				<h2>Setup</h2>
 				<p id="xls" role="status"></p>
 				<div id="sv"></div>
-				<section>
-					<h3>New samples</h3>
-					<div id="df" class="row" style="align-items: end; margin-bottom: 14px">
-						<label style="flex: 2 1 220px; max-width: 420px">Project<input id="dp" autocomplete="off" /></label
-						><label style="flex: 1 1 160px; max-width: 260px">Logged by<input id="db" autocomplete="off" /></label>
-					</div>
-					<p class="dim">
-						Each new sample starts with these. You can still change them on any sample. Leave one blank to copy it from the previous sample.
-					</p>
-					<div class="row" style="align-items: end">
-						<label style="flex: 1 1 170px; max-width: 260px"
+				<section id="pset">
+					<h3>Project</h3>
+					<p class="dim" id="pst"></p>
+					<div class="fg">
+						<label>Project name<input id="dp" autocomplete="off" /></label><label>Logged by<input id="db" autocomplete="off" /></label
+						><label
 							>Sample prefix<input
 								id="prefix"
 								placeholder="For example TS-26-"
 								autocomplete="off"
 								autocapitalize="characters"
 								spellcheck="false" /></label
-						><button id="imp" class="b">Import list</button>
+						><label>Pebbles per sample (target)<input id="target" type="number" min="0" inputmode="numeric" /></label
+						><label>Pebble size counted<input id="psz" placeholder="For example 10 to 30 mm" autocomplete="off" /></label>
 					</div>
-					<label style="max-width: 260px; margin-top: 14px"
-						>Pebbles per sample (target)<input id="target" type="number" min="0" inputmode="numeric"
-					/></label>
+					<p class="dim">
+						New samples in this project start with these. Leave Logged by blank to copy it from the previous sample. Pebble size matters
+						when you compare projects.
+					</p>
+					<div class="row">
+						<button id="imp" class="b">Import list</button><button id="pnew" class="b">New project</button
+						><button id="parc" class="b"></button><button id="pdel" class="b">Delete project</button>
+					</div>
 				</section>
 				<section>
 					<h3>Lithologies</h3>

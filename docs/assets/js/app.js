@@ -14,9 +14,9 @@
 	const blank = (o) => ({
 		uid: uid(),
 		no: '',
-		project: S ? S.dp || '' : PROJ,
+		project: S ? S.cp : PROJ,
 		date: '',
-		by: S?.db || '',
+		by: S ? P().by : '',
 		remarks: '',
 		c: {},
 		n: {},
@@ -29,21 +29,23 @@
 		lastL = null,
 		hit = null,
 		view = 'count';
+	const NOP = 'No project',
+		newP = (name, o) => ({ name, prefix: '', target: 100, by: '', size: '', archived: false, u: 1, ...o }); // u: last edited
 	const fresh = () => {
 		const s = blank();
 		return {
 			lith: structuredClone(LITH),
-			target: 100,
 			samples: [s],
 			cur: s.uid,
 			del: {},
 			saved: 0,
 			ch: 0,
 			lu: 0,
-			prefix: '',
 			sort: 'form',
-			dp: PROJ,
-			db: '',
+			projects: [newP(PROJ)],
+			cp: PROJ,
+			sc: [PROJ],
+			at: {},
 		};
 	};
 	const read = () => {
@@ -58,10 +60,27 @@
 		if (Array.isArray(s.del)) s.del = Object.fromEntries(s.del.map((x) => [x, Date.now()]));
 		s.del ||= {};
 		s.sort ||= 'form';
-		s.prefix ??= '';
 		s.lu ??= 0;
-		s.dp ??= PROJ;
-		s.db ??= '';
+		s.at ||= {};
+		if (!s.projects) {
+			// from before there were projects: the old settings go to the default project, and every name in use becomes one
+			const dp = s.dp ?? PROJ,
+				low = (x) => x.toLowerCase();
+			s.projects = [];
+			s.samples.forEach((x) => {
+				x.project = (x.project || '').trim() || dp || NOP;
+			});
+			for (const n of new Set([dp || NOP, ...s.samples.map((x) => x.project)]))
+				if (!s.projects.some((q) => low(q.name) === low(n)))
+					s.projects.push(
+						newP(n, { target: s.target ?? 100, u: Date.now(), ...(n === dp ? { prefix: s.prefix || '', by: s.db || '' } : {}) }),
+					);
+			const c = s.samples.find((x) => x.uid === s.cur) || s.samples[0];
+			s.cp = s.projects.find((q) => low(q.name) === low(c.project)).name;
+			s.sc = [s.cp];
+			s.samples.forEach((x) => (x.project = s.projects.find((q) => low(q.name) === low(x.project)).name));
+			for (const k of ['dp', 'db', 'prefix', 'target']) delete s[k];
+		}
 		try {
 			if (localStorage.getItem('pebble-later')) s.later = 1;
 		} catch {}
@@ -99,6 +118,92 @@
 	const DM = matchMedia('(min-width:900px)'),
 		RM = matchMedia('(min-width:1120px)'); // desktop: sample list on the left; then the breakdown on the right
 	const cur = () => S.samples.find((s) => s.uid === S.cur) || S.samples[0];
+	/* projects: S.cp takes new samples; S.sc is what is showing, a list of names or null for all that aren't archived */
+	const PJ = (n) =>
+		S.projects.find(
+			(q) =>
+				q.name.toLowerCase() ===
+				String(n || '')
+					.trim()
+					.toLowerCase(),
+		);
+	const proj = (n) => {
+			n = String(n || '').trim() || NOP;
+			let q = PJ(n);
+			if (!q) {
+				q = newP(n);
+				S.projects.push(q);
+			}
+			return q;
+		},
+		P = () => proj(S.cp),
+		tg = (s) => proj(s.project).target;
+	const shown = () => S.projects.filter((q) => (S.sc ? S.sc.includes(q.name) : !q.archived)),
+		inScope = (s) => {
+			const q = proj(s.project);
+			return S.sc ? S.sc.includes(q.name) : !q.archived;
+		};
+	const vis = () => {
+		const q = shown();
+		return q.length === 1
+			? S.samples.filter((s) => s.project === q[0].name)
+			: q.flatMap((x) => S.samples.filter((s) => s.project === x.name));
+	};
+	const inP = (n) => S.samples.filter((s) => s.project === n);
+	const scopeName = () => {
+		const q = shown();
+		return S.sc === null ? 'All projects' : q.length === 1 ? q[0].name : q.length + ' projects';
+	};
+	function settle() {
+		// names match a project, something in view is open, and no stray blank samples are left behind
+		S.projects = S.projects.filter((q) => !(S.del['p:' + q.name.toLowerCase()] >= q.u) || inP(q.name).some(used));
+		S.samples = S.samples.filter(
+			(s) =>
+				used(s) ||
+				PJ(s.project) ||
+				(s.uid === S.cur && (s.project = (S.projects.find((q) => !q.archived) || S.projects[0] || proj(PROJ)).name)),
+		);
+		S.samples.forEach((s) => (s.project = proj(s.project).name));
+		const c = S.samples.find((s) => s.uid === S.cur);
+		if (S.sc)
+			S.sc = S.sc
+				.map(PJ)
+				.filter(Boolean)
+				.map((q) => q.name);
+		if (!PJ(S.cp)) S.cp = (PJ(c?.project) || PJ(S.sc?.[0]) || S.projects.find((q) => !q.archived) || S.projects[0] || proj(PROJ)).name;
+		if (S.sc && !S.sc.length) S.sc = [S.cp];
+		if (S.sc && !S.sc.includes(S.cp)) S.cp = S.sc[0];
+		if (!S.sc && P().archived) S.cp = (shown()[0] || P()).name;
+		const v = vis();
+		if (!v.some((s) => s.uid === S.cur)) {
+			if (v.length) S.cur = (v.find((s) => s.uid === S.at[S.cp]) || v.at(-1)).uid;
+			else {
+				const b = blank({ project: S.sc ? S.cp : shown()[0]?.name || S.cp });
+				S.samples.push(b);
+				S.cur = b.uid;
+			}
+		}
+		S.samples = S.samples.filter((s) => used(s) || s.uid === S.cur);
+	}
+	function setScope(names, v = view) {
+		S.sc = names;
+		if (names?.length === 1) S.cp = names[0];
+		settle();
+		sel = new Set([S.cur]);
+		persist();
+		setStep(1);
+		lastL = null;
+		if ($('q')) $('q').value = '';
+		go(v);
+		$('scr').scrollTop = 0;
+	}
+	const touchP = (q) => {
+		q.u = Math.max(Date.now(), q.u + 1);
+		S.ch = Date.now();
+		persist();
+		status();
+		queue();
+	};
 	const sum = (a) => (a || []).reduce((x, y) => x + y, 0),
 		total = (s) => Object.values(s.c).reduce((x, a) => x + sum(a), 0);
 	const used = (s) => total(s) || s.no || s.remarks || Object.values(s.n).some(Boolean);
@@ -196,12 +301,15 @@
 			if (un || !inView(b)) note2(said + '.');
 		});
 		navigator.vibrate?.(12);
-		if (!un && S.target && real > 0 && total(s) >= S.target && total(s) - real < S.target) toast(`Target of ${S.target} reached.`);
+		const T = tg(s);
+		if (!un && T && real > 0 && total(s) >= T && total(s) - real < T) toast(`Target of ${T} reached.`);
 	}
 	function undo() {
 		const h = hist.pop();
 		if (!h) return;
-		if (S.cur !== h[0] && S.samples.some((s) => s.uid === h[0])) {
+		const hs = S.samples.find((s) => s.uid === h[0]);
+		if (hs && S.cur !== h[0]) {
+			if (!inScope(hs)) setScope([hs.project]);
 			S.cur = h[0];
 			count();
 		}
@@ -211,6 +319,10 @@
 	const missing = (s) => S.lith.filter((l) => l.ask && sum(s.c[l.id]) && !s.n[l.id]);
 	function count() {
 		const s = cur();
+		$('f-project').innerHTML = S.projects
+			.filter((q) => !q.archived || q.name === s.project)
+			.map((q) => `<option>${esc(q.name)}</option>`)
+			.join('');
 		for (const f of ['no', 'project', 'date', 'by', 'remarks']) $('f-' + f).value = s[f] || '';
 		$('hd').innerHTML =
 			`<div><button id="srt" aria-label="Sort lithologies, now ${SRT[S.sort]}">Lithology<small>${SRT[S.sort]}</small></button></div>` +
@@ -256,8 +368,9 @@
 		[...$('trow').children].forEach((d, i) => {
 			if (i) d.textContent = (i < 6 ? Object.values(s.c).reduce((x, a) => x + a[i - 1], 0) : t) || '';
 		});
-		$('tot').innerHTML = t + (S.target ? `<small> / ${S.target}</small>` : '');
-		$('prog').firstElementChild.style.width = (S.target ? Math.min(100, (t / S.target) * 100) : 0) + '%';
+		const T = tg(s);
+		$('tot').innerHTML = t + (T ? `<small> / ${T}</small>` : '');
+		$('prog').firstElementChild.style.width = (T ? Math.min(100, (t / T) * 100) : 0) + '%';
 		$('undo').disabled = !hist.length;
 		bar2();
 		const bar = (n, v, c) =>
@@ -383,10 +496,11 @@
 		}
 		if (/^Arrow(Up|Down)$/.test(e.key) && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
-			const i = S.samples.indexOf(cur()) + (e.key === 'ArrowUp' ? -1 : 1);
-			if (S.samples[i]) {
+			const v = vis(),
+				i = v.indexOf(cur()) + (e.key === 'ArrowUp' ? -1 : 1);
+			if (v[i]) {
 				const g = $('grid').contains(e.target);
-				show(S.samples[i].uid);
+				show(v[i].uid);
 				if (g) land();
 			}
 			return;
@@ -589,7 +703,23 @@
 			setDate(e.target.value);
 		}
 	};
-	for (const f of ['no', 'project', 'by', 'remarks'])
+	$('f-project').onchange = (e) => {
+		const s = cur(),
+			was = s.project,
+			v = e.target.value;
+		s.project = v;
+		touch(s);
+		if (!inScope(s)) setScope([v]);
+		else bar2();
+		if (used(s))
+			toast(`Moved to ${v}.`, 'Undo', () => {
+				s.project = was;
+				touch(s);
+				if (!inScope(s)) setScope([was]);
+				else go(view);
+			});
+	};
+	for (const f of ['no', 'by', 'remarks'])
 		$('f-' + f).oninput = (e) => {
 			const s = cur();
 			if (f === 'no') delete s.auto;
@@ -600,7 +730,7 @@
 	$('f-no').onchange = () => {
 		if (dup(cur())) toast('Another sample already uses this number.');
 	};
-	const dup = (s) => s.no && S.samples.some((o) => o !== s && o.no.toLowerCase() === s.no.toLowerCase());
+	const dup = (s) => s.no && S.samples.some((o) => o !== s && o.project === s.project && o.no.toLowerCase() === s.no.toLowerCase());
 
 	/* calendar for a mouse and keyboard; phones use their own */
 	{
@@ -684,21 +814,25 @@
 	function side() {
 		if (!DM.matches) return;
 		const q = $('sdq').value.trim().toLowerCase(),
-			a = S.samples.filter((s) => s.no.toLowerCase().includes(q));
-		$('sdn').textContent = S.samples.filter(used).length || '';
+			all = vis(),
+			many = shown().length > 1,
+			a = all.filter((s) => s.no.toLowerCase().includes(q));
+		$('sdn').textContent = all.filter(used).length || '';
 		sel = new Set(a.filter((s) => sel.has(s.uid)).map((s) => s.uid));
 		if (sel.size < 2) sel = new Set([S.cur]);
 		$('sdb').classList.toggle('on', sel.size > 1);
 		if (sel.size > 1) $('sdb').firstElementChild.textContent = sel.size + ' selected';
 		$('sdl').innerHTML =
 			a
-				.map((s) => {
-					const t = total(s);
-					return `<button class="sr" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''} tabindex="-1" aria-selected="${sel.has(s.uid)}" title="${esc(s.no)}"><span><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></span><span>${t}${S.target ? ' / ' + S.target : ''}</span>${S.target ? `<i style="--p:${Math.min(100, (t / S.target) * 100)}%"></i>` : ''}</button>`;
+				.map((s, i) => {
+					const t = total(s),
+						T = tg(s);
+					return `${many && s.project !== a[i - 1]?.project ? `<div class="sph">${esc(s.project)}</div>` : ''}<button class="sr" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''} tabindex="-1" aria-selected="${sel.has(s.uid)}" title="${esc(s.no)}"><span><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></span><span>${t}${T ? ' / ' + T : ''}</span>${T ? `<i style="--p:${Math.min(100, (t / T) * 100)}%"></i>` : ''}</button>`;
 				})
 				.join('') || '<p class="dim" style="padding:0 16px">No sample matches.</p>';
-		$('sda').disabled = !used(S.samples.at(-1));
+		$('sda').disabled = canNew();
 	}
+	const canNew = () => inP(S.cp).some((s) => !used(s));
 	$('sdq').oninput = side;
 	$('sda').onclick = () => start();
 	let sel = new Set(),
@@ -789,11 +923,13 @@
 	function bar2() {
 		side();
 		const s = cur(),
-			i = S.samples.indexOf(s),
-			n = S.samples.length,
+			v = vis(),
+			i = v.indexOf(s),
+			n = v.length,
 			end = i === n - 1;
+		$('pjn').textContent = scopeName();
 		$('pick').innerHTML =
-			`<b><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></b><span>${total(s)}${S.target ? ' / ' + S.target : ''} pebbles, sample ${i + 1} of ${n}</span>`;
+			`<b><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></b><span>${total(s)}${tg(s) ? ' / ' + tg(s) : ''} pebbles, sample ${i + 1} of ${n}</span>`;
 		$('prev').disabled = !i;
 		const f = $('fwd');
 		f.disabled = end && !used(s);
@@ -806,6 +942,7 @@
 	}
 	function show(id) {
 		S.cur = id;
+		S.at[cur().project] = id;
 		persist();
 		setStep(1);
 		lastL = null;
@@ -815,9 +952,10 @@
 		if (S.ch > (S.sa || 0) || (H && perm && dirty())) queue();
 	}
 	function move(d) {
-		const i = S.samples.indexOf(cur()) + d;
+		const v = vis(),
+			i = v.indexOf(cur()) + d;
 		if (i < 0) return;
-		if (i < S.samples.length) show(S.samples[i].uid);
+		if (i < v.length) show(v[i].uid);
 		else if (used(cur())) {
 			check(start);
 		}
@@ -829,17 +967,18 @@
 		bar2();
 	};
 	$('pick').onclick = () => {
+		const V = vis(),
+			many = shown().length > 1;
 		open(
-			`<h2>Go to sample</h2>${S.samples.length > 8 ? '<input id="pq" placeholder="Find a sample number" aria-label="Find a sample number" autocomplete="off" style="margin-top:12px">' : ''}<div id="pl"></div><div class="row"><button class="b p" id="pn" ${used(S.samples.at(-1)) ? '' : 'disabled'}>New sample</button><button class="b" id="pc">Close</button></div>`,
+			`<h2>Go to sample</h2>${V.length > 8 ? '<input id="pq" placeholder="Find a sample number" aria-label="Find a sample number" autocomplete="off" style="margin-top:12px">' : ''}<div id="pl"></div><div class="row"><button class="b p" id="pn" ${canNew() ? 'disabled' : ''}>New sample</button><button class="b" id="pc">Close</button></div>`,
 		);
 		const draw = () => {
 			const q = ($('pq')?.value || '').toLowerCase();
 			$('pl').innerHTML =
-				S.samples
-					.filter((s) => s.no.toLowerCase().includes(q))
+				V.filter((s) => s.no.toLowerCase().includes(q))
 					.map(
-						(s) =>
-							`<button class="pk" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''}><span>${esc(s.no || 'No sample number')}</span><span>${total(s)}${S.target ? ' / ' + S.target : ''}</span></button>`,
+						(s, i, a) =>
+							`${many && s.project !== a[i - 1]?.project ? `<div class="sph">${esc(s.project)}</div>` : ''}<button class="pk" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''}><span>${esc(s.no || 'No sample number')}</span><span>${total(s)}${tg(s) ? ' / ' + tg(s) : ''}</span></button>`,
 					)
 					.join('') || '<p class="dim">No sample matches.</p>';
 		};
@@ -975,26 +1114,26 @@
 	};
 	const RX = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	function nextNo() {
-		const pre = S.prefix || '';
+		const pre = P().prefix || '',
+			pool = inP(S.cp);
 		let no;
 		if (pre) {
-			const m = S.samples
+			const m = pool
 				.map((s) => s.no.match(new RegExp('^' + RX(pre) + '(\\d+)$', 'i')))
 				.filter(Boolean)
 				.sort((a, b) => b[1] - a[1])[0];
 			no = m ? inc(m[0]) : pre + '001';
-		} else no = inc(cur().no);
-		while (no && S.samples.some((s) => s.no.toLowerCase() === no.toLowerCase())) no = inc(no);
+		} else no = inc((cur().project === S.cp ? cur() : pool.filter((s) => s.no).at(-1))?.no || '');
+		while (no && pool.some((s) => s.no.toLowerCase() === no.toLowerCase())) no = inc(no);
 		return no;
 	}
 	function advance() {
-		const a = S.samples,
+		const a = vis(),
 			i = a.indexOf(cur()),
 			n = [...a.slice(i + 1), ...a.slice(0, i)].find((s) => s.no && !total(s));
 		if (!n) return start();
 		const p = cur();
-		if (!n.by) n.by = S.db || p.by;
-		if (!n.project) n.project = S.dp || p.project;
+		if (!n.by) n.by = proj(n.project).by || p.by;
 		show(n.uid);
 		$('scr').scrollTop = 0;
 		saveNow();
@@ -1004,7 +1143,7 @@
 			no = nextNo();
 		const e = S.samples.find((s) => !used(s)),
 			s = e || blank();
-		Object.assign(s, { no, project: S.dp || p.project, by: S.db || p.by, auto: 1 });
+		Object.assign(s, { no, project: S.cp, by: P().by || p.by, auto: 1 });
 		S.samples = S.samples.filter((x) => x !== s);
 		S.samples.push(s);
 		S.cur = s.uid;
@@ -1022,7 +1161,7 @@
 		if (!s.no) w.push('No sample number');
 		if (dup(s)) w.push('Another sample has the same number');
 		if (!t) w.push('No pebbles counted');
-		else if (S.target && t < S.target) w.push(`${t} of ${S.target} pebbles counted`);
+		else if (tg(s) && t < tg(s)) w.push(`${t} of ${tg(s)} pebbles counted`);
 		missing(s).forEach((l) => w.push(`${l.name}: ${l.ask.toLowerCase()} not noted`));
 		if (!w.length) return done();
 		open(
@@ -1038,12 +1177,13 @@
 
 	/* ---------- samples and setup ---------- */
 	function samples() {
-		const a = S.samples.filter(used);
+		const a = vis().filter(used),
+			many = shown().length > 1;
 		$('slist').innerHTML = a.length
 			? a
 					.map((s) => {
 						const t = total(s);
-						return `<div class="sm"><div><b>${esc(s.no || 'No number')}</b><div class="dim">${esc([s.date, s.by].filter(Boolean).join(', '))}${dup(s) ? ' <b style="color:var(--red)">Duplicate number</b>' : ''}</div></div><div class="big n">${t}</div><div class="tp">${
+						return `<div class="sm"><div><b>${esc(s.no || 'No number')}</b><div class="dim">${esc([many ? s.project : '', s.date, s.by].filter(Boolean).join(', '))}${dup(s) ? ' <b style="color:var(--red)">Duplicate number</b>' : ''}</div></div><div class="big n">${t}</div><div class="tp">${
 							top(s)
 								.slice(0, 3)
 								.map(([l, v]) => esc(l.name) + ' ' + Math.round((v / t) * 100) + '%')
@@ -1090,8 +1230,8 @@
 				});
 				const now = S.samples.filter((s) => !was.includes(s) && used(s));
 				S.samples = [...was.filter((s) => a.includes(s) || S.samples.includes(s)), ...now];
-				S.samples = [...S.samples.filter(used), ...S.samples.filter((s) => !used(s)).slice(0, 1)];
-				S.cur = S.samples.some((s) => s.uid === c) ? c : S.samples[0].uid;
+				S.cur = c;
+				settle();
 				S.ch = Date.now();
 				persist();
 				status();
@@ -1103,8 +1243,7 @@
 	function drop(a) {
 		S.samples = S.samples.filter((s) => !a.includes(s));
 		a.forEach((s) => (S.del[s.uid] = Math.max(Date.now(), s.u + 1)));
-		if (!S.samples.length) S.samples.push(blank());
-		if (!S.samples.some((s) => s.uid === S.cur)) S.cur = S.samples.at(-1).uid;
+		settle();
 		hist = hist.filter((h) => S.samples.some((s) => s.uid === h[0]));
 		S.ch = Date.now();
 		persist();
@@ -1114,15 +1253,16 @@
 	}
 	$('add').onclick = start;
 	$('prefix').onchange = (e) => {
-		S.prefix = e.target.value.trim();
+		const q = P();
+		q.prefix = e.target.value.trim();
 		const s = cur();
-		if (S.prefix && (!used(s) || (s.auto && !total(s)))) {
+		if (q.prefix && s.project === q.name && (!used(s) || (s.auto && !total(s)))) {
 			s.no = '';
 			s.no = nextNo();
 			s.auto = 1;
 			touch(s);
 		}
-		lch();
+		touchP(q);
 	};
 	/* list import: paste, type a range, pick or drop a file */
 	const expand = (t) =>
@@ -1174,8 +1314,8 @@
 			hd = hi != null || cols.some((i) => /^(no\.?|number|id|name|station|site)$/i.test(String(rows[0][i] ?? '').trim()));
 			col = hi ?? cols[0] ?? 0;
 		}
-		const pre = S.prefix;
-		open(`<h2>Import sample numbers</h2><p class="dim">Paste one per line, or type a range such as TS-001 to TS-050. You can also choose or drop an Excel, CSV or text file.</p>
+		const pre = P().prefix;
+		open(`<h2>Import sample numbers</h2><p style="margin-bottom:0">They go into <b>${esc(S.cp)}</b>.</p><p class="dim">Paste one per line, or type a range such as TS-001 to TS-050. You can also choose or drop an Excel, CSV or text file.</p>
   ${cols.length > 1 ? `<label>Column with the sample numbers<select id="ic" style="width:100%;min-height:44px">${cols.map((i) => `<option value="${i}" ${i === col ? 'selected' : ''}>${esc(hd ? rows[0][i] || 'Column ' + (i + 1) : 'Column ' + (i + 1) + ': ' + rows[0][i])}</option>`).join('')}</select></label>` : ''}
   <label style="margin-top:10px">Sample numbers<textarea id="it" rows="7" spellcheck="false" autocapitalize="off"></textarea></label>
   ${pre ? `<label class="row" style="margin-top:8px"><input id="ip" type="checkbox" style="width:22px;min-height:22px;height:22px">Add ${esc(pre)} to numbers that don't have it</label>` : ''}
@@ -1190,7 +1330,12 @@
 		};
 		$('it').value = text;
 		fill();
-		const spare = !used(cur()) || (cur().auto && !total(cur()) && !cur().remarks && !Object.keys(cur().n).length) ? cur() : null;
+		const spare =
+			cur().project !== S.cp
+				? null
+				: !used(cur()) || (cur().auto && !total(cur()) && !cur().remarks && !Object.keys(cur().n).length)
+					? cur()
+					: null;
 		let hand = false;
 		const list = () => {
 			const raw = rows
@@ -1203,7 +1348,11 @@
 				const w = raw.filter((x) => !x.toLowerCase().startsWith(pre.toLowerCase()));
 				$('ip').checked = w.length > 0 && w.every((x) => /^\d+[a-z]?$/i.test(x));
 			}
-			const have = new Set(S.samples.filter((s) => s !== spare).map((s) => s.no.toLowerCase())),
+			const have = new Set(
+					inP(S.cp)
+						.filter((s) => s !== spare)
+						.map((s) => s.no.toLowerCase()),
+				),
 				o = [];
 			let dupe = 0;
 			for (let x of raw) {
@@ -1246,7 +1395,7 @@
 			const [o] = list(),
 				p = cur(),
 				t = Date.now(),
-				add = o.map((no) => blank({ no, project: S.dp || p.project, by: S.db || p.by, u: t }));
+				add = o.map((no) => blank({ no, project: S.cp, by: P().by || p.by, u: t }));
 			if (spare) {
 				if (used(spare)) S.del[spare.uid] = Math.max(t, spare.u + 1);
 				S.cur = add[0].uid;
@@ -1264,6 +1413,43 @@
 			});
 		};
 	}
+	function exportAsk() {
+		const w = S.projects.filter((q) => inP(q.name).some(used)),
+			q = P(),
+			at = S.ch,
+			of = (x) => inP(x.name).filter(used),
+			vs = shown().filter((x) => w.includes(x));
+		if (w.length < 2) return download(undefined, w[0]?.name);
+		const n = (x) => {
+			const c = x.reduce((y, z) => y + of(z).length, 0);
+			return c + ' sample' + (c === 1 ? '' : 's');
+		};
+		open(
+			`<h2>Export to Excel</h2><div class="po">${w.includes(q) ? `<button class="b p" id="e1">${esc(q.name)}<small>1 file, ${n([q])}</small></button>` : ''}${vs.length > 1 && vs.length < w.length ? `<button class="b" id="e2">The ${vs.length} projects you’re showing<small>1 file with a Project column, ${n(vs)}</small></button>` : ''}<button class="b" id="e3">Every project, separately<small>${w.length} files, one for each project. Your browser may ask to allow several downloads.</small></button><button class="b" id="e4">Every project in one file<small>1 file with a Project column, ${n(w)}</small></button></div><p class="dim">“Every project” includes archived ones.</p><div class="row"><button class="b" id="e0">Cancel</button></div>`,
+		);
+		const on = (i, f) => {
+			if ($(i))
+				$(i).onclick = () => {
+					shut();
+					f();
+				};
+		};
+		on('e0', () => {});
+		on('e1', () => download(of(q), q.name, false));
+		on('e2', () => download(vs.flatMap(of), vs.length + ' projects', false));
+		on('e4', () => download());
+		on('e3', async () => {
+			for (const x of w) {
+				await download(of(x), x.name, false);
+				await new Promise((r) => setTimeout(r, 500));
+			}
+			if (S.ch === at) {
+				S.saved = at;
+				persist();
+				status();
+			}
+		});
+	}
 	async function listFile(f) {
 		try {
 			if (/\.xlsx$/i.test(f.name)) {
@@ -1272,7 +1458,7 @@
 					wb = new ExcelJS.Workbook();
 				await wb.xlsx.load(buf);
 				if (wb.getWorksheet('Samples') && wb.getWorksheet('Counts')) {
-					const n = await load(buf);
+					const n = await bring(buf);
 					shut();
 					go('samples');
 					status();
@@ -1335,7 +1521,11 @@
 			fn(e);
 			dz.classList.toggle('drop', dg > 0);
 		});
+	const EXP = 'Example project';
 	function example() {
+		S.back = S.cp;
+		if (!PJ(EXP)) S.projects.push(newP(EXP, { u: Date.now() }));
+		delete S.del['p:' + EXP.toLowerCase()];
 		let r = 7;
 		const R = () => (r = (r * 16807) % 2147483647) / 2147483647,
 			mix = [
@@ -1351,7 +1541,7 @@
 				['L3', 2],
 			];
 		for (let i = 3; i > 0; i--) {
-			const s = blank({ no: 'EXAMPLE-0' + i, by: 'Example', date: today(), u: Date.now() });
+			const s = blank({ no: 'EXAMPLE-0' + i, project: EXP, by: 'Example', date: today(), u: Date.now() });
 			for (let p = 0; p < 100; p++) {
 				let x = R() * 100,
 					l;
@@ -1368,8 +1558,8 @@
 		S.ch = Date.now();
 		persist();
 		status();
-		banner();
-		samples();
+		queue();
+		setScope([EXP], 'samples');
 	}
 	const exs = () => S.samples.filter((s) => /^EXAMPLE-0/.test(s.no));
 	function banner() {
@@ -1386,7 +1576,12 @@
 		if (ex.length)
 			$('bx').onclick = () => {
 				drop(exs());
-				go(view);
+				if (PJ(EXP) && !inP(EXP).some(used)) {
+					S.projects = S.projects.filter((q) => q.name !== EXP);
+					S.del['p:' + EXP.toLowerCase()] = Date.now();
+					if (S.cp === EXP) S.cp = PJ(S.back)?.name || S.projects[0]?.name || PROJ;
+					setScope([proj(S.cp).name]);
+				} else go(view);
 			};
 		else if (cut.length) {
 			$('bc').onclick = () => go('setup');
@@ -1404,11 +1599,20 @@
 		}
 	}
 	function setup() {
-		$('dp').value = S.dp;
-		$('db').value = S.db;
-		$('prefix').value = S.prefix || '';
+		const q = P(),
+			n = inP(q.name).filter(used).length;
+		$('dp').value = q.name;
+		$('db').value = q.by;
+		$('prefix').value = q.prefix;
+		$('psz').value = q.size;
 		saveUI();
-		$('target').value = S.target || '';
+		$('target').value = q.target || '';
+		$('pst').textContent =
+			(shown().length > 1
+				? `You’re showing ${scopeName().toLowerCase()}. These settings are for ${q.name}, which takes new samples. `
+				: '') + `${n} sample${n === 1 ? '' : 's'}${q.archived ? ', archived' : ''}. Switch projects at the top of the page.`;
+		$('parc').textContent = q.archived ? 'Bring back from archive' : 'Archive project';
+		$('pdel').hidden = n > 0 || S.projects.length < 2;
 		$('llist').innerHTML =
 			'<div class="ls lsh"><span>Code</span><span>Lithology</span><span>Comment reminder</span><span></span></div>' +
 			S.lith
@@ -1420,8 +1624,40 @@
 		flag();
 	}
 	let pickL = '';
+	// projects side by side, as shares, with a warning when they may not be comparable
+	function versus(q, ss, li, f, pc) {
+		const d = q.map((x) => {
+			const a = ss.filter((s) => s.project === x.name),
+				n = a.reduce((y, s) => y + total(s), 0);
+			return {
+				x,
+				a,
+				n,
+				l: Object.fromEntries(li.map((y) => [y.l.id, a.reduce((z, s) => z + sum(s.c[y.l.id]), 0)])),
+				k: SH.map((_, k) => a.reduce((z, s) => z + Object.values(s.c).reduce((w, c) => w + c[k], 0), 0)),
+			};
+		});
+		const none = q.filter((x) => !x.size),
+			sizes = new Set(
+				q
+					.filter((x) => x.size)
+					.map((x) =>
+						x.size
+							.toLowerCase()
+							.replace(/\s|mm/g, '')
+							.replace(/to|–|—/g, '-'),
+					),
+			),
+			mx = Math.max(...d.flatMap((y) => Object.values(y.l).map((v) => pc(v, y.n))), 1),
+			ms = Math.max(...d.flatMap((y) => y.k.map((v) => pc(v, y.n))), 1);
+		const cell = (v, n, m) =>
+			`<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(14 + (pc(v, n) / m) * 61)}%,var(--bg))` : ''}">${v ? f(pc(v, n)) : ''}</td>`;
+		return `<h3>Compare projects</h3>${sizes.size > 1 ? `<p class="wn"><b>Different pebble sizes:</b> ${q.map((x) => esc(x.name) + ', ' + esc(x.size || 'not recorded')).join('; ')}. Lithology shares can change with size alone.</p>` : none.length ? `<p class="dim">Pebble size isn’t recorded for ${none.map((x) => esc(x.name)).join(', ')}. Add it in Setup, since shares can change with size alone.</p>` : ''}
+  <div class="scroll"><table class="shp vs"><thead><tr><th>Share of pebbles</th>${d.map((y) => `<th>${esc(y.x.name)}<small>${y.a.length} sample${y.a.length === 1 ? '' : 's'}, ${y.n.toLocaleString('en-CA')} pebbles</small></th>`).join('')}</tr></thead><tbody>${li.map((y) => `<tr><th scope="row">${esc(y.l.name)}</th>${d.map((z) => cell(z.l[y.l.id], z.n, mx)).join('')}</tr>`).join('')}${SH.map((_, k) => `<tr class="${k ? '' : 'vb'}"><th scope="row">${SN[k]}</th>${d.map((z) => cell(z.k[k], z.n, ms)).join('')}</tr>`).join('')}</tbody></table></div>`;
+	}
 	function summary() {
-		const all = S.samples.filter(used),
+		const all = vis().filter(used),
+			many = shown().filter((q) => all.some((s) => s.project === q.name && total(s))),
 			ss = all.filter(total),
 			N = ss.reduce((x, s) => x + total(s), 0),
 			V = $('sumv'),
@@ -1456,15 +1692,16 @@
 			if (!s.no) w.push('no sample number');
 			if (dup(s)) w.push('duplicate number');
 			if (!t) w.push('not started');
-			else if (S.target && t < S.target) w.push(`${t} of ${S.target} pebbles`);
+			else if (tg(s) && t < tg(s)) w.push(`${t} of ${tg(s)} pebbles`);
 			missing(s).forEach((l) => w.push(l.name.toLowerCase() + ' note missing'));
 			if (w.length) todo.push([s, w]);
 		});
 		V.innerHTML = `<div id="kf"><div><b>${ss.length}${all.length > ss.length ? `<small style="font-size:20px"> of ${all.length}</small>` : ''}</b>samples counted</div><div><b>${N.toLocaleString('en-CA')}</b>pebbles</div><div><b>${Math.round(N / ss.length)}</b>pebbles per sample, on average</div><div><b>${li.length}</b>lithologies found</div></div>
+  ${many.length > 1 ? versus(many, ss, li, f, pc) : ''}
   <div class="two"><div><h3>Lithology, all samples together</h3>${li.map((x) => bar(x.l.name, x.n, N, ss.length > 1 ? `In ${x.in} of ${ss.length} samples. Highest in ${esc(x.hi[0].no || 'unnumbered')}, ${f(x.hi[1])}` : '')).join('')}</div>
   <div><h3>Shape, all samples together</h3>${sh.map((v, k) => (v ? bar(SN[k], v, N) : '')).join('')}
   <h3>Compare samples</h3><label>Lithology<select id="cl" style="width:100%;min-height:44px;border:1px solid var(--dim);border-radius:4px;background:var(--bg);padding:0 8px">${li.map((x) => `<option value="${esc(x.l.id)}" ${x.l.id === pickL ? 'selected' : ''}>${esc(x.l.name)}</option>`).join('')}</select></label><p class="dim" style="margin:8px 0 4px">The longest bar is the highest share. Tap a sample to open it.</p><div id="cmp"></div></div></div>
-  <h3>Shape by lithology</h3><p class="dim" style="margin-top:0">Share of each lithology’s pebbles. Small totals can swing a lot.</p><table id="shp"><thead><tr><th>Lithology</th>${SH.map((x, k) => `<th title="${SN[k]}">${x}</th>`).join('')}<th>Total</th></tr></thead><tbody>${li.map((x) => `<tr><th scope="row">${esc(x.l.name)}</th>${x.sh.map((v) => `<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(14 + (v / x.n) * 61)}%,var(--bg))` : ''}">${v ? Math.round(pc(v, x.n)) + '%' : ''}</td>`).join('')}<td>${x.n}</td></tr>`).join('')}</tbody></table>
+  <h3>Shape by lithology</h3><p class="dim" style="margin-top:0">Share of each lithology’s pebbles. Small totals can swing a lot.</p><table id="shp" class="shp"><thead><tr><th>Lithology</th>${SH.map((x, k) => `<th title="${SN[k]}">${x}</th>`).join('')}<th>Total</th></tr></thead><tbody>${li.map((x) => `<tr><th scope="row">${esc(x.l.name)}</th>${x.sh.map((v) => `<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(14 + (v / x.n) * 61)}%,var(--bg))` : ''}">${v ? Math.round(pc(v, x.n)) + '%' : ''}</td>`).join('')}<td>${x.n}</td></tr>`).join('')}</tbody></table>
   ${todo.length ? `<h3>Needs attention</h3><p class="dim" style="margin-top:0">Open a sample and what needs fixing is highlighted for a few seconds.</p>${todo.map(([s, w]) => `<div class="fx"><span><b>${esc(s.no || 'No number')}</b><br><span class="dim">${esc(w.join(', '))}</span></span><button class="b" data-o="${esc(s.uid)}" data-fix="1">Open</button></div>`).join('')}` : ''}`;
 		const cmp = () => {
 			const v = ss.map((s) => [s, sum(s.c[pickL]), total(s)]),
@@ -1488,7 +1725,7 @@
 			t = total(s),
 			a = []; // colour whatever is wrong with this sample
 		if (!s.no || dup(s)) a.push(...[$('f-no'), $('pick'), document.querySelector('.sr[aria-current]')].filter(Boolean));
-		if (!t || (S.target && t < S.target)) a.push($('tot'));
+		if (!t || (tg(s) && t < tg(s))) a.push($('tot'));
 		const rows = missing(s)
 			.map((l) => document.querySelector(`.lr[data-l="${l.id}"]`))
 			.filter(Boolean);
@@ -1602,28 +1839,159 @@
 			n.children[1].focus();
 		}
 	};
-	for (const [id, f] of [
-		['dp', 'project'],
-		['db', 'by'],
-	])
-		$(id).onchange = (e) => {
-			const old = S[id],
-				v = e.target.value.trim();
-			S[id] = v;
-			if (v)
-				S.samples.forEach((s) => {
-					if (!total(s) && (!s[f] || s[f] === old)) {
-						s[f] = v;
-						if (used(s)) s.u = Math.max(Date.now(), s.u + 1);
-					}
-				});
-			lch();
-		}; // samples not started yet follow the change
-	$('target').onchange = (e) => {
-		S.target = Math.max(0, parseInt(e.target.value) || 0);
-		lch();
+	$('dp').onchange = (e) => {
+		const q = P(),
+			old = q.name,
+			v = e.target.value.trim(),
+			o = PJ(v);
+		if (!v || (o && o !== q)) {
+			toast(v ? `There’s already a project called ${o.name}.` : 'A project needs a name.');
+			e.target.value = old;
+			return;
+		}
+		if (v === old) return;
+		const mine = inP(old);
+		q.name = v;
+		mine.forEach((s) => {
+			s.project = v;
+			if (used(s)) s.u = Math.max(Date.now(), s.u + 1);
+		});
+		if (v.toLowerCase() !== old.toLowerCase()) S.del['p:' + old.toLowerCase()] = Date.now();
+		delete S.del['p:' + v.toLowerCase()];
+		if (S.sc) S.sc = S.sc.map((x) => (x === old ? v : x));
+		if (S.back === old) S.back = v;
+		S.cp = v;
+		S.at[v] = S.at[old];
+		touchP(q);
+		bar2();
 	};
+	$('db').onchange = (e) => {
+		const q = P(),
+			old = q.by,
+			v = e.target.value.trim();
+		q.by = v;
+		if (v)
+			inP(q.name).forEach((s) => {
+				if (!total(s) && (!s.by || s.by === old)) {
+					s.by = v;
+					if (used(s)) s.u = Math.max(Date.now(), s.u + 1);
+				}
+			});
+		touchP(q);
+	}; // samples not started yet follow the change
+	$('target').onchange = (e) => {
+		const q = P();
+		q.target = Math.max(0, parseInt(e.target.value) || 0);
+		touchP(q);
+		bar2();
+	};
+	$('psz').onchange = (e) => {
+		const q = P();
+		q.size = e.target.value.trim();
+		touchP(q);
+	};
+	$('pnew').onclick = () => newProject();
+	$('parc').onclick = () => {
+		const q = P();
+		q.archived = !q.archived;
+		touchP(q);
+		if (q.archived) {
+			const n = S.projects.find((x) => !x.archived);
+			setScope([(n || q).name]);
+			toast(`${q.name} is archived. Its samples are kept.`, 'Undo', () => {
+				q.archived = false;
+				touchP(q);
+				setScope([q.name]);
+			});
+		} else go('setup');
+	};
+	$('pdel').onclick = () => {
+		const q = P();
+		if (inP(q.name).some(used)) return;
+		S.projects = S.projects.filter((x) => x !== q);
+		S.del['p:' + q.name.toLowerCase()] = Date.now();
+		S.samples = S.samples.filter((s) => s.project !== q.name);
+		S.cp = (S.projects.find((x) => !x.archived) || S.projects[0]).name;
+		S.ch = Date.now();
+		status();
+		queue();
+		setScope([S.cp]);
+		toast(`Deleted ${q.name}.`);
+	};
+	/* the switcher */
+	function projects() {
+		const row = (q) => {
+			const a = inP(q.name).filter(used),
+				n = a.reduce((x, s) => x + total(s), 0),
+				on = S.sc?.length === 1 && S.sc[0] === q.name;
+			return `<div class="pjr ${on ? 'on' : ''}"><input type="checkbox" data-t="${esc(q.name)}" aria-label="Tick ${esc(q.name)} to compare" ${S.sc?.length > 1 && S.sc.includes(q.name) ? 'checked' : ''}><button data-p="${esc(q.name)}" ${on ? 'aria-current="true"' : ''}><b>${esc(q.name)}</b><span class="dim">${a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet'}</span></button></div>`;
+		};
+		const live = S.projects.filter((q) => !q.archived),
+			old = S.projects.filter((q) => q.archived);
+		open(
+			`<h2>Projects</h2><p class="dim">Choose one to work in. Tick two or more to show and compare them together.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b" id="pjx">Close</button></div>`,
+		);
+		const ticks = () => [...D.querySelectorAll('[data-t]:checked')].map((x) => x.dataset.t),
+			upd = () => {
+				const n = ticks().length;
+				$('pjs').hidden = n < 2;
+				$('pjs').textContent = `Show these ${n} together`;
+			};
+		upd();
+		$('pjl').onchange = upd;
+		$('pjl').onclick = (e) => {
+			const b = e.target.closest('button');
+			if (!b) return;
+			shut();
+			setScope(b.dataset.all ? null : [b.dataset.p]);
+		};
+		$('pjs').onclick = () => {
+			const t = ticks();
+			shut();
+			setScope(t);
+		};
+		$('pjw').onclick = newProject;
+		$('pjx').onclick = shut;
+	}
+	function newProject() {
+		const c = P();
+		open(
+			`<h2>New project</h2><div class="fg" style="margin-top:12px"><label>Project name<input id="n-n" autocomplete="off"></label><label>Logged by<input id="n-b" autocomplete="off" value="${esc(c.by)}"></label><label>Sample prefix<input id="n-p" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="For example TS-27-"></label><label>Pebbles per sample<input id="n-t" type="number" min="0" inputmode="numeric" value="${c.target || ''}"></label><label>Pebble size counted<input id="n-s" autocomplete="off" value="${esc(c.size)}" placeholder="For example 10 to 30 mm"></label></div><p class="dim">Your other projects stay as they are. The lithology list is shared by all of them, so results can be compared.</p><div class="row"><button class="b p" id="n-k">Create project</button><button class="b" id="n-x">Cancel</button></div>`,
+		);
+		if (matchMedia('(pointer:fine)').matches) $('n-n').focus();
+		$('n-x').onclick = shut;
+		const go2 = () => {
+			const n = $('n-n').value.trim();
+			if (!n) return toast('Give the project a name.');
+			if (PJ(n)) return toast(`There’s already a project called ${PJ(n).name}.`);
+			delete S.del['p:' + n.toLowerCase()];
+			const q = newP(n, {
+				by: $('n-b').value.trim(),
+				prefix: $('n-p').value.trim(),
+				target: Math.max(0, parseInt($('n-t').value) || 0),
+				size: $('n-s').value.trim(),
+			});
+			S.projects.push(q);
+			touchP(q);
+			shut();
+			setScope([n], 'count');
+			const s = cur();
+			if (q.prefix && !used(s)) {
+				s.no = nextNo();
+				s.auto = 1;
+				touch(s);
+				count();
+			}
+			toast(`${n} is ready.`);
+		};
+		$('n-k').onclick = go2;
+		$('n-n').onkeydown = (e) => {
+			if (e.key === 'Enter') go2();
+		};
+	}
+	$('pj').onclick = projects;
 	function go(v) {
+		$('pjn').textContent = scopeName();
 		view = v;
 		if (v !== 'setup') $('sv').innerHTML = '';
 		for (const x of ['count', 'samples', 'summary', 'setup']) $('v-' + x).hidden = x !== v;
@@ -1645,10 +2013,9 @@
 		for (; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
 		return s;
 	};
-	function book() {
+	function book(ss = S.samples.filter(used)) {
 		const wb = new ExcelJS.Workbook(),
 			F = { name: 'Calibri', size: 11 },
-			ss = S.samples.filter(used),
 			li = S.lith.filter((l) => l.name),
 			N = Math.max(2, ss.length + 1);
 		const fm = wb.addWorksheet('Form', {
@@ -1682,9 +2049,12 @@
 			rg = (c) => `Counts!$${c}$2:$${c}$${M}`;
 		head(
 			sm,
-			['Sample no.', 'Project', 'Date', 'Logged by', 'Total pebbles', ...SH, 'Remarks', 'ID', 'Last edited'],
+			['Sample no.', 'Project', 'Date', 'Logged by', 'Total pebbles', ...SH, 'Remarks', 'ID', 'Last edited', 'Label'],
 			[16, 28, 12, 16, 10, 8, 8, 8, 8, 8, 44],
 		);
+		// numbers can repeat between projects, so everything is matched on the hidden ID
+		const multi = new Set(ss.map((s) => s.project)).size > 1,
+			lab = (s) => (multi ? `${s.no || 'Not numbered'}, ${s.project}` : s.no);
 		ss.forEach((s, i) => {
 			const r = i + 2;
 			sm.addRow([
@@ -1693,18 +2063,19 @@
 				s.date ? new Date(s.date + 'T00:00:00Z') : null,
 				s.by,
 				{ formula: `SUM(F${r}:J${r})`, result: total(s) },
-				...SH.map((_, k) => ({ formula: `SUMIFS(${rg(col(k + 3))},${rg('K')},"s|"&A${r})`, result: by(s, k) })),
+				...SH.map((_, k) => ({ formula: `SUMIFS(${rg(col(k + 3))},${rg('K')},L${r})`, result: by(s, k) })),
 				s.remarks,
 				s.uid,
 				s.u,
+				lab(s),
 			]);
 			sm.getCell('C' + r).numFmt = 'yyyy-mm-dd';
 			sm.getCell('K' + r).alignment = { wrapText: true, vertical: 'top' };
 		});
 		head(
 			ct,
-			['Sample no.', 'Lithology', ...SH, 'Total', 'Comments', 'Sample ID', 'Sample key', 'Row key', 'Lithology ID'],
-			[16, 30, 8, 8, 8, 8, 8, 8, 40],
+			['Sample no.', 'Lithology', ...SH, 'Total', 'Comments', 'Project', 'Sample ID', 'Row key', 'Lithology ID'],
+			[16, 30, 8, 8, 8, 8, 8, 8, 40, 28],
 		);
 		rows.forEach(([s, l], i) => {
 			const r = i + 2,
@@ -1715,18 +2086,18 @@
 				...a,
 				{ formula: `SUM(C${r}:G${r})`, result: sum(a) },
 				s.n[l.id] || null,
+				s.project,
 				s.uid,
-				{ formula: `"s|"&A${r}`, result: 's|' + s.no },
-				{ formula: `A${r}&"|"&B${r}`, result: s.no + '|' + l.name },
+				{ formula: `K${r}&"|"&B${r}`, result: s.uid + '|' + l.name },
 				l.id,
 			]);
 		});
-		for (const c of [12, 13]) sm.getColumn(c).hidden = true;
-		for (const c of [10, 11, 12, 13]) ct.getColumn(c).hidden = true;
+		for (const c of [12, 13, 14]) sm.getColumn(c).hidden = true;
+		for (const c of [11, 12, 13]) ct.getColumn(c).hidden = true;
 		sm.autoFilter = `A1:K${N}`;
-		ct.autoFilter = `A1:I${M}`;
-		const h = ['Sample no.', 'Total', ...li.map((l) => l.name)],
-			w = [16, 8, ...li.map(() => 14)];
+		ct.autoFilter = `A1:J${M}`;
+		const h = ['Sample no.', 'Total', ...li.map((l) => l.name), 'Project'],
+			w = [16, 8, ...li.map(() => 14), 28];
 		head(lc, h, w);
 		head(lp, h, w);
 		for (const x of [lc, lp]) x.getRow(1).height = 48;
@@ -1737,7 +2108,8 @@
 			lc.addRow([
 				{ formula: `Samples!A${r}`, result: s.no },
 				{ formula: `SUM(C${r}:${E}${r})`, result: t },
-				...li.map((l, j) => ({ formula: `SUMIFS(${rg('H')},${rg('L')},$A${r}&"|"&${col(j + 3)}$1)`, result: sum(s.c[l.id]) })),
+				...li.map((l, j) => ({ formula: `SUMIFS(${rg('H')},${rg('L')},Samples!$L${r}&"|"&${col(j + 3)}$1)`, result: sum(s.c[l.id]) })),
+				{ formula: `Samples!B${r}`, result: s.project },
 			]);
 			lp.addRow([
 				{ formula: `Samples!A${r}`, result: s.no },
@@ -1746,6 +2118,7 @@
 					formula: `IF($B${r}=0,0,'Lithology counts'!${col(j + 3)}${r}/$B${r})`,
 					result: t ? sum(s.c[l.id]) / t : 0,
 				})),
+				{ formula: `Samples!B${r}`, result: s.project },
 			]);
 			for (let j = 0; j < li.length; j++) {
 				lc.getRow(r).getCell(j + 3).numFmt = '0;-0;"–"';
@@ -1753,14 +2126,14 @@
 			}
 			for (const x of [lc, lp])
 				x.getRow(r).eachCell((c, n) => {
-					if (n > 1) c.alignment = { horizontal: 'right' };
+					if (n > 1 && n < li.length + 3) c.alignment = { horizontal: 'right' };
 				});
 		});
 		head(ll, ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Lab notes'], [14, 9, 32, 26, 9, 60]);
 		S.lith.filter((l) => l.name).forEach((l) => ll.addRow([l.id, l.code, l.name, l.ask, l.off ? 'yes' : '', l.tip || '']));
 		// Form: the paper sheet, filled for whichever sample is picked in C3
 		const s = ss.find((x) => x.uid === S.cur) || ss.at(-1),
-			lk = (c) => `IFERROR(INDEX(Samples!$${c}$2:$${c}$${N},MATCH($C$3,Samples!$A$2:$A$${N},0)),"")`;
+			lk = (c) => `IFERROR(INDEX(Samples!$${c}$2:$${c}$${N},MATCH($C$3,Samples!$N$2:$N$${N},0)),"")`;
 		fm.columns = [32, 8, 8, 8, 8, 8, 9, 40].map((width) => ({ width }));
 		fm.getCell('A1').value = 'Pebble counts';
 		fm.getCell('A1').font = { ...F, bold: true, size: 16 };
@@ -1773,10 +2146,12 @@
 		};
 		put('A3', 'Sample no.:', 1);
 		fm.mergeCells('C3:F3');
-		put('C3', s ? s.no : '');
+		put('C3', s ? lab(s) : '');
+		put('J3', { formula: lk('L'), result: s?.uid || '' });
+		fm.getColumn(10).hidden = true;
 		fm.getCell('C3').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFCF1F' } };
 		fm.getCell('C3').font = { ...F, bold: true };
-		if (s) fm.getCell('C3').dataValidation = { type: 'list', allowBlank: true, formulae: [`Samples!$A$2:$A$${N}`] };
+		if (s) fm.getCell('C3').dataValidation = { type: 'list', allowBlank: true, formulae: [`Samples!$N$2:$N$${N}`] };
 		put('A4', 'Project:', 1);
 		fm.mergeCells('C4:F4');
 		put('C4', { formula: lk('B'), result: s?.project || '' });
@@ -1800,9 +2175,9 @@
 				R = fm.getRow(r);
 			R.values = [
 				l.name,
-				...SH.map((_, k) => ({ formula: `SUMIFS(${rg(col(k + 3))},${rg('L')},$C$3&"|"&$A${r})`, result: a[k] })),
+				...SH.map((_, k) => ({ formula: `SUMIFS(${rg(col(k + 3))},${rg('L')},$J$3&"|"&$A${r})`, result: a[k] })),
 				{ formula: `SUM(B${r}:F${r})`, result: sum(a) },
-				{ formula: `IFERROR(INDEX(${rg('I')},MATCH($C$3&"|"&$A${r},${rg('L')},0))&"","")`, result: s?.n[l.id] || '' },
+				{ formula: `IFERROR(INDEX(${rg('I')},MATCH($J$3&"|"&$A${r},${rg('L')},0))&"","")`, result: s?.n[l.id] || '' },
 			];
 			for (let c = 1; c < 9; c++) {
 				const x = R.getCell(c);
@@ -1853,6 +2228,13 @@
 		});
 		return o;
 	}
+	const bring = async (buf) => {
+		const had = new Set(S.samples.map((s) => s.uid)),
+			n = await load(buf),
+			x = S.samples.find((s) => !had.has(s.uid) && used(s));
+		if (x && !S.samples.some((s) => !had.has(s.uid) && used(s) && inScope(s))) setScope([x.project]);
+		return n;
+	};
 	async function load(buf) {
 		// merge a workbook in: newest edit of each sample wins, ties go to the file
 		await excel();
@@ -1926,6 +2308,7 @@
 			const n = String(g('Comments'));
 			if (n) s.n[l.id] = n;
 		});
+		inn.forEach((s) => (s.project = proj(s.project).name));
 		let n = 0;
 		for (const s of inn) {
 			if (S.del[s.uid] >= s.u) continue;
@@ -1935,14 +2318,19 @@
 				n++;
 			} else if (s.u >= S.samples[i].u) S.samples[i] = s;
 		}
-		if (S.samples.length > 1) {
-			const keep = S.samples.filter((s) => used(s) || s.uid === S.cur);
-			S.samples = keep.length ? keep : S.samples;
-			if (!used(cur()) && n) {
-				S.cur = S.samples.find(used).uid;
-				S.samples = S.samples.filter(used);
+		// nothing here yet: open the project that was worked on last
+		if (n && !vis().some(used)) {
+			const m = S.samples.filter((s) => used(s) && !proj(s.project).archived).sort((x, y) => y.u - x.u)[0];
+			if (m) {
+				S.cp = m.project;
+				S.sc = [m.project];
 			}
 		}
+		if (n && !used(cur())) {
+			const f = vis().find(used);
+			if (f) S.cur = f.uid;
+		}
+		settle();
 		S.samples = [...S.samples.filter(used), ...S.samples.filter((s) => !used(s))];
 		S.ch = Date.now();
 		persist();
@@ -2076,7 +2464,7 @@
 	const TABS = { Samples: 'P5000', Counts: 'N20000', Lithologies: 'J300', Sync: 'D2000' },
 		art = !!window.claude?.use,
 		HS = ['ID', 'Sample no.', 'Project', 'Date', 'Logged by', 'Total pebbles', ...SH, 'Remarks', 'Last edited'],
-		HC = ['Sample ID', 'Sample no.', 'Lithology', ...SH, 'Total', 'Comments', 'Lithology ID'],
+		HC = ['Sample ID', 'Sample no.', 'Lithology', ...SH, 'Total', 'Comments', 'Lithology ID', 'Project'],
 		HL = ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Lab notes'];
 	let gbusy = false,
 		gerr = '',
@@ -2097,24 +2485,23 @@
 				...ss.flatMap((s) =>
 					S.lith
 						.filter((l) => sum(s.c[l.id]) || s.n[l.id])
-						.map((l) => [s.uid, s.no, l.name, ...(s.c[l.id] || [0, 0, 0, 0, 0]), sum(s.c[l.id]), s.n[l.id] || '', l.id]),
+						.map((l) => [s.uid, s.no, l.name, ...(s.c[l.id] || [0, 0, 0, 0, 0]), sum(s.c[l.id]), s.n[l.id] || '', l.id, s.project]),
 				),
 			],
 			Percent: [
-				['Sample no.', 'Total', ...li.map((l) => l.name)],
+				['Sample no.', 'Total', ...li.map((l) => l.name), 'Project'],
 				...ss.map((s) => {
 					const t = total(s);
-					return [s.no, t, ...li.map((l) => (t ? Math.round((sum(s.c[l.id]) / t) * 1e4) / 1e4 : 0))];
+					return [s.no, t, ...li.map((l) => (t ? Math.round((sum(s.c[l.id]) / t) * 1e4) / 1e4 : 0)), s.project];
 				}),
 			],
 			Lithologies: [HL, ...S.lith.map((l) => [l.id, l.code || '', l.name || '', l.ask || '', l.off ? 'yes' : '', l.tip || ''])],
 			Sync: [
 				['Kind', 'Key', 'Value'],
 				['set', 'lithologies', String(S.lu)],
-				['set', 'target', String(S.target)],
-				['set', 'prefix', S.prefix || ''],
-				['set', 'project', S.dp],
-				['set', 'logged by', S.db],
+				...S.projects
+					.filter((q) => q.u > 1 || inP(q.name).some(used))
+					.map((q) => ['project', q.name, JSON.stringify([q.prefix, q.target, q.by, q.size, q.archived ? 1 : 0, q.u])]),
 				['set', 'notice', S.later ? 'later' : ''],
 				...Object.entries(S.del).map(([k, v]) => ['deleted', k, String(v)]),
 			],
@@ -2153,7 +2540,8 @@
 	};
 	const same2 = (a, b) => Object.keys(TABS).every((t) => norm(a[t]) === norm(b[t]));
 	function absorb(R) {
-		const before = JSON.stringify([S.samples, S.lith, S.target, S.prefix]),
+		const snap = () => JSON.stringify([S.samples, S.lith, S.projects]),
+			before = snap(),
 			ch = S.ch,
 			g = grid(R.Sync),
 			get = (k) => g.find((x) => x('Kind') === 'set' && x('Key') === k)?.('Value');
@@ -2178,17 +2566,28 @@
 			if (rows.length)
 				S.lith = [...rows, ...old.filter((l) => !rows.some((x) => x.id === l.id) && S.samples.some((s) => s.c[l.id] || s.n[l.id]))];
 			S.lu = lu;
-			S.target = +get('target') || 0;
-			S.prefix = get('prefix') || '';
-			S.dp = get('project') ?? S.dp;
-			S.db = get('logged by') ?? S.db;
 		}
+		g.forEach((x) => {
+			if (x('Kind') !== 'project') return;
+			let v;
+			try {
+				v = JSON.parse(x('Value'));
+			} catch {
+				return;
+			}
+			const n = x('Key'),
+				q = PJ(n),
+				u = +v[5] || 1;
+			if (S.del['p:' + n.toLowerCase()] >= u || (q && q.u >= u)) return;
+			const o = { prefix: v[0] || '', target: +v[1] || 0, by: v[2] || '', size: v[3] || '', archived: !!v[4], u };
+			q ? Object.assign(q, o) : S.projects.push(newP(n, o));
+		});
+		S.projects = S.projects.filter((q) => !(S.del['p:' + q.name.toLowerCase()] >= q.u) || inP(q.name).some(used));
 		if (get('notice')) S.later = 1;
 		ingest(grid(R.Samples), grid(R.Counts), null);
 		S.samples = S.samples.filter((s) => !(S.del[s.uid] >= s.u));
-		if (!S.samples.length) S.samples.push(blank());
-		if (!S.samples.some((s) => s.uid === S.cur)) S.cur = S.samples[0].uid;
-		const changed = before !== JSON.stringify([S.samples, S.lith, S.target, S.prefix]);
+		settle();
+		const changed = before !== snap();
 		S.ch = changed ? Date.now() : ch;
 		return changed;
 	}
@@ -2338,7 +2737,7 @@
 				action: 'replace',
 				table: 'Percent',
 				headers: head,
-				formats: head.map((_, i) => (i > 1 ? '0.0%' : i ? '0' : '@')),
+				formats: head.map((k, i) => (k === 'Project' ? '@' : i > 1 ? '0.0%' : i ? '0' : '@')),
 				rows: o.Percent.slice(1).map((x) => [...x, ...old.map(() => '')]),
 			});
 			return this.call({ ops });
@@ -2468,24 +2867,27 @@
 			? Promise.resolve()
 			: new Promise((r) => addEventListener('load', r, { once: true }));
 	const fname = () => 'Pebble counts.xlsx';
-	async function download() {
+	async function download(ss, name, all = true) {
 		await excel();
 		if (!window.ExcelJS) return toast('The Excel part did not load. Go online and reopen the tool.');
 		const at = S.ch,
-			b = new Blob([await book().xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+			fn = name
+				? `Pebble counts, ${name.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim()}.xlsx`.replace(',', ' -').replace('..xlsx', '.xlsx')
+				: fname(),
+			b = new Blob([await book(ss).xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 		try {
 			if (window.claude?.use) {
 				const d = await claude.use('downloads');
 				if (!d) return toast('Downloads are not available in this view. Use the HTML file instead.');
-				await d.save({ filename: fname(), data: b });
+				await d.save({ filename: fn, data: b });
 			} else {
 				const a = document.createElement('a');
 				a.href = URL.createObjectURL(b);
-				a.download = fname();
+				a.download = fn;
 				a.click();
 				setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
 			}
-			S.saved = at;
+			if (all) S.saved = at;
 			persist();
 			status();
 			shut();
@@ -2499,7 +2901,7 @@
 		e.target.value = '';
 		if (!f) return;
 		try {
-			const n = await load(await f.arrayBuffer());
+			const n = await bring(await f.arrayBuffer());
 			shut();
 			go(view);
 			status();
@@ -2528,7 +2930,7 @@
   <div class="sec"><h3>Excel workbook</h3>${
 		!xl
 			? '<p>The Excel part did not load. Check your connection and reopen the tool.</p>'
-			: `${H && perm ? `<p>Connected to <b>${esc(H.name)}</b>.${err ? ' <b style="color:var(--red)">' + esc(err) + '.</b>' : ''}</p>` : can ? '<p>Connect a workbook on this computer and every sample saves into it as you go.</p>' : '<p>Download every sample in one workbook, or add samples from an earlier one.</p>'}
+			: `${H && perm ? `<p>Connected to <b>${esc(H.name)}</b>.${err ? ' <b style="color:var(--red)">' + esc(err) + '.</b>' : ''}</p>` : can ? '<p>Connect a workbook on this computer and every sample, from every project, saves into it as you go.</p>' : '<p>Export a project, or all of them, or add samples from an earlier workbook.</p>'}
   <div class="row">${can ? `${H && !perm ? `<button class="b p" id="x-r">Reconnect ${esc(H.name)}</button>` : ''}${H && perm ? '<button class="b" id="x-s">Save now</button>' : ''}<button class="b" id="x-n">Create new file</button><button class="b" id="x-e">Connect existing file</button>` : ''}<button class="b" id="x-d">Download Excel file</button><button class="b" id="x-o">Add samples from a file</button></div>`
 	}</div>`;
 		$('sv').innerHTML = H1;
@@ -2570,7 +2972,7 @@
 				saveNow();
 			}
 		});
-		on('x-d', download);
+		on('x-d', exportAsk);
 		on('x-o', () => $('file').click());
 		on('x-s', () => {
 			S.ch = Date.now();
@@ -2681,13 +3083,13 @@
   <tfoot><tr><th>Total</th>${by.map((v) => `<td class="n">${v || ''}</td>`).join('')}<td class="t">${t}</td><td class="p"></td></tr><tr><td>Share of pebbles</td>${by.map((v) => `<td class="n">${v ? pct(v, t) : ''}</td>`).join('')}<td class="t"></td><td class="p"></td></tr>${s.remarks ? `<tr class="rm2"><td colspan="8"><div class="pr2"><h3>Remarks</h3><p>${esc(s.remarks).replace(/\n/g, '<br>')}</p></div></td></tr>` : ''}</tfoot></table></section>`;
 	}
 	function listOf() {
-		const a = S.samples.filter(used),
+		const a = vis().filter(used),
 			n = a.reduce((x, s) => x + total(s), 0),
-			pj = [...new Set(a.map((s) => s.project).filter(Boolean))];
-		return `<section class="ps"><table class="psl"><thead><tr class="hh"><td colspan="5">${PH('Samples', pj.length === 1 ? pj[0] : '')}<p>${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles</p></td></tr><tr><th>Sample number</th><th>Date</th><th>Logged by</th><th class="r">Pebbles</th><th>Most common</th></tr></thead><tbody>${a
+			many = shown().length > 1;
+		return `<section class="ps"><table class="psl"><thead><tr class="hh"><td colspan="5">${PH('Samples', scopeName())}<p>${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles</p></td></tr><tr><th>Sample number</th><th>Date</th><th>Logged by</th><th class="r">Pebbles</th><th>Most common</th></tr></thead><tbody>${a
 			.map((s) => {
 				const t = total(s);
-				return `<tr><th><b>${esc(s.no || 'Not numbered')}</b></th><td>${esc(s.date)}</td><td>${esc(s.by)}</td><td class="r">${t}${S.target ? ' / ' + S.target : ''}</td><td>${
+				return `<tr><th><b>${esc(s.no || 'Not numbered')}</b>${many ? `<br><span style="font-weight:400">${esc(s.project)}</span>` : ''}</th><td>${esc(s.date)}</td><td>${esc(s.by)}</td><td class="r">${t}${tg(s) ? ' / ' + tg(s) : ''}</td><td>${
 					top(s)
 						.slice(0, 3)
 						.map(([l, v]) => esc(l.name) + ' ' + pct(v, t))
@@ -2707,15 +3109,7 @@
 			x.previousElementSibling.classList.add('np');
 		}
 		v.querySelectorAll('p.dim').forEach((p) => /^Open a sample/.test(p.textContent) && p.remove());
-		const pj = [
-			...new Set(
-				S.samples
-					.filter(used)
-					.map((s) => s.project)
-					.filter(Boolean),
-			),
-		];
-		return `<section class="ps"><table class="pw1"><thead><tr class="hh"><td>${PH('Summary', pj.length === 1 ? pj[0] : '')}</td></tr></thead><tbody><tr><td>${v.outerHTML}</td></tr></tbody></table></section>`;
+		return `<section class="ps"><table class="pw1"><thead><tr class="hh"><td>${PH('Summary', scopeName())}</td></tr></thead><tbody><tr><td>${v.outerHTML}</td></tr></tbody></table></section>`;
 	}
 	let set = false;
 	const fillPrint = (h) => {
@@ -2742,7 +3136,7 @@
 					.join(''),
 			);
 		const ask = () => {
-			const a = S.samples.filter((s) => total(s)),
+			const a = vis().filter((s) => total(s)),
 				s = cur(),
 				k = S.samples.filter((x) => sel.has(x.uid)),
 				n = (x) => (x === 1 ? '1 page' : x + ' pages');
@@ -2775,6 +3169,11 @@
 		],
 		['shape', 'Shapes', `<ul class="hl">${SH.map((x, i) => `<li><b>${x}</b> ${SN[i].toLowerCase()}</li>`).join('')}</ul>`],
 		[
+			'proj',
+			'Projects',
+			`<ul class="hl"><li>Tap the project name at the top to switch. The sample list, Summary and printing then cover only that project.</li><li>To compare, tick two or more there and choose Show together, or pick All projects. Summary then puts them side by side.</li><li>Each project has its own prefix, target, default name and pebble size, in Setup. The lithology list is shared by all of them.</li><li>Two projects can use the same sample numbers.</li><li>When a project is finished, archive it in Setup. That hides it but keeps every sample.</li></ul>`,
+		],
+		[
 			'move',
 			'Moving between samples',
 			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or tap New.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
@@ -2782,13 +3181,13 @@
 		[
 			'nos',
 			'New samples',
-			`<ul class="hl"><li>In Setup, enter the project and who’s logging, and every new sample starts with them. Leave one blank to copy it from the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import list, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li></ul>`,
+			`<ul class="hl"><li>In Setup, enter who’s logging, and every new sample in the project starts with that name. Leave it blank to copy the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import list, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li></ul>`,
 		],
 		['sum', 'Summary', `<p>Totals across every sample, one lithology compared between samples, and which samples need attention.</p>`],
 		[
 			'save',
 			'Where samples are saved',
-			`<p>Counts are kept on this device as you tap. That copy can be lost if the browser’s data is cleared, so also use one of these, in Setup:</p><ul class="hl"><li><b>Google Sheet:</b> shares the same samples between your phone and laptop.</li><li><b>Excel workbook:</b> download a copy, or on a computer in Chrome or Edge, connect a workbook that saves as you count.</li></ul><p>If two devices change the same sample before syncing, the newest version is kept. Pull down from the top to refresh.</p>`,
+			`<p>Counts are kept on this device as you tap. That copy can be lost if the browser’s data is cleared, so also use one of these, in Setup:</p><ul class="hl"><li><b>Google Sheet:</b> shares the same samples between your phone and laptop.</li><li><b>Excel workbook:</b> download a copy, or on a computer in Chrome or Edge, connect a workbook that saves as you count.</li></ul><p>One Google Sheet, or one connected workbook, holds all your projects. Download Excel file lets you export one project, each one separately, or all of them in one file.</p><p>If two devices change the same sample before syncing, the newest version is kept. Pull down from the top to refresh.</p>`,
 		],
 		...(art
 			? []
@@ -2840,7 +3239,7 @@
 		[
 			'tips',
 			'Tips',
-			`<ul class="hl"><li><b>Sort the pebbles first.</b> Put each lithology in its own pile, type its code once, then press only the shape number for each pebble.</li><li><b>Use your own codes.</b> Change any lithology’s code in Setup to whatever you’ll remember.</li><li><b>Not sure what it is?</b> Tap the lithology’s name to see what it looks like and how to tell it from similar rocks.</li><li><b>Fill in Setup first.</b> Enter the project, who’s logging and a sample prefix, and each new sample starts with them.</li><li><b>Have a list of samples already?</b> Use Import list in Setup, so you never type a number.</li><li><b>Before you hand it in,</b> check Needs attention in Summary. It lists low counts, missing notes and duplicate numbers.</li><li><b>Looking for a trend?</b> Compare samples in Summary shows one lithology across every sample.</li><li><b>Keep a second copy.</b> Connect a Google Sheet, or download the Excel file at the end of each day.</li></ul>`,
+			`<ul class="hl"><li><b>Sort the pebbles first.</b> Put each lithology in its own pile, type its code once, then press only the shape number for each pebble.</li><li><b>Use your own codes.</b> Change any lithology’s code in Setup to whatever you’ll remember.</li><li><b>Not sure what it is?</b> Tap the lithology’s name to see what it looks like and how to tell it from similar rocks.</li><li><b>Fill in Setup first.</b> Enter who’s logging, a sample prefix and the pebble size, and each new sample starts with them.</li><li><b>Have a list of samples already?</b> Use Import list in Setup, so you never type a number.</li><li><b>Before you hand it in,</b> check Needs attention in Summary. It lists low counts, missing notes and duplicate numbers.</li><li><b>Looking for a trend?</b> Compare samples in Summary shows one lithology across every sample.</li><li><b>Keep a second copy.</b> Connect a Google Sheet, or download the Excel file at the end of each day.</li></ul>`,
 		],
 	];
 	function guide(to) {

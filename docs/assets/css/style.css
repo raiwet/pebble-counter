@@ -341,6 +341,111 @@ nav .al::after {
 		align-self: end;
 	}
 }
+header .w h1 {
+	flex: none;
+}
+#pj {
+	order: 1;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1 1 0;
+	width: max-content;
+	min-width: 80px;
+	max-width: max-content;
+	margin-left: auto;
+	min-height: 36px;
+	padding: 3px 9px 3px 12px;
+	border: 1px solid var(--ink);
+	border-radius: 4px;
+	background: var(--bg);
+	color: inherit;
+	font-weight: 600;
+	font-size: 15px;
+}
+#pj span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+#pj svg {
+	flex: none;
+	width: 17px;
+	height: 17px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+@media (hover: hover) {
+	#pj:hover {
+		background: var(--tint);
+	}
+}
+.pjr {
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr);
+	gap: 10px;
+	align-items: center;
+	border-bottom: 1px solid var(--rule);
+	padding-left: 6px;
+}
+.pjr.on {
+	background: var(--soft);
+}
+.pjr input {
+	width: 22px;
+	height: 22px;
+	min-height: 22px !important;
+	padding: 0;
+	accent-color: var(--ink);
+}
+.pjr button {
+	border: 0;
+	background: transparent;
+	text-align: left;
+	min-height: 52px;
+	padding: 7px 8px;
+	overflow-wrap: anywhere;
+}
+.pjr b {
+	display: block;
+	font-weight: 600;
+}
+@media (hover: hover) {
+	.pjr button:hover {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+}
+#pjl {
+	max-height: 52vh;
+	overflow-y: auto;
+	border-top: 1px solid var(--rule);
+	margin-top: 10px;
+}
+.fg {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+	gap: 12px;
+}
+.sph {
+	padding: 12px 10px 5px 16px;
+	font-weight: 600;
+	font-size: 14px;
+	border-bottom: 1px solid var(--rule);
+	overflow-wrap: anywhere;
+}
+select {
+	width: 100%;
+	min-height: 44px;
+	padding: 0 8px;
+	border: 1px solid var(--dim);
+	border-radius: 4px;
+	background: var(--bg);
+	text-overflow: ellipsis;
+}
 #ban {
 	background: var(--tint);
 	padding-block: 8px;
@@ -919,38 +1024,67 @@ input.att {
 .cmp i {
 	min-width: 1px;
 }
-#shp {
+table.shp {
 	border-collapse: collapse;
 	width: 100%;
 }
 @media (max-width: 350px) {
-	#shp {
+	table.shp {
 		font-size: 13.5px;
 	}
-	#shp thead th {
+	table.shp thead th {
 		font-size: 13px !important;
 	}
 }
-#shp th,
-#shp td {
+table.shp th,
+table.shp td {
 	padding: 8px 2px;
 	text-align: center;
 	border-bottom: 1px solid var(--rule);
 	font-variant-numeric: tabular-nums;
 }
-#shp th:first-child {
+table.shp th:first-child {
 	text-align: left;
 	font-weight: 500;
 	line-height: 1.2;
 }
-#shp thead th {
+table.shp thead th {
 	font-weight: 600;
 	border-color: var(--ink);
 	font-size: 14px;
 }
-#shp td:last-child {
+table.shp td:last-child {
 	border-left: 3px double var(--rule);
 	font-weight: 600;
+}
+.vs th small {
+	display: block;
+	font-weight: 400;
+	font-size: 13px;
+	color: var(--dim);
+}
+table.vs td:last-child {
+	border-left: 0;
+	font-weight: 400;
+}
+table.vs td {
+	min-width: 92px;
+}
+table.vs th:not(:first-child) {
+	min-width: 120px;
+	overflow-wrap: anywhere;
+}
+.vs .vb > * {
+	border-top: 3px double var(--dim);
+}
+.scroll {
+	overflow-x: auto;
+}
+.wn {
+	padding: 10px 12px;
+	background: var(--tint);
+	border-radius: 4px;
+	max-width: none;
 }
 .fx {
 	display: flex;
@@ -1160,7 +1294,17 @@ input.att {
 	h1 {
 		align-self: center;
 		grid-column: 2;
+		grid-row: 1;
 		margin-right: 14px;
+	}
+	#pj {
+		margin-left: 0;
+		grid-column: 1;
+		grid-row: 1;
+		justify-self: start;
+		align-self: center;
+		max-width: min(100%, 300px);
+		min-height: 32px;
 	}
 	h1 {
 		font-size: 22px;
@@ -2237,10 +2381,10 @@ textarea.code {
 		color: var(--ink) !important;
 		font-weight: 400 !important;
 	}
-	#print #shp tr {
+	#print .shp tr {
 		break-inside: avoid;
 	}
-	#print #shp thead {
+	#print .shp thead {
 		break-inside: avoid;
 		break-after: avoid;
 	}
@@ -2349,8 +2493,8 @@ textarea.code {
 	#print label {
 		display: none !important;
 	}
-	#print #shp td,
-	#print #shp th {
+	#print .shp td,
+	#print .shp th {
 		padding: 2pt 3pt;
 	}
 	.psl td,

@@ -443,3 +443,149 @@ test('the table is a heat map', async ({ page }) => {
 	expect(await heat('Diorite')).toBe('14%');
 	expect(await heat('Gabbro')).toBe('');
 });
+
+const state = page => page.evaluate(k => new Promise(r => setTimeout(() => r(JSON.parse(localStorage.getItem(k))), 300)), KEY);
+async function project(page, name, extra = {}) {
+	await page.click('#pj');
+	await page.click('#pjw');
+	await page.fill('#n-n', name);
+	for (const [id, v] of Object.entries(extra)) await page.fill('#n-' + id, v);
+	await page.click('#n-k');
+}
+const pick = async (page, name) => { await page.click('#pj'); await page.click(`#pjl [data-p="${name}"]`); };
+
+test('samples from before there were projects are sorted into them', async ({ page }) => {
+	await open(page);
+	await page.fill('#f-no', 'x');
+	const lith = (await state(page)).lith;
+	const s = (uid, no, project) => ({ uid, no, project, date: '2026-10-01', by: 'MR', remarks: '', c: { L8: [0, 0, 5, 0, 0] }, n: {}, u: 5 });
+	const old = { lith, target: 80, prefix: 'TS-', dp: 'North', db: 'MR', samples: [s('a', 'TS-1', 'North'), s('b', 'TS-2', 'north '), s('c', 'X-1', 'South'), s('d', 'X-2', '')], cur: 'c', del: {}, saved: 0, ch: 9e12, lu: 0, sort: 'form', t: Date.now() + 1e6 };
+	await page.addInitScript(([k, v]) => { if (!sessionStorage.old) { sessionStorage.old = 1; localStorage.setItem(k, v); } }, [KEY, JSON.stringify(old)]);
+	await page.reload();
+	await expect(page.locator('#pjn')).toHaveText('South');  // the open sample stays open
+	await expect(page.locator('#f-no')).toHaveValue('X-1');
+	await page.fill('#f-remarks', 'Sandy');
+	const n = await state(page);
+	expect(n.projects.map(q => [q.name, q.target, q.prefix, q.by])).toEqual([['North', 80, 'TS-', 'MR'], ['South', 80, '', '']]);
+	expect(n.samples.map(x => [x.no, x.project])).toEqual([['TS-1', 'North'], ['TS-2', 'North'], ['X-1', 'South'], ['X-2', 'North']]);
+	expect(n.prefix).toBeUndefined();
+});
+
+test('projects keep their samples, numbers and settings apart', async ({ page }) => {
+	await open(page);
+	await page.fill('#f-no', 'A-1');
+	await tap(page, 'Granite', 'Rounded');
+	await project(page, 'South block', { p: 'SB-', t: '50', b: 'KL', s: '10 to 30 mm' });
+	await expect(page.locator('#f-no')).toHaveValue('SB-001');
+	await expect(page.locator('#f-by')).toHaveValue('KL');
+	await expect(page.locator('#tot')).toContainText('/ 50');
+	await page.fill('#f-no', 'a-1');  // used in the other project, which is fine
+	await expect(page.locator('#meta')).not.toContainText('already');
+	await tap(page, 'Diorite', 'Angular');
+	await expect(page.locator('#sdl button')).toHaveCount(1);
+	await page.click('nav [data-v=samples]');
+	await expect(page.locator('.sm')).toHaveCount(1);
+	await pick(page, 'Recon Till Sampling Proj.');
+	await expect(page.locator('.sm')).toContainText('A-1');
+	// a second project with the same name can't be made
+	await page.click('#pj'); await page.click('#pjw'); await page.fill('#n-n', 'SOUTH BLOCK'); await page.click('#n-k');
+	await expect(page.locator('#toast')).toContainText('already a project');
+	await page.click('#n-x');
+	// moving a sample follows it, and can be undone
+	await page.click('#home');
+	await page.selectOption('#f-project', 'South block');
+	await expect(page.locator('#pjn')).toHaveText('South block');
+	await expect(page.locator('#sdl button')).toHaveCount(2);
+	await page.click('#toast button');
+	await expect(page.locator('#pjn')).toHaveText('Recon Till Sampling Proj.');
+});
+
+test('projects can be compared, archived and renamed', async ({ page }) => {
+	await open(page);
+	await page.fill('#f-no', 'A-1');
+	for (let i = 0; i < 3; i++) await tap(page, 'Granite', 'Rounded');
+	await tap(page, 'Diorite', 'Angular');
+	await project(page, 'South', { s: '10-30 mm' });
+	await page.fill('#f-no', 'S-1');
+	await tap(page, 'Diorite', 'Angular');
+	await page.click('nav [data-v=summary]');
+	await expect(page.locator('.vs')).toHaveCount(0);
+	await page.click('#pj');
+	await page.click('#pjl [data-all]');
+	await expect(page.locator('#pjn')).toHaveText('All projects');
+	await expect(page.locator('.vs tr:has-text("Granite") td')).toHaveText(['75%', '']);
+	await expect(page.locator('.vs tr:has-text("Diorite") td').first()).toHaveText('25%');
+	await expect(page.locator('#v-summary')).toContainText('Pebble size isn’t recorded for Recon Till');
+	await pick(page, 'South');
+	await page.click('nav [data-v=setup]');
+	await page.fill('#dp', 'South 2026');
+	await page.press('#dp', 'Tab');
+	await expect(page.locator('#pjn')).toHaveText('South 2026');
+	expect((await state(page)).samples.map(s => s.project)).toEqual(['Recon Till Sampling Proj.', 'South 2026']);
+	await page.click('#parc');
+	await expect(page.locator('#pjn')).toHaveText('Recon Till Sampling Proj.');
+	await page.click('#pj');
+	await expect(page.locator('#pjl summary')).toHaveText('Archived (1)');
+	await page.click('#pjx');
+	expect((await samples(page)).length).toBe(2);
+});
+
+test('projects travel through the Sheet, renamed ones too', async ({ page, device }) => {
+	await sheet.reset();
+	const key = await sheet.key();
+	await connect(page, key);
+	await page.click('nav [data-v=count]');
+	await page.fill('#f-no', 'A-1');
+	await tap(page, 'Granite', 'Rounded');
+	await project(page, 'South', { t: '60', s: '10-30 mm' });
+	await page.fill('#f-no', 'A-1');
+	await tap(page, 'Diorite', 'Angular');
+	await syncNow(page);
+	const other = await device();
+	await connect(other, key);
+	const pj = async p => (await state(p)).projects.map(({ u, ...q }) => q).sort((a, b) => (a.name < b.name ? -1 : 1));
+	expect((await pj(other)).map(q => [q.name, q.target, q.size])).toEqual([['Recon Till Sampling Proj.', 100, ''], ['South', 60, '10-30 mm']]);
+	expect((await state(other)).samples.length).toBe(2);
+	await pick(other, 'South');
+	await other.click('nav [data-v=setup]');
+	await other.fill('#dp', 'South A');
+	await other.press('#dp', 'Tab');
+	await syncNow(other);
+	await syncNow(page);
+	expect(await pj(page)).toEqual(await pj(other));
+	await expect(page.locator('#pjn')).toHaveText(/South A/);
+	const before = JSON.stringify(await sheet.dump());
+	await syncNow(other);
+	await syncNow(page);
+	expect(JSON.stringify(await sheet.dump())).toBe(before);
+});
+
+test('Excel can hold one project, each separately, or all of them', async ({ page, device }) => {
+	await open(page);
+	await page.fill('#f-no', 'A-1');
+	await tap(page, 'Granite', 'Rounded');
+	await project(page, 'South/East');
+	await page.fill('#f-no', 'A-1');
+	await tap(page, 'Diorite', 'Angular');
+	await tap(page, 'Diorite', 'Angular');
+	await page.click('nav [data-v=setup]');
+	const { readFile, copyFile } = await import('node:fs/promises');
+	const save = async (id, n) => {
+		const got = [], on = d => got.push(d);
+		page.on('download', on);
+		await page.click('#x-d');
+		await page.click(id);
+		await expect.poll(() => got.length, { timeout: 15000 }).toBe(n);
+		page.off('download', on);
+		return got;
+	};
+	expect((await save('#e1', 1)).map(d => d.suggestedFilename())).toEqual(['Pebble counts - South East.xlsx']);
+	expect((await save('#e3', 2)).map(d => d.suggestedFilename())).toEqual(['Pebble counts - Recon Till Sampling Proj.xlsx', 'Pebble counts - South East.xlsx']);
+	const [all] = await save('#e4', 1);
+	const path = await all.path();
+	if (process.env.KEEP) await copyFile(path, process.env.KEEP);
+	const other = await device();
+	await open(other);
+	await other.setInputFiles('#file', { name: 'x.xlsx', mimeType: '', buffer: await readFile(path) });
+	await expect.poll(async () => (await state(other))?.samples.filter(s => s.no).map(s => [s.no, s.project]).sort()).toEqual([['A-1', 'Recon Till Sampling Proj.'], ['A-1', 'South/East']]);
+});
