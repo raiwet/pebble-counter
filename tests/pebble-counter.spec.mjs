@@ -978,3 +978,55 @@ test('clicking outside a pop-up closes it, and keeps a comment', async ({ page }
 	await page.fill('#f-no', 'A-1');
 	expect((await state(page)).samples[0].n.L8).toBe('pink');
 });
+
+test('coordinates as other programs export them: zones in the datum column, both kinds, and degrees and minutes', async ({ page }) => {
+	await open(page);
+	const load = async text => {
+		await page.click('nav [data-v=setup]');
+		await page.click('#imp');
+		await page.setInputFiles('#lf', { name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+		await expect(page.locator('#ia')).toBeEnabled();
+	};
+	const geo = async no => { const g = (await state(page)).samples.find(s => s.no === no).geo; return g && [g.x, g.y, g.z, g.d].join(' '); };
+	await load('Sample,Easting,Northing,Datum\nA-1,512345,6112345,13V\nA-2,612345,6212345,12V\nA-3,512345,5412345,13U\nA-4,512345,5412345,NAD83 / UTM zone 13N\nA-5,512345,5412345,WGS84 13U\n');
+	await expect(page.locator('#izz')).toBeHidden(); // every row says its zone
+	await expect(page.locator('#izd')).toBeVisible(); // but not its datum
+	await page.click('#ia');
+	expect([await geo('A-1'), await geo('A-2'), await geo('A-3'), await geo('A-4'), await geo('A-5')]).toEqual(['512345 6112345 13N NAD83', '612345 6212345 12N NAD83', '512345 5412345 13N NAD83', '512345 5412345 13N NAD83', '512345 5412345 13N WGS84']);
+	await load('Sample,Easting,Northing,Datum,Lat,Long\nB-1,512345,6112345,13V,55.15512,-104.80633\n');
+	await expect(page.locator('#in')).toContainText('latitude and longitude are used');
+	await page.click('#ia');
+	expect(await geo('B-1')).toBe('-104.80633 55.15512  NAD83');
+	await load('Sample,Easting,Northing,Datum,Lat,Long\nB-2,512345,6112345,13V,55.2,-104.8\n');
+	await expect(page.locator('#in')).toContainText('rounded');
+	await page.click('#ia');
+	expect(await geo('B-2')).toBe('512345 6112345 13N NAD83');
+	await load('Sample,Lat,Long\nC-1,"55° 30\' 36"" N","105° 15\' 0"" W"\nC-2,55 30.6,-105 15\nC-3,55.12345,105.12345\n');
+	await expect(page.locator('#in')).toContainText('1 has a longitude east of zero');
+	await page.click('#ia');
+	expect([await geo('C-1'), await geo('C-2')]).toEqual(['-105.25 55.51  NAD83', '-105.25 55.51  NAD83']);
+	await page.click('#home');
+	await page.click('#geo');
+	await page.click('[data-gk="1"]');
+	await page.fill('#gx', '512345');
+	await page.fill('#gy', '6112345');
+	await page.fill('#gz', '13V');
+	await page.click('#gk');
+	expect((await state(page)).samples.some(s => s.geo?.z === '13N')).toBe(true);
+});
+
+test('headings and buttons stay put from tab to tab', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=samples]');
+	await page.click('[data-ex]');
+	for (const width of [1280, 390]) {
+		await page.setViewportSize({ width, height: 800 });
+		const at = [];
+		for (const v of ['samples', 'summary', 'setup']) {
+			await page.click(`nav [data-v=${v}]`);
+			at.push(await page.evaluate(v => { const m = document.getElementById('v-' + v), y = x => { const b = x.getBoundingClientRect(); return Math.round(b.top + b.height / 2); }; const s = [...m.querySelectorAll('.vh > *')].filter(x => x.offsetParent); return [...new Set(s.map(y))].concat(Math.round(s.at(-1).getBoundingClientRect().right), Math.round(m.querySelector('.vh').nextElementSibling.getBoundingClientRect().top)); }, v));
+		}
+		expect(at[1]).toEqual(at[0]);
+		expect(at[2]).toEqual(at[0]);
+	}
+});

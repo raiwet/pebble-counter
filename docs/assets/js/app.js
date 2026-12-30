@@ -260,16 +260,39 @@
 			t = t.replace(/[NSEW]$/i, '').replace('−', '-');
 			return t && !isNaN(t) ? (g ? '-' + t.replace('-', '') : t) : null;
 		};
+	// 13, 13N and 13V are all zone 13 north. The letters C to M, and S, are the southern half.
 	const gzone = (v) => {
 		const m = String(v ?? '')
 			.trim()
 			.toUpperCase()
 			.match(/(\d{1,2})\s*([A-Z]?)/);
-		return m && +m[1] > 0 && +m[1] < 61 ? +m[1] + (m[2] === 'S' ? 'S' : 'N') : '';
+		return m && +m[1] > 0 && +m[1] < 61 ? +m[1] + (/[C-MS]/.test(m[2]) ? 'S' : 'N') : '';
+	};
+	// Some exports put the zone in the datum column: 13V, NAD83 13V, WGS84 UTM Zone 13N
+	const splitD = (v) => {
+		const t = String(v ?? '').trim(),
+			m =
+				t.match(/^(?:(.*?)[\s,/]+)??(?:utm\s*)?(?:zone\s*)?(\d{1,2})\s*([C-HJ-NP-X])$/i) ||
+				t.match(/^(?:(.*?)[\s,/]+)??(?:utm\s*)?zone\s*(\d{1,2})()$/i) ||
+				t.match(/^()(\d{1,2})()$/);
+		return m && gzone(m[2] + m[3]) ? [(m[1] || '').replace(/[\s,/]*\butm$/i, '').trim(), m[2] + m[3]] : [t, ''];
+	};
+	// latitude or longitude as decimal degrees, or degrees, minutes and seconds
+	const gdeg = (v) => {
+		const t = String(v ?? '')
+				.trim()
+				.replace('−', '-'),
+			p = t.match(
+				/^([NSEW])?\s*(-?\d{1,3})\s*[°ºd\s:]\s*(\d{1,2}(?:\.\d+)?)\s*(?:['′’m:\s]\s*(?:(\d{1,2}(?:\.\d+)?)\s*(?:["″”s]|'')?)?)?\s*([NSEW])?$/i,
+			);
+		if (!p || +p[3] >= 60 || +(p[4] || 0) >= 60) return gnum(v);
+		const n = Math.abs(+p[2]) + p[3] / 60 + (p[4] || 0) / 3600;
+		return (p[2][0] === '-' || /[SW]/i.test(p[1] || p[5] || '') ? '-' : '') + String(+n.toFixed(6));
 	};
 	function mkgeo(x, y, z, d) {
-		const a = gnum(x),
-			b = gnum(y);
+		const f = z === undefined ? gdeg : gnum,
+			a = f(x),
+			b = f(y);
 		if (a === null || b === null) return null;
 		d = String(d || '').trim() || 'NAD83';
 		if (z !== undefined) {
@@ -292,7 +315,7 @@
 			b = g || lastGeo(s.project, s);
 		let utm = b ? !!b.z : true;
 		open(`<h2>Coordinates</h2><p class="dim">${esc(s.no || 'This sample')}. To add many at once, import a list in Setup.</p><div class="sg" role="group" aria-label="Kind of coordinates"><button data-gk="1">UTM</button><button data-gk="">Latitude, longitude</button></div>
-  <div class="fg" id="gu"><label>Easting (m)<input id="gx" inputmode="decimal" autocomplete="off" value="${g?.z ? esc(g.x) : ''}"></label><label>Northing (m)<input id="gy" inputmode="decimal" autocomplete="off" value="${g?.z ? esc(g.y) : ''}"></label><label>Zone<input id="gz" autocomplete="off" placeholder="For example 13" value="${esc(b?.z || lastGeo(s.project, s, 1)?.z || '')}"></label></div>
+  <div class="fg" id="gu"><label>Easting (m)<input id="gx" inputmode="decimal" autocomplete="off" value="${g?.z ? esc(g.x) : ''}"></label><label>Northing (m)<input id="gy" inputmode="decimal" autocomplete="off" value="${g?.z ? esc(g.y) : ''}"></label><label>Zone<input id="gz" autocomplete="off" placeholder="For example 13V" value="${esc(b?.z || lastGeo(s.project, s, 1)?.z || '')}"></label></div>
   <div class="fg" id="gl"><label>Latitude<input id="ga" autocomplete="off" placeholder="For example 55.1234" value="${g && !g.z ? esc(g.y) : ''}"></label><label>Longitude<input id="go" autocomplete="off" placeholder="For example -105.1234" value="${g && !g.z ? esc(g.x) : ''}"></label></div>
   <label style="margin-top:12px">Datum<select id="gd">${[...new Set([...DATUM, b?.d].filter(Boolean))].map((d) => `<option ${d === (b?.d || 'NAD83') ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></label><p id="ge" role="status" style="color:var(--red);font-weight:600"></p>
   <div class="row"><button class="b p" id="gk">Save</button>${g ? '<button class="b" id="gr">Remove</button>' : ''}<button class="b" id="gc">Cancel</button></div>`);
@@ -1494,8 +1517,8 @@
 	/* What each column of an imported table means, by its heading */
 	const COLS = [
 		['no', 'Sample number', /sample|station|site|^(no\.?|number|id|name)$/i],
-		['x', 'Easting', /east|^(utm)?[ _]?x$/i],
-		['y', 'Northing', /north|^(utm)?[ _]?y$/i],
+		['x', 'Easting', /east|^(utm)?[ _]?x$|^utm[ _]?e$/i],
+		['y', 'Northing', /north|^(utm)?[ _]?y$|^utm[ _]?n$/i],
 		['z', 'UTM zone', /zone/i],
 		['lat', 'Latitude', /^lat/i],
 		['lon', 'Longitude', /^(lon|lng)/i],
@@ -1522,7 +1545,9 @@
 				H = (i) => String(rows[0][i] ?? '').trim();
 			cols = [...Array(n).keys()].filter((i) => rows.some((x) => String(x[i] ?? '').trim()));
 			for (const [k, , re] of COLS) {
-				const i = cols.find((i) => re.test(H(i)) && !Object.values(map).includes(i));
+				const fr = (i) => !Object.values(map).includes(i),
+					own = { x: /^easting/i, y: /^northing/i }[k],
+					i = (own && cols.find((i) => own.test(H(i)) && fr(i))) ?? cols.find((i) => re.test(H(i)) && fr(i));
 				if (i != null) map[k] = i;
 			}
 			hd = Object.keys(map).length > 0;
@@ -1538,7 +1563,7 @@
   ${
 		rows
 			? `<details style="margin-top:8px"><summary>Columns</summary><div class="fg">${COLS.map(([k, n]) => `<label>${n}<select data-m="${k}">${k === 'no' ? '' : '<option value="">None</option>'}${cols.map((i) => `<option value="${i}" ${map[k] === i ? 'selected' : ''}>${esc(head(i))}</option>`).join('')}</select></label>`).join('')}</div></details>
-  <div id="iz" class="fg" style="margin-top:10px"><label id="izz">UTM zone, where the file doesn’t say<input id="iz1" autocomplete="off" placeholder="For example 13" value="${esc(lg?.z || '')}"></label><label id="izd">Datum, where the file doesn’t say<select id="id1">${DATUM.map((d) => `<option ${d === (lg?.d || 'NAD83') ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div><div class="scroll" id="pv0"></div>`
+  <div id="iz" class="fg" style="margin-top:10px"><label id="izz">UTM zone, where the file doesn’t say<input id="iz1" autocomplete="off" placeholder="For example 13V" value="${esc(lg?.z || '')}"></label><label id="izd">Datum, where the file doesn’t say<select id="id1">${DATUM.map((d) => `<option ${d === (lg?.d || 'NAD83') ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div><div class="scroll" id="pv0"></div>`
 			: `<label style="margin-top:10px">Sample numbers<textarea id="it" rows="6" spellcheck="false" autocapitalize="off"></textarea></label>`
 	}
   <label class="rb" id="ipl"><input id="ip" type="checkbox"><span></span></label>
@@ -1579,7 +1604,9 @@
 				bad = 0,
 				zone = false,
 				datum = false,
-				noz = 0;
+				noz = 0,
+				east = 0;
+			const both = [0, 0];
 			S.samples.forEach((s) => {
 				if (s !== spare && s.no) seen.set(key(s.project, s.no), s);
 			});
@@ -1595,16 +1622,22 @@
 						n = at(x, 'y'),
 						la = at(x, 'lat'),
 						lo = at(x, 'lon'),
-						d = String(at(x, 'd')).trim(),
+						[d, dz] = splitD(at(x, 'd')),
 						u = String(e).trim() && String(n).trim(),
 						l = String(la).trim() && String(lo).trim();
+					// with both, latitude and longitude win unless they were rounded too far: 4 decimals is about 10 m
 					if (u || l) {
+						const z0 = gzone(at(x, 'z')) || gzone(dz),
+							z = z0 || $('iz1').value,
+							dd = d || $('id1').value,
+							L = l && mkgeo(lo, la, undefined, dd),
+							U = u && mkgeo(e, n, z, dd),
+							fine = L && [L.x, L.y].every((q) => (q.split('.')[1] || '').length >= 4);
+						geo = (fine || !U ? L : U) || null;
 						if (!d) datum = true;
-						const z = at(x, 'z') || $('iz1').value;
-						if (u && !at(x, 'z')) {
-							zone = true;
-						}
-						geo = (u && mkgeo(e, n, z, d || $('id1').value)) || (l && mkgeo(lo, la, undefined, d || $('id1').value)) || null;
+						if (u && !z0 && !fine) zone = true;
+						if (u && l && geo) both[geo.z ? 1 : 0]++;
+						if (geo && !geo.z && +geo.x > 0) east++;
 						if (!geo) {
 							if (u && !gzone(z)) noz++;
 							else bad++;
@@ -1627,10 +1660,10 @@
 					remarks: x ? String(at(x, 'remarks')).trim() : '',
 				});
 			}
-			return { o, up, dupe, bad, zone, datum, noz, spare };
+			return { o, up, dupe, bad, zone, datum, noz, spare, both, east };
 		};
 		const upd = () => {
-			const { o, up, dupe, bad, zone, datum, noz } = plan(),
+			const { o, up, dupe, bad, zone, datum, noz, both, east } = plan(),
 				c = (n) => n + ' sample' + (n === 1 ? '' : 's'),
 				t = [];
 			if (rows) {
@@ -1652,6 +1685,10 @@
 			if (o.length) t.push(c(o.length) + ' to add' + (rows ? '' : ': ' + o[0].no + (o.length > 1 ? ' to ' + o.at(-1).no : '')));
 			if (up.length) t.push(`coordinates for ${c(up.length)} already here`);
 			if (dupe) t.push(`${dupe} already in the list`);
+			if (both[0]) t.push('This file has both kinds of coordinates, so latitude and longitude are used');
+			else if (both[1])
+				t.push('This file has both kinds of coordinates. The latitudes and longitudes are rounded, so easting and northing are used');
+			if (east) t.push(`${east} ha${east === 1 ? 's' : 've'} a longitude east of zero. In Canada it should be negative`);
 			if (noz) t.push(`${noz} need a UTM zone before their coordinates can be used`);
 			if (bad) t.push(`${bad} with coordinates that don’t look right, which will be left out`);
 			$('in').textContent = t.length ? t.join('. ').replace(/(^|\. )([a-z])/g, (m, a, b) => a + b.toUpperCase()) + '.' : '';
@@ -1760,12 +1797,18 @@
 			hf = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE58A' } };
 		const c = [
 			['Sample number', 'TS-26-001', 'Yes', 'Letters and numbers, as written on the bag.', 18],
-			['Easting', 512345, '', 'In metres. Use easting, northing and zone, or latitude and longitude, not both.', 12],
+			[
+				'Easting',
+				512345,
+				'',
+				'In metres. Latitude and longitude are simpler, because they need no zone. If you fill in both, they’re the ones used.',
+				12,
+			],
 			['Northing', 6112345, '', 'In metres.', 12],
-			['UTM zone', '13N', 'With easting', 'A number on its own means north.', 11],
-			['Latitude', '', '', 'Decimal degrees, such as 55.1234.', 12],
-			['Longitude', '', '', 'Decimal degrees. West is negative, such as -105.1234.', 12],
-			['Datum', 'NAD83', '', 'NAD83, WGS84 or NAD27. The tool asks if it’s blank.', 10],
+			['UTM zone', '13V', 'With easting', '13, 13N and 13V all work.', 11],
+			['Latitude', '', '', 'Decimal degrees with at least 4 decimals, such as 55.12345. Degrees, minutes and seconds also work.', 12],
+			['Longitude', '', '', 'West is negative, such as -105.12345.', 12],
+			['Datum', 'NAD83', '', 'NAD83, WGS84 or NAD27. The tool asks if it’s blank. A zone here, such as 13V, is read as the zone.', 10],
 			['Date', '2026-10-01', '', 'yyyy-mm-dd. When it was logged.', 12],
 			['Logged by', '', '', 'Blank uses the project’s own.', 16],
 			['Project', '', '', 'Blank uses the project you choose when importing.', 28],
@@ -4018,7 +4061,7 @@
 		[
 			'nos',
 			'New samples',
-			`<ul class="hl"><li>In Setup, enter who’s logging, and every new sample in the project starts with that name. Leave it blank to copy the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import samples, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li><li>An imported table can include coordinates, dates and more. Samples you already have keep their counts and only gain coordinates. Download sample file, in the same place, shows the columns.</li><li>To enter coordinates for one sample, ${DM.matches ? 'choose the pin beside Print on the Count page' : 'open Details on the Count page'}. UTM and latitude and longitude both work.</li></ul>`,
+			`<ul class="hl"><li>In Setup, enter who’s logging, and every new sample in the project starts with that name. Leave it blank to copy the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import samples, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li><li>An imported table can include coordinates, dates and more. Samples you already have keep their counts and only gain coordinates. Download sample file, in the same place, shows the columns.</li><li>To enter coordinates for one sample, ${DM.matches ? 'choose the pin beside Print on the Count page' : 'open Details on the Count page'}. UTM and latitude and longitude both work. Latitude and longitude are simpler if your samples cross zones.</li></ul>`,
 		],
 		['sum', 'Summary', `<p>Totals across every sample, one lithology compared between samples, and which samples need attention.</p>`],
 		[
