@@ -6,7 +6,7 @@
 		SN = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
 	const KEY = 'pebble-counter-v1',
 		uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-	const VERSION = '0.16'; // shown in Setup; CHANGELOG.md says what each one changed
+	const VERSION = '0.17'; // shown in Setup; CHANGELOG.md says what each one changed
 	const today = () => {
 		const d = new Date();
 		return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -1700,9 +1700,7 @@
 			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 4.500h17V9h-17zM5 9v10.500h14V9M10 13h4" stroke-linecap="round"/></svg>',
 		UNDOI =
 			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5L4 9.500 8.500 14M4.500 9.500H14a5 5 0 0 1 0 10h-3.500" stroke-linecap="round"/></svg>',
-		XI = '<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>',
-		GOI =
-			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12h15M13 5.500l6.500 6.500-6.500 6.500" stroke-linecap="round"/></svg>';
+		XI = '<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>';
 	function samples() {
 		const every = allv().filter(used),
 			a = rowsOf(),
@@ -2571,7 +2569,7 @@
 			on = (q) => shown().includes(q);
 		const row = (q) => {
 			const x = q.name === E;
-			return `<div class="pe ${x ? 'ed' : ''}"><div class="pr1" data-po="${esc(q.name)}" title="${isSole(q) || matchMedia('(pointer:coarse)').matches ? '' : 'Double-click to open'}"><div><b class="sno" tabindex="0" role="link">${esc(q.name)}</b>${pill(q)}<span class="dim">${cnt(q)}</span></div><button class="b ib" data-pe="${esc(q.name)}" aria-expanded="${x}" aria-label="${x ? 'Close' : 'Edit'} ${esc(q.name)}" title="${x ? 'Close' : 'Edit'}">${x ? XI : PENC}</button></div>${x ? fields(q) : ''}</div>`;
+			return `<div class="pe ${x ? 'ed' : ''}" data-pe="${esc(q.name)}"><div class="pr1" title="${matchMedia('(pointer:coarse)').matches ? '' : x ? 'Double-click to close' : 'Double-click to open'}"><div><b class="sno" tabindex="0" role="button" aria-expanded="${x}">${esc(q.name)}</b>${pill(q)}<span class="dim">${cnt(q)}</span></div>${x ? '<button class="wx" aria-label="Close" title="Close">×</button>' : ''}</div>${x ? fields(q) : ''}</div>`;
 		};
 		const live = az().filter((q) => !q.archived),
 			old = az().filter((q) => q.archived);
@@ -2581,27 +2579,30 @@
 				? `<details ${old.some((q) => q.name === E || on(q)) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>`
 				: '');
 	}
-	const openP = (e) => {
-		const x = !e.target.closest('button') && e.target.closest('.pr1');
-		if (x && !(S.sc?.length === 1 && S.sc[0] === x.dataset.po)) {
-			setScope([x.dataset.po]);
-			toast(`${x.dataset.po} is open.`);
-		}
+	// double-click (or a tap, on a phone) opens a project's settings and closes them again
+	const flipP = (e) => {
+		const x = e.target.closest('.pe');
+		if (!x || e.target.closest('input,select,textarea,label')) return;
+		const n = x.dataset.pe;
+		ed = x.classList.contains('ed') ? null : n;
+		getSelection()?.removeAllRanges();
+		plist();
+		[...document.querySelectorAll('#plist .pe')]
+			.find((y) => y.dataset.pe === n)
+			?.querySelector('.sno')
+			.focus({ preventScroll: true });
 	};
-	$('plist').ondblclick = openP;
+	$('plist').ondblclick = (e) => {
+		if (!e.target.closest('button')) flipP(e);
+	};
 	$('plist').onkeydown = (e) => {
-		if (e.key === 'Enter' && e.target.classList.contains('sno')) openP(e);
+		if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('sno')) {
+			e.preventDefault();
+			flipP(e);
+		}
 	};
 	$('plist').onclick = (e) => {
-		const b = e.target.closest('button');
-		if (!b) {
-			if (matchMedia('(pointer:coarse)').matches) openP(e);
-			return;
-		}
-		const n = b.dataset.pe;
-		ed = b.getAttribute('aria-expanded') === 'true' ? null : n;
-		plist();
-		[...document.querySelectorAll('[data-pe]')].find((x) => x.dataset.pe === n)?.focus();
+		if (e.target.closest('.wx') || (matchMedia('(pointer:coarse)').matches && e.target.closest('.pr1'))) flipP(e);
 	};
 	$('ver').textContent = 'Version ' + VERSION;
 	function setup() {
@@ -3279,7 +3280,7 @@
   <div><h3>Shape, all samples together</h3>${sh.map((v, k) => (v ? bar(SN[k], v, N) : '')).join('')}
   <h3>Compare samples</h3><label>Lithology<select id="cl">${li.map((x) => `<option value="${esc(x.l.id)}" ${x.l.id === pickL ? 'selected' : ''}>${esc(x.l.name)}</option>`).join('')}</select></label><p class="dim" style="margin:8px 0 4px">The longest bar is the highest share. Tap a sample to open it.</p><div id="cmp"></div></div></div>
   <h3>Shape by lithology</h3><p class="dim" style="margin-top:0">Share of each lithology’s pebbles. Small totals can swing a lot.</p><table id="shp" class="shp"><thead><tr><th>Lithology</th>${SH.map((x, k) => `<th title="${SN[k]}">${x}</th>`).join('')}<th>Total</th></tr></thead><tbody>${li.map((x) => `<tr><th scope="row">${esc(x.l.name)}</th>${x.sh.map((v) => `<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(14 + (v / x.n) * 61)}%,var(--bg))` : ''}">${v ? Math.round(pc(v, x.n)) + '%' : ''}</td>`).join('')}<td>${x.n}</td></tr>`).join('')}</tbody></table>
-  ${todo.length ? `<h3>Needs attention</h3><p class="dim" style="margin-top:0">Open a sample and what needs fixing is highlighted for a few seconds.</p>${todo.map(([s, w]) => `<div class="fx"><span><b>${esc(s.no || 'No number')}</b><br><span class="dim">${esc(w.join(', '))}</span></span><button class="b ib" data-o="${esc(s.uid)}" data-fix="1" aria-label="Open ${esc(s.no || 'this sample')}" title="Open">${GOI}</button></div>`).join('')}` : ''}`;
+  ${todo.length ? `<h3>Needs attention</h3><p class="dim" style="margin-top:0">${matchMedia('(pointer:coarse)').matches ? 'Tap' : 'Double-click'} a sample to open it. What needs fixing is highlighted for a few seconds.</p>${todo.map(([s, w]) => `<div class="fx" data-fx="${esc(s.uid)}"><span><b class="sno" tabindex="0" role="link">${esc(s.no || 'No number')}</b><br><span class="dim">${esc(w.join(', '))}</span></span></div>`).join('')}` : ''}`;
 		const cmp = () => {
 			const v = ss.map((s) => [s, sum(s.c[pickL]), total(s)]),
 				mx = Math.max(...v.map((x) => pc(x[1], x[2]))) || 1;
@@ -3333,9 +3334,21 @@
 			persist();
 			go('count');
 			$('scr').scrollTop = 0;
-			if (b.dataset.fix) attend();
+			return;
+		}
+		if (matchMedia('(pointer:coarse)').matches) fixS(e);
+	};
+	const fixS = (e) => {
+		const x = e.target.closest('.fx');
+		if (x) {
+			openS(x.dataset.fx);
+			attend();
 		}
 	};
+	$('sumv').ondblclick = fixS;
+	$('sumv').addEventListener('keydown', (e) => {
+		if (e.key === 'Enter' && e.target.classList.contains('sno')) fixS(e);
+	});
 	let newL = '';
 	const flag = () =>
 		document.querySelectorAll('#llist .ls[data-i]').forEach((x) => {
@@ -3467,9 +3480,7 @@
 		e.target.defaultValue = v;
 		const w = e.target.closest('.pe');
 		if (w.querySelector('b')) w.querySelector('b').textContent = v;
-		w.querySelectorAll('[data-po],[data-pe]').forEach((x) => {
-			for (const k of ['po', 'pe']) if (x.dataset[k]) x.dataset[k] = v;
-		});
+		if (w.dataset.pe) w.dataset.pe = v;
 	};
 	PF.db = (e) => {
 		const q = edP(e),
@@ -3608,17 +3619,18 @@
 	$('parc').onclick = archiveAsk;
 	$('pdel').onclick = () => deleteAsk();
 	/* the switcher */
+	let pt;
 	function projects() {
 		const row = (q) => {
 			const a = inP(q.name).filter(used),
 				n = a.reduce((x, s) => x + total(s), 0),
 				on = isSole(q);
-			return `<div class="pjr ${on ? 'on' : ''}"><input type="checkbox" data-t="${esc(q.name)}" aria-label="Tick ${esc(q.name)} to compare" ${S.sc?.length > 1 && S.sc.includes(q.name) ? 'checked' : ''}><button data-p="${esc(q.name)}" ${on ? 'aria-current="true"' : ''}><b>${esc(q.name)}</b>${pill(q)}<span class="dim">${a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet'}</span></button><button class="pen" data-e="${esc(q.name)}" aria-label="Edit ${esc(q.name)}" title="Edit project">${PENC}</button></div>`;
+			return `<div class="pjr ${on ? 'on' : ''}"><input type="checkbox" data-t="${esc(q.name)}" aria-label="Tick ${esc(q.name)} to compare" ${S.sc?.length > 1 && S.sc.includes(q.name) ? 'checked' : ''}><button data-p="${esc(q.name)}" ${on ? 'aria-current="true"' : ''}><b>${esc(q.name)}</b>${pill(q)}<span class="dim">${a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet'}</span></button></div>`;
 		};
 		const live = az().filter((q) => !q.archived),
 			old = az().filter((q) => q.archived);
 		open(
-			`<h2>Projects</h2><p class="dim">Choose one to work in. Tick some to compare, archive or delete them.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b ib" id="pja"></button><button class="b ib" id="pjd"></button></div>`,
+			`<h2>Projects</h2><p class="dim">Choose one to work in${DM.matches ? ', or double-click it to change its settings' : ''}. Tick some to compare, archive or delete them.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b ib" id="pja"></button><button class="b ib" id="pjd"></button></div>`,
 		);
 		const ticks = () => [...D.querySelectorAll('[data-t]:checked')].map((x) => x.dataset.t),
 			upd = () => {
@@ -3639,10 +3651,17 @@
 		$('pjl').onclick = (e) => {
 			const b = e.target.closest('button');
 			if (!b) return;
-			if (b.dataset.e) return editProject(PJ(b.dataset.e));
-			shut();
-			setScope(b.dataset.all ? null : [b.dataset.p]);
-		};
+			const to = () => {
+				shut();
+				setScope(b.dataset.all ? null : [b.dataset.p]);
+			};
+			clearTimeout(pt);
+			if (b.dataset.all || !e.detail || !matchMedia('(hover:hover) and (pointer:fine)').matches) return to();
+			if (e.detail > 1) return editProject(PJ(b.dataset.p));
+			pt = setTimeout(() => {
+				if (b.isConnected && D.open) to();
+			}, 230);
+		}; /* waits a moment in case it is a double-click */
 		$('pjs').onclick = () => {
 			const t = ticks();
 			shut();
@@ -5155,7 +5174,7 @@
 			x.previousElementSibling.classList.add('np');
 		}
 		v.querySelectorAll('.frw').forEach((x) => x.remove());
-		v.querySelectorAll('p.dim').forEach((p) => /^Open a sample/.test(p.textContent) && p.remove());
+		v.querySelectorAll('p.dim').forEach((p) => /to open it\. What needs/.test(p.textContent) && p.remove());
 		return `<section class="ps"><table class="pw1"><thead><tr class="hh"><td>${PH('Summary', scopeName() + (S.f ? ', ' + ftxt() : ''))}</td></tr></thead><tbody><tr><td>${v.outerHTML}</td></tr></tbody></table></section>`;
 	}
 	let set = false;
@@ -5218,7 +5237,7 @@
 		[
 			'proj',
 			'Projects',
-			`<ul class="hl"><li>Tap the project name at the top to switch. The sample list, Summary and printing then cover only that project.</li><li>To compare, tick two or more there and choose Show together, or pick All projects. Summary then puts them side by side.</li><li>Setup lists every project. Double-click one to open it, or tap it on a phone. The pencil lets you change its name, prefix, target, default name and pebble size. The lithology list is shared by all of them.</li><li>Two projects can use the same sample numbers.</li><li>When a project is finished, tick it in the project list and choose Archive, or use Setup. That hides it but keeps every sample. In a Google Sheet, its rows move to the “Archived” tabs, so syncing stays quick.</li></ul>`,
+			`<ul class="hl"><li>Tap the project name at the top to switch. The sample list, Summary and printing then cover only that project.</li><li>To compare, tick two or more there and choose Show together, or pick All projects. Summary then puts them side by side.</li><li>Setup lists every project. Double-click one, or tap it on a phone, to change its name, prefix, target, default name and pebble size. The lithology list is shared by all of them.</li><li>Two projects can use the same sample numbers.</li><li>When a project is finished, tick it in the project list and choose Archive, or use Setup. That hides it but keeps every sample. In a Google Sheet, its rows move to the “Archived” tabs, so syncing stays quick.</li></ul>`,
 		],
 		[
 			'move',

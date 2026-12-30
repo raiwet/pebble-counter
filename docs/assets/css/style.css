@@ -1302,14 +1302,39 @@ input.att {
 .loff > .as {
 	opacity: 0.45;
 }
+#plist .pe {
+	padding-inline: 10px;
+}
+@media screen {
+	.fx {
+		padding-inline: 10px;
+	}
+}
+.wx {
+	flex: none;
+	width: 40px;
+	height: 40px;
+	margin: -4px -8px -4px 0;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	font-size: 26px;
+	line-height: 1;
+}
 @media (pointer: coarse) {
-	.pr1[data-po] {
+	#plist .pr1,
+	.fx {
 		cursor: pointer;
 	}
 }
 @media (hover: hover) {
-	.pr1[data-po]:hover {
+	#plist .pe:hover,
+	.fx:hover {
 		background: color-mix(in srgb, var(--soft) 60%, var(--bg));
+	}
+	.wx:hover {
+		background: var(--tint);
 	}
 }
 .sno:focus-visible {

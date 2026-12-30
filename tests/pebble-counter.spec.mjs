@@ -330,7 +330,7 @@ test('Shift-click does the opposite, and opening what needs attention highlights
 	await cell.click({ modifiers: ['Shift'] });
 	await expect(page.locator('#tot')).toContainText('2');
 	await page.click('nav [data-v=summary]');
-	await page.click('[data-fix]');
+	await page.dblclick('.fx');
 	for (const s of ['#f-no', '#tot', '.lr[data-l=L21]']) await expect(page.locator(s)).toHaveClass(/att/);  // no number, too few, no colour noted
 	await expect(page.locator('.att')).toHaveCount(0, { timeout: 6000 });
 });
@@ -773,7 +773,7 @@ test('Setup manages every project: edit, archive and delete, with undo', async (
 	await project(page, 'South');
 	await page.click('nav [data-v=setup]');
 	await expect(page.locator('#plist .pe')).toHaveCount(3);
-	await page.click('[data-pe="North"]');  // one that isn't open
+	await page.dblclick('[data-pe="North"] .dim');  // one that isn't open
 	await page.fill('#target', '60');
 	await page.fill('#dp', 'North 26');
 	await page.press('#dp', 'Tab');
@@ -881,7 +881,7 @@ test('projects are listed A to Z, and can be edited from the popup', async ({ pa
 	await expect(page.locator('#pjl .act')).toHaveText(['Active', 'Active', 'Active', 'Active']);  // one for each that's showing
 	await page.click('[data-p="Alder"]');
 	await page.click('#pj');
-	await page.click('[data-e="zinc 9"]');
+	await page.dblclick('[data-p="zinc 9"]');
 	await page.fill('#dlg #target', '75');
 	await page.fill('#dlg #dp', 'Beta');
 	await page.click('#ez');
@@ -1468,9 +1468,18 @@ test('a button that is only an icon says what it does', async ({ page }) => {
 		await page.click(`nav [data-v=${v}]`);
 		expect(await page.evaluate(() => [...document.querySelectorAll('button.ib')].filter(b => b.offsetParent && !(b.getAttribute('aria-label') && b.title)).map(b => b.outerHTML.slice(0, 80)))).toEqual([]);
 	}
-	// Setup: double-click a project to open it, and hide a lithology with the eye
-	await page.dblclick('.pr1[data-po="Recon Till Sampling Proj."] .dim');
-	await expect(page.locator('#pjn')).toHaveText('Recon Till Sampling Proj.');
+	// Setup: double-click a project to open its settings and to close them, or use its X
+	const recon = page.locator('.pe[data-pe="Recon Till Sampling Proj."]');
+	await recon.locator('.dim').first().dblclick();
+	await expect(recon.locator('#dp')).toBeVisible();
+	await recon.locator('#dp').dblclick();  // picks a word in the box, and leaves it open
+	await expect(recon.locator('#dp')).toBeVisible();
+	await recon.locator('.pr1 .dim').dblclick();
+	await expect(page.locator('#plist #dp')).toHaveCount(0);
+	await recon.locator('.pr1 .dim').dblclick();
+	await recon.locator('.wx').click();
+	await expect(page.locator('#plist #dp')).toHaveCount(0);
+	await expect(page.locator('#pjn')).toHaveText('Example project');  // it doesn't switch projects
 	await page.click('[aria-label="Hide Diorite"]');
 	await expect(page.locator('[aria-label="Show Diorite"]')).toBeVisible();
 	await page.click('nav [data-v=summary]');
