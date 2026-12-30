@@ -493,10 +493,10 @@
 							.join(', ')
 					: ''
 			}</p></div><button id="nc" aria-label="Close without saving">×</button></div>
-  <div class="db" tabindex="-1">${g ? `<section class="ds"><h3>What it looks like</h3><p>${g.k}</p><button class="mr" id="nm">Colour, minerals and similar rocks</button></section>` : ''}<h3 class="yc">Your comment for this sample</h3><label for="nt" class="dim">${l.ask ? 'Note the ' + esc(l.ask.toLowerCase()) : 'Optional'}</label><textarea id="nt" rows="2" placeholder="Type, or tap the words below">${esc(s.n[id])}</textarea>
+  <div class="db" tabindex="-1"><h3 class="yc">Your comment for this sample</h3><label for="nt" class="dim">${l.ask ? 'Note the ' + esc(l.ask.toLowerCase()) : 'Optional'}</label><textarea id="nt" rows="2" placeholder="Type, or tap the words below">${esc(s.n[id])}</textarea>
   ${seen.length ? `<h3>Used on other samples</h3><div class="cs">${seen.map((x, i) => `<button class="chip" data-i="${i}">${esc(x)}</button>`).join('')}</div>` : ''}
   ${chips('Colour', g ? g.C.split('|') : ['White', 'Grey', 'Black', 'Pink', 'Red', 'Green', 'Brown'])}${g?.n ? '' : chips('Grain size', GR)}${g ? chips('Features', g.F.split('|')) : ''}
-  <div class="gd" id="ngd"><h3>${g ? 'More detail' : 'Description'}</h3>${g ? `<dl><dt>Colour</dt><dd>${g.c}</dd><dt>Minerals</dt><dd>${g.m}</dd><dt>Telling it apart</dt><dd>${g.t}</dd></dl>` : '<p class="dim">No description for this one yet. </p>'}
+  <div class="gd" id="ngd"><h3>What it looks like</h3>${g ? `<p style="margin:0">${g.k}</p><dl><dt>Colour</dt><dd>${g.c}</dd><dt>Minerals</dt><dd>${g.m}</dd><dt>Telling it apart</dt><dd>${g.t}</dd></dl>` : '<p class="dim">No description for this one yet. </p>'}
   ${l.tip ? `<dl><dt>Your added tip</dt><dd>${esc(l.tip)}</dd></dl>` : ''}
   <details><summary>${l.tip ? 'Edit your tip' : 'Add your own tip'}</summary><p class="dim">Adds to this description, so it shows whenever anyone opens ${esc(l.name)}. Use the comment box above for this sample only.</p><textarea id="tip" rows="3" aria-label="Your own tip">${esc(l.tip)}</textarea></details></div></div>
   <div class="df"><button class="b p" id="nok">Save</button><button class="b" id="nx">Cancel</button></div>`,
@@ -545,7 +545,6 @@
 			}
 			mark();
 		};
-		if ($('nm')) $('nm').onclick = () => $('ngd').scrollIntoView({ block: 'start' });
 		$('nx').onclick = $('nc').onclick = shut;
 		$('nok').onclick = () => {
 			const v = N.value.trim(),

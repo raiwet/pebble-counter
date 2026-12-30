@@ -1213,24 +1213,12 @@ dialog.lg[open] {
 .db dd {
 	margin: 2px 0 0;
 }
-.ds {
-	background: var(--soft);
-	border-radius: 6px;
-	padding: 12px 14px 4px;
-}
-.db .ds h3,
 .db .yc {
 	font:
 		700 20px/1.15 'Barlow Semi Condensed',
 		'Arial Narrow',
 		sans-serif;
 	margin: 0;
-}
-.db .yc {
-	margin-top: 20px;
-}
-.ds p {
-	margin: 6px 0 0;
 }
 .mr {
 	border: 0;
