@@ -762,7 +762,12 @@ select {
 		grid-column: span 2;
 	}
 }
-@media (min-width: 1120px) {
+#mbox {
+	container: mbox/inline-size;
+	position: relative;
+	z-index: 4;
+}
+@container mbox (min-width:1120px) {
 	#meta {
 		grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.25fr) 138px 138px minmax(0, 1fr);
 	}
@@ -1207,7 +1212,26 @@ input.att {
 	}
 }
 #end {
-	padding-block: 16px 40px;
+	padding-block: 16px 0;
+}
+@media (max-width: 1119px) {
+	#v-count {
+		--pg: 16px;
+	}
+	#end {
+		margin: 26px calc(-1 * var(--pg)) 0;
+		padding: 22px var(--pg) 20px;
+		border-top: 1px solid var(--rule);
+	}
+	#sum {
+		border-top: 1px solid var(--rule);
+		padding-top: 18px !important;
+	}
+}
+@media (min-width: 900px) and (max-width: 1119px) {
+	#v-count {
+		--pg: 20px;
+	}
 }
 #sum {
 	padding-top: 10px;

@@ -1650,3 +1650,13 @@ test('the sidebar button says New sample, or just New when the sidebar is narrow
 	await page.locator('#gL').dblclick({ position: { x: 5, y: 300 } });
 	await expect(page.locator('#sda')).toHaveText('New sample', { useInnerText: true });
 });
+
+test('the sample fields take two rows before they get cramped', async ({ page }) => {
+	await open(page);
+	const rows = () => page.evaluate(() => new Set(['f-no', 'f-project', 'f-coll', 'f-date', 'f-by'].map(i => Math.round(document.getElementById(i).getBoundingClientRect().top))).size);
+	for (const [width, want] of [[1600, 1], [1400, 1], [1300, 2], [1150, 2], [920, 2], [700, 2]]) {
+		await page.setViewportSize({ width, height: 800 });
+		expect([width, await rows()]).toEqual([width, want]);
+		for (const f of ['#f-no', '#f-project']) expect((await page.locator(f).boundingBox()).width).toBeGreaterThan(220);
+	}
+});

@@ -116,67 +116,69 @@
 							title="Drag to resize. Double-click to reset."
 						></div>
 					</aside>
-					<div id="meta">
-						<div class="sn">
-							<label for="f-no">Sample number</label>
-							<div class="snr">
-								<span class="cutl"
-									><input id="f-no" autocomplete="off" autocapitalize="off" spellcheck="false" /><span id="nov" aria-hidden="true"
-										><bdi dir="ltr"></bdi></span></span
-								><button id="geo" class="b" aria-haspopup="dialog">
-									<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
-										<path
-											d="M12 21.500c4.500-5 7-8.500 7-12a7 7 0 0 0-14 0c0 3.500 2.500 7 7 12zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z"
-										/>
-									</svg>
+					<div id="mbox">
+						<div id="meta">
+							<div class="sn">
+								<label for="f-no">Sample number</label>
+								<div class="snr">
+									<span class="cutl"
+										><input id="f-no" autocomplete="off" autocapitalize="off" spellcheck="false" /><span id="nov" aria-hidden="true"
+											><bdi dir="ltr"></bdi></span></span
+									><button id="geo" class="b" aria-haspopup="dialog">
+										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+											<path
+												d="M12 21.500c4.500-5 7-8.500 7-12a7 7 0 0 0-14 0c0 3.500 2.500 7 7 12zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z"
+											/>
+										</svg>
+									</button>
+								</div>
+							</div>
+							<div id="mw">
+								<span id="mwl">Details</span
+								><button id="more" aria-expanded="false" aria-controls="meta" aria-labelledby="mwl mrt">
+									<span id="mrt"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>
 								</button>
 							</div>
+							<label class="xt pj">Project<select id="f-project"></select></label>
+							<div class="xt dt d-coll">
+								<label for="f-coll">Date collected</label
+								><span class="cutl"
+									><input id="f-coll" class="fdt" inputmode="numeric" maxlength="10" placeholder="yyyy-mm-dd" autocomplete="off" /><svg
+										viewBox="0 0 24 24"
+										aria-hidden="true"
+									>
+										<path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4" /></svg
+									><button
+										type="button"
+										class="fcal"
+										aria-label="Date collected: open calendar"
+										aria-haspopup="dialog"
+										aria-expanded="false"
+									></button
+									><input type="date" class="fdp" tabindex="-1" aria-label="Date collected: pick a date"
+								/></span>
+							</div>
+							<div class="xt dt d-date">
+								<label for="f-date">Date logged</label
+								><span class="cutl"
+									><input id="f-date" class="fdt" inputmode="numeric" maxlength="10" placeholder="yyyy-mm-dd" autocomplete="off" /><svg
+										viewBox="0 0 24 24"
+										aria-hidden="true"
+									>
+										<path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4" /></svg
+									><button
+										type="button"
+										class="fcal"
+										aria-label="Date logged: open calendar"
+										aria-haspopup="dialog"
+										aria-expanded="false"
+									></button
+									><input type="date" class="fdp" tabindex="-1" aria-label="Date logged: pick a date"
+								/></span>
+							</div>
+							<label class="xt lb-by">Logged by<input id="f-by" autocomplete="off" /></label>
+							<div class="xt gm"><span id="gml">Coordinates</span><button id="geo2" class="b" aria-labelledby="gml geo2"></button></div>
 						</div>
-						<div id="mw">
-							<span id="mwl">Details</span
-							><button id="more" aria-expanded="false" aria-controls="meta" aria-labelledby="mwl mrt">
-								<span id="mrt"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>
-							</button>
-						</div>
-						<label class="xt pj">Project<select id="f-project"></select></label>
-						<div class="xt dt d-coll">
-							<label for="f-coll">Date collected</label
-							><span class="cutl"
-								><input id="f-coll" class="fdt" inputmode="numeric" maxlength="10" placeholder="yyyy-mm-dd" autocomplete="off" /><svg
-									viewBox="0 0 24 24"
-									aria-hidden="true"
-								>
-									<path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4" /></svg
-								><button
-									type="button"
-									class="fcal"
-									aria-label="Date collected: open calendar"
-									aria-haspopup="dialog"
-									aria-expanded="false"
-								></button
-								><input type="date" class="fdp" tabindex="-1" aria-label="Date collected: pick a date"
-							/></span>
-						</div>
-						<div class="xt dt d-date">
-							<label for="f-date">Date logged</label
-							><span class="cutl"
-								><input id="f-date" class="fdt" inputmode="numeric" maxlength="10" placeholder="yyyy-mm-dd" autocomplete="off" /><svg
-									viewBox="0 0 24 24"
-									aria-hidden="true"
-								>
-									<path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4" /></svg
-								><button
-									type="button"
-									class="fcal"
-									aria-label="Date logged: open calendar"
-									aria-haspopup="dialog"
-									aria-expanded="false"
-								></button
-								><input type="date" class="fdp" tabindex="-1" aria-label="Date logged: pick a date"
-							/></span>
-						</div>
-						<label class="xt lb-by">Logged by<input id="f-by" autocomplete="off" /></label>
-						<div class="xt gm"><span id="gml">Coordinates</span><button id="geo2" class="b" aria-labelledby="gml geo2"></button></div>
 					</div>
 					<div id="lay">
 						<div
