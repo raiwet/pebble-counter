@@ -2871,6 +2871,16 @@ button.hd:hover {
 		font-size: 14px;
 		font-variant-numeric: tabular-nums;
 	}
+	.xg {
+		display: block;
+		margin: auto;
+		width: 16px;
+		height: 16px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+	}
 	.sr i {
 		grid-column: 1/3;
 		height: 3px;
@@ -2881,7 +2891,10 @@ button.hd:hover {
 		display: block;
 		height: 100%;
 		width: var(--p);
-		background: var(--dim);
+		background: var(--book);
+	}
+	.sr i.fu::after {
+		background: light-dark(#b9ae92, #746c57);
 	}
 	.sr:hover {
 		background: color-mix(in srgb, var(--soft) 55%, var(--bg));

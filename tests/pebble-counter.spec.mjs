@@ -512,6 +512,7 @@ test('projects keep their samples, numbers and settings apart', async ({ page })
 	// any other message sits above an open pop-up, not behind it
 	expect(await page.evaluate(() => { const t = document.getElementById('toast'); t.textContent = 'x'; t.hidden = false; t.hidePopover(); t.showPopover(); const b = t.getBoundingClientRect(); const top = t.matches(':popover-open'); t.hidden = true; return top && b.width > 0; })).toBe(true);
 	await page.click('#n-x');
+	await page.click('.dx');
 	// moving a sample follows it, and can be undone
 	await page.click('#home');
 	await page.selectOption('#f-project', 'South block');
@@ -885,6 +886,7 @@ test('projects are listed A to Z, and can be edited from the popup', async ({ pa
 	await page.fill('#dlg #target', '75');
 	await page.fill('#dlg #dp', 'Beta');
 	await page.click('#ez');
+	await page.click('.dx');  // the project menu it came from
 	expect((await state(page)).projects.find(q => q.name === 'Beta').target).toBe(75);
 	await expect(page.locator('#pjn')).toHaveText('Alder');
 	await page.click('nav [data-v=setup]');
@@ -1529,4 +1531,48 @@ test('opening a pop-up on a phone: no button is outlined', async ({ browser }) =
 		await page.locator('#dlg [aria-label^=Close]').tap();
 	}
 	await c.close();
+});
+
+test('closing something opened from the project menu goes back to it', async ({ page }) => {
+	await open(page);
+	await project(page, 'B');
+	const title = page.locator('#dlg h2'), back = async () => { await expect(title).toHaveText('Projects'); };
+	await page.click('#pj');
+	for (const [b, t] of [['#pjw', 'New project'], ['#pja', 'Archive projects'], ['#pjd', 'Delete projects']]) {
+		await page.click(b);
+		await expect(title).toHaveText(t);
+		await page.click('.dx');
+		await back();
+		await page.click(b);
+		await page.click('#dlg button:has-text("Cancel")');
+		await back();
+		await page.click(b);
+		await expect(title).toHaveText(t);
+		await page.keyboard.press('Escape');
+		await back();
+	}
+	await page.dblclick('[data-p="B"]');
+	await expect(title).toHaveText('Edit project');
+	await page.click('#ez');
+	await back();
+	await page.keyboard.press('Escape');  // and from the menu itself, back to the page
+	await expect(page.locator('#dlg')).toBeHidden();
+	await page.fill('#f-no', 'B-1');
+	await page.click('#pj');
+	await page.check('[data-t="B"]');
+	await page.click('#pjd');
+	await page.click('#kz');  // keep it: what was ticked still is
+	await back();
+	await expect(page.locator('[data-t="B"]')).toBeChecked();
+	await page.click('.dx');
+	await page.click('nav [data-v=setup]');  // the same pop-ups opened from Setup close to Setup
+	await page.click('#pnew');
+	await page.click('.dx');
+	await expect(page.locator('#dlg')).toBeHidden();
+	await page.click('#pj');
+	await page.click('#pjw');
+	await page.fill('#n-n', 'C');
+	await page.click('#n-k');
+	await expect(page.locator('#dlg')).toBeHidden();
+	await expect(page.locator('#pjn')).toHaveText('C');
 });

@@ -982,7 +982,7 @@
 	const VN = { count: 'Count', samples: 'Samples', summary: 'Summary', setup: 'Setup' };
 	const shortcuts = () => {
 		open(
-			`<div class="dh"><div><h2>Shortcuts</h2><p class="dim" style="margin:0">${VN[view]}</p></div><button id="kx" aria-label="Close">×</button></div><div class="db kbs ${view === 'count' ? '' : 'one'}" tabindex="-1">${keys(view)}</div><div class="df"><button class="b" id="kg">See them all</button><button class="b p" id="kc">Done</button></div>`,
+			`<div class="dh"><div><h2>Shortcuts</h2><p class="dim" style="margin:0">${VN[view]}</p></div><button id="kx" aria-label="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div class="db kbs ${view === 'count' ? '' : 'one'}" tabindex="-1">${keys(view)}</div><div class="df"><button class="b" id="kg">See them all</button><button class="b p" id="kc">Done</button></div>`,
 			1,
 		);
 		D.classList.toggle('wd', view === 'count');
@@ -1201,7 +1201,7 @@
 				.map((s, i) => {
 					const t = total(s),
 						T = tg(s);
-					return `${many && s.project !== a[i - 1]?.project ? `<div class="sph">${esc(s.project)}</div>` : ''}<button class="sr" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''} tabindex="-1" aria-selected="${sel.has(s.uid)}" title="${esc(s.no)}"><span><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></span><span>${t}${T ? ' / ' + T : ''}</span>${T ? `<i style="--p:${Math.min(100, (t / T) * 100)}%"></i>` : ''}</button>`;
+					return `${many && s.project !== a[i - 1]?.project ? `<div class="sph">${esc(s.project)}</div>` : ''}<button class="sr" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''} tabindex="-1" aria-selected="${sel.has(s.uid)}" title="${esc(s.no)}"><span><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></span><span>${t}${T ? ' / ' + T : ''}</span>${T ? `<i class="${t < T ? '' : 'fu'}" style="--p:${Math.min(100, (t / T) * 100)}%"></i>` : ''}</button>`;
 				})
 				.join('') || '<p class="dim" style="padding:0 16px">No sample matches.</p>';
 		$('sda').disabled = canNew();
@@ -1452,12 +1452,16 @@
 	/* ---------- dialogs ---------- */
 	const D = $('dlg'),
 		open = (h, lg) => {
-			D.innerHTML = h + (h.includes('class="dh"') ? '' : '<button class="dx" aria-label="Close" title="Close">×</button>');
+			D.innerHTML =
+				h +
+				(h.includes('class="dh"')
+					? ''
+					: '<button class="dx" aria-label="Close" title="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>');
 			const X = D.querySelector('.dx');
 			if (X)
 				X.onclick = () => {
 					const b = $('nok') || $('ez');
-					b ? b.click() : shut();
+					b ? b.click() : leave();
 				};
 			D.onclick = D.onchange = null;
 			D.className = lg ? 'lg' : '';
@@ -1467,7 +1471,32 @@
 			f.forEach((x) => (x.disabled = false));
 			if (matchMedia('(pointer:coarse)').matches) D.focus();
 		},
-		shut = () => D.close();
+		shut = () => {
+			backTo = null;
+			D.close();
+		},
+		leave = () => {
+			const b = backTo;
+			if (!b) return shut();
+			backTo = null;
+			b();
+		};
+	let backTo = null; // where closing a pop-up goes, if it was opened from another one
+	D.addEventListener('close', () => {
+		if (!D.open) backTo = null;
+	});
+	D.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape' && backTo && !e.defaultPrevented) {
+			e.preventDefault();
+			leave();
+		}
+	});
+	D.addEventListener('cancel', (e) => {
+		if (backTo) {
+			e.preventDefault();
+			leave();
+		}
+	});
 	const GR = ['Fine grained', 'Medium grained', 'Coarse grained'];
 	// Clicking outside a pop-up closes it. A comment or a project's details are kept, the same as Save or Done.
 	{
@@ -1484,6 +1513,7 @@
 			dn = false;
 			const b = $('nok') || $('ez');
 			b ? b.click() : shut();
+			if ($('pjl')) shut();
 		});
 	}
 	function note(id) {
@@ -1512,7 +1542,7 @@
 							.filter(Boolean)
 							.join(', ')
 					: ''
-			}</p></div><button id="nc" aria-label="Close without saving" title="Close without saving">×</button></div>
+			}</p></div><button id="nc" aria-label="Close without saving" title="Close without saving"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div>
   <div class="db" tabindex="-1"><h3 class="yc">Your comment for this sample</h3><label for="nt" class="dim">${l.ask ? 'Note the ' + esc(l.ask.toLowerCase()) : 'Optional'}</label><textarea id="nt" rows="2" placeholder="Type, or tap the words below">${esc(s.n[id])}</textarea>
   ${seen.length ? `<h3>Used on other samples</h3><div class="cs">${seen.map((x, i) => `<button class="chip" data-i="${i}">${esc(x)}</button>`).join('')}</div>` : ''}
   ${chips('Colour', g ? g.C.split('|') : ['White', 'Grey', 'Black', 'Pink', 'Red', 'Green', 'Brown'])}${g?.n ? '' : chips('Grain size', GR)}${g ? chips('Features', g.F.split('|')) : ''}
@@ -2578,7 +2608,7 @@
 			on = (q) => shown().includes(q);
 		const row = (q) => {
 			const x = q.name === E;
-			return `<div class="pe ${x ? 'ed' : ''}" data-pe="${esc(q.name)}"><div class="pr1" title="${matchMedia('(pointer:coarse)').matches ? '' : x ? 'Double-click to close' : 'Double-click to open'}"><div><b class="sno" tabindex="0" role="button" aria-expanded="${x}">${esc(q.name)}</b>${pill(q)}<span class="dim">${cnt(q)}</span></div>${x ? '<button class="wx" aria-label="Close" title="Close">×</button>' : ''}</div>${x ? fields(q) : ''}</div>`;
+			return `<div class="pe ${x ? 'ed' : ''}" data-pe="${esc(q.name)}"><div class="pr1" title="${matchMedia('(pointer:coarse)').matches ? '' : x ? 'Double-click to close' : 'Double-click to open'}"><div><b class="sno" tabindex="0" role="button" aria-expanded="${x}">${esc(q.name)}</b>${pill(q)}<span class="dim">${cnt(q)}</span></div>${x ? '<button class="wx" aria-label="Close" title="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>' : ''}</div>${x ? fields(q) : ''}</div>`;
 		};
 		const live = az().filter((q) => !q.archived),
 			old = az().filter((q) => q.archived);
@@ -3536,7 +3566,7 @@
 		};
 		upd();
 		$('ckl').onchange = upd;
-		$('kx').onclick = shut;
+		$('kx').onclick = leave;
 		$('kk').onclick = () => {
 			const t = ticked();
 			setArch(S.projects.filter((q) => q.archived !== t.includes(q)));
@@ -3573,7 +3603,7 @@
 			);
 		const count = (t) => t.reduce((x, q) => x + inP(q.name).filter(used).length, 0);
 		if (!pre) {
-			$('kx').onclick = shut;
+			$('kx').onclick = leave;
 			$('ckl').onchange = () => {
 				const t = ticked();
 				$('kk').disabled = !t.length;
@@ -3620,7 +3650,7 @@
 				`<h2>Delete ${esc(t.length === 1 ? t[0].name : t.length + ' projects')}?</h2><p>This also deletes ${n === 1 ? 'the 1 sample' : `all ${n} samples`} in ${t.length === 1 ? 'it' : 'them'}.${t.length > 1 ? ' ' + esc(t.map((q) => q.name).join(', ')) + '.' : ''}</p><div class="row"><button class="b p" id="ky">Delete ${n === 1 ? 'project and sample' : (t.length === 1 ? 'project' : 'projects') + ' and samples'}</button><button class="b" id="kz">Keep ${t.length === 1 ? 'it' : 'them'}</button></div>`,
 			);
 			$('ky').onclick = () => go2(t);
-			$('kz').onclick = shut;
+			$('kz').onclick = leave;
 		};
 		if (pre) sure(pre);
 		else $('kk').onclick = () => sure(ticked());
@@ -3629,12 +3659,13 @@
 	$('pdel').onclick = () => deleteAsk();
 	/* the switcher */
 	let pt;
-	function projects() {
+	function projects(was) {
+		backTo = null;
 		const row = (q) => {
 			const a = inP(q.name).filter(used),
 				n = a.reduce((x, s) => x + total(s), 0),
 				on = isSole(q);
-			return `<div class="pjr ${on ? 'on' : ''}"><input type="checkbox" data-t="${esc(q.name)}" aria-label="Tick ${esc(q.name)} to compare" ${S.sc?.length > 1 && S.sc.includes(q.name) ? 'checked' : ''}><button data-p="${esc(q.name)}" ${on ? 'aria-current="true"' : ''}><b>${esc(q.name)}</b>${pill(q)}<span class="dim">${a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet'}</span></button></div>`;
+			return `<div class="pjr ${on ? 'on' : ''}"><input type="checkbox" data-t="${esc(q.name)}" aria-label="Tick ${esc(q.name)} to compare" ${(was || (S.sc?.length > 1 ? S.sc : [])).includes(q.name) ? 'checked' : ''}><button data-p="${esc(q.name)}" ${on ? 'aria-current="true"' : ''}><b>${esc(q.name)}</b>${pill(q)}<span class="dim">${a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet'}</span></button></div>`;
 		};
 		const live = az().filter((q) => !q.archived),
 			old = az().filter((q) => q.archived);
@@ -3642,6 +3673,11 @@
 			`<h2>Projects</h2><p class="dim">Choose one to work in${DM.matches ? ', or double-click it to change its settings' : ''}. Tick some to compare, archive or delete them.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b ib" id="pja"></button><button class="b ib" id="pjd"></button></div>`,
 		);
 		const ticks = () => [...D.querySelectorAll('[data-t]:checked')].map((x) => x.dataset.t),
+			sub = (f) => {
+				const t = ticks();
+				backTo = () => projects(t);
+				f();
+			},
 			upd = () => {
 				const n = ticks().length;
 				$('pjs').hidden = n < 2;
@@ -3666,7 +3702,7 @@
 			};
 			clearTimeout(pt);
 			if (b.dataset.all || !e.detail || !matchMedia('(hover:hover) and (pointer:fine)').matches) return to();
-			if (e.detail > 1) return editProject(PJ(b.dataset.p));
+			if (e.detail > 1) return sub(() => editProject(PJ(b.dataset.p)));
 			pt = setTimeout(() => {
 				if (b.isConnected && D.open) to();
 			}, 230);
@@ -3676,17 +3712,17 @@
 			shut();
 			setScope(t);
 		};
-		$('pjw').onclick = newProject;
+		$('pjw').onclick = () => sub(newProject);
 		$('pja').onclick = () => {
 			const t = ticks().map(PJ),
 				l = t.filter((q) => !q.archived);
-			if (!t.length) return archiveAsk();
+			if (!t.length) return sub(archiveAsk);
 			if (l.length && l.length === live.length) return toast('Keep at least one project unarchived.');
 			setArch(l.length ? l : t);
 		};
 		$('pjd').onclick = () => {
 			const t = ticks().map(PJ);
-			deleteAsk(t.length ? t : null);
+			sub(() => deleteAsk(t.length ? t : null));
 		};
 	}
 	function editProject(q) {
@@ -3702,8 +3738,10 @@
 			if (view === 'setup') plist();
 		};
 		$('ez').onclick = () => {
+			const b = backTo;
 			shut();
 			go(view);
+			b?.();
 		};
 	}
 	function newProject() {
@@ -3712,7 +3750,7 @@
 			`<h2>New project</h2><div class="fg" style="margin-top:12px"><label>Project name<input id="n-n" autocomplete="off"></label><label>Logged by<input id="n-b" autocomplete="off" value="${esc(c.by)}"></label><label>Sample prefix<input id="n-p" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="For example TS-27-"></label><label>Pebbles per sample<input id="n-t" type="number" min="0" inputmode="numeric" value="${c.target || ''}"></label><label>Pebble size counted<input id="n-s" autocomplete="off" value="${esc(c.size)}" placeholder="For example 10 to 30 mm"></label></div><p class="dim">Your other projects stay as they are. The lithology list is shared by all of them, so results can be compared.</p><div class="row"><button class="b p" id="n-k">Create project</button><button class="b" id="n-x">Cancel</button></div>`,
 		);
 		if (matchMedia('(pointer:fine)').matches) $('n-n').focus();
-		$('n-x').onclick = shut;
+		$('n-x').onclick = leave;
 		const go2 = () => {
 			const n = $('n-n').value.trim();
 			if (!n) return ferr($('n-n'), 'Give the project a name.');
@@ -3742,7 +3780,7 @@
 			if (e.key === 'Enter') go2();
 		};
 	}
-	$('pj').onclick = projects;
+	$('pj').onclick = () => projects();
 	function go(v) {
 		$('pjn').textContent = scopeName();
 		view = v;
@@ -5325,7 +5363,7 @@
 	function guide(to) {
 		const s = GD();
 		open(
-			`<div class="dh"><button id="gm" aria-label="Contents" aria-expanded="false" aria-controls="gt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div><h2>Guide</h2></div><button id="hx" aria-label="Close">×</button></div><div class="gw"><div id="gt" role="navigation" aria-label="Contents">${s.map((x) => `<button data-g="${x[0]}">${x[1]}</button>`).join('')}</div><div class="db" tabindex="-1">${s.map((x) => `<h3 id="gd-${x[0]}">${x[1]}</h3>${PM(x[2])}`).join('')}</div></div>`,
+			`<div class="dh"><button id="gm" aria-label="Contents" aria-expanded="false" aria-controls="gt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div><h2>Guide</h2></div><button id="hx" aria-label="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div class="gw"><div id="gt" role="navigation" aria-label="Contents">${s.map((x) => `<button data-g="${x[0]}">${x[1]}</button>`).join('')}</div><div class="db" tabindex="-1">${s.map((x) => `<h3 id="gd-${x[0]}">${x[1]}</h3>${PM(x[2])}`).join('')}</div></div>`,
 			1,
 		);
 		D.classList.add('gu');
