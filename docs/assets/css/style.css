@@ -1182,11 +1182,77 @@ input.att {
 	width: auto;
 	max-width: 100%;
 }
-.sm {
+.sm,
+.smh {
 	display: grid;
-	grid-template-columns: 30px 1.1fr 80px 2fr auto;
+	grid-template-columns: 30px 1.1fr 100px 2fr 172px;
 	gap: 6px 16px;
 	align-items: center;
+}
+.smh {
+	padding-block: 4px;
+	border-bottom: 2px solid var(--ink);
+}
+.smh button {
+	border: 0;
+	background: transparent;
+	padding: 0;
+	min-height: 34px;
+	font: inherit;
+	text-align: left;
+}
+.smh i {
+	font-style: normal;
+	margin-left: 5px;
+}
+@media (hover: hover) {
+	.smh button:hover {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+}
+.pn,
+.sm .n {
+	text-align: right;
+}
+.sm .n small {
+	font-size: 14px;
+	color: var(--dim);
+	white-space: nowrap;
+}
+.sm .to {
+	overflow-wrap: anywhere;
+}
+.du {
+	display: block;
+	color: var(--red);
+	font-size: 14px;
+}
+.to {
+	display: none;
+}
+@media (min-width: 900px) {
+	.to {
+		display: block;
+	}
+	.so {
+		display: none;
+	}
+	.sm,
+	.smh {
+		grid-template-columns: 30px minmax(0, 1.3fr) 92px minmax(0, 1fr) 84px minmax(0, 2.2fr) auto;
+	}
+	.sm .ac,
+	.smh .ac {
+		width: 142px;
+		flex-wrap: nowrap;
+	}
+	.mp .sm,
+	.mp .smh {
+		grid-template-columns: 30px minmax(0, 1.2fr) minmax(0, 1.1fr) 92px minmax(0, 0.8fr) 84px minmax(0, 1.9fr) auto;
+	}
+}
+.sm {
 	border-bottom: 1px solid var(--rule);
 	padding-block: 10px;
 }
@@ -1194,9 +1260,14 @@ input.att {
 	font-size: 26px;
 }
 @media (max-width: 640px) {
-	.sm {
+	.sm,
+	.smh {
 		grid-template-columns: 30px 1fr auto;
 		column-gap: 10px;
+	}
+	.smh .tp,
+	.smh .ac {
+		display: none;
 	}
 	.sm .tp {
 		grid-column: 2/4;
@@ -1382,10 +1453,27 @@ table.vs th:not(:first-child) {
 .ls .as span {
 	display: none;
 }
-.lsh {
+.lsh,
+.smh {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: var(--bg);
 	font-weight: 600;
 	font-size: 14px;
-	padding-bottom: 2px;
+}
+.lsh {
+	padding-block: 8px 5px !important;
+	border-bottom: 2px solid var(--ink) !important;
+}
+.gh .hd,
+.gh .row {
+	visibility: hidden;
+}
+@media (max-width: 700px) {
+	.gh .row {
+		display: none !important;
+	}
 }
 @media (max-width: 700px) {
 	.ls {

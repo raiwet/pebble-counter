@@ -281,19 +281,28 @@ test('blank lithologies turn yellow once left, and unreadable form rows are gone
 	await page.fill('#f-remarks', 'x');
 	expect((await state(page)).lith.filter(l => !l.name).map(l => l.id)).toEqual(['L15']);  // the counted one stays, to be named
 	await page.click('nav [data-v=setup]');
+	const rows = page.locator('#llist .ls[data-i]'), n = await rows.count();
+	await expect(page.locator('#llist .gh')).toHaveCount(1);  // an empty row always waits at the end
 	await page.click('#ladd');
-	const row = page.locator('#llist .ls').last();
-	await expect(row.locator('.bl')).toHaveCount(0);
-	await row.locator('[data-f=code]').click();
+	await expect(page.locator('#llist .gh [data-f=name]')).toBeFocused();
+	await page.click('#target');
+	await expect(rows).toHaveCount(n);  // looking isn't adding
+	await page.click('#llist .gh [data-f=name]');
+	await page.keyboard.type('Chert');
+	await expect(rows).toHaveCount(n + 1);
+	await expect(page.locator('#llist .gh')).toHaveCount(1);
+	const row = rows.last();
 	await expect(row.locator('.bl')).toHaveCount(0);  // still in the row
 	await page.click('#target');
-	await expect(row.locator('.bl')).toHaveCount(2);
-	await row.locator('[data-f=name]').fill('Chert');
+	await expect(row.locator('.bl')).toHaveCount(1);  // no code yet
+	expect((await state(page)).lith.at(-1).name).toBe('Chert');
+	await page.click('#llist .gh [data-f=code]');  // typed, then cleared again: nothing is added
+	await page.keyboard.type('Q');
+	await page.keyboard.press('Backspace');
 	await page.click('#target');
-	await expect(row.locator('.bl')).toHaveCount(1);
-	const n = await page.locator('#llist .ls').count();
+	await expect(rows).toHaveCount(n + 1);
 	await row.locator('[data-a=rm]').click();
-	await expect(page.locator('#llist .ls')).toHaveCount(n - 1);
+	await expect(rows).toHaveCount(n);
 });
 
 test('on a computer the tabs stay put, centred, above the scroll bar', async ({ page }) => {
@@ -1194,4 +1203,28 @@ test('ticked projects are archived or deleted without a second list', async ({ p
 	await page.click('#pj');
 	await page.click('#pjd');  // nothing ticked: the list
 	await expect(page.locator('#ckl')).toBeVisible();
+});
+
+test('the Samples table has headings that stay in view and sort', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=setup]');
+	await page.click('#imp');
+	await page.fill('#it', 'H-1 to H-40');
+	await page.click('#ia');
+	const at = () => page.evaluate(() => { const y = e => Math.round(e.getBoundingClientRect().top); return [y(document.querySelector('.smh')), y(document.getElementById('scr'))]; });
+	await page.evaluate(() => { document.getElementById('scr').scrollTop = 600; });
+	const [head, top] = await at();
+	expect(head).toBe(top);
+	await expect(page.locator('.smh > span:visible')).toContainText(['Sample', 'Date', 'Logged by', 'Pebbles', 'Most common']);
+	const x = await page.evaluate(() => { const v = s => [...document.querySelector(s).children].filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().left)); return [v('.smh'), v('.sm')]; });
+	expect(x[0]).toEqual(x[1]);  // lined up with the rows
+	await page.click('[data-st=no]');
+	await page.click('[data-st=za]');
+	await expect(page.locator('#slist .sm b').first()).toHaveText('H-40');
+	await expect(page.locator('#ssel')).toHaveValue('za');
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.evaluate(() => { document.getElementById('scr').scrollTop = 900; });
+	const [h2, t2] = await at();
+	expect(h2).toBe(t2);
+	await expect(page.locator('.smh > span:visible')).toHaveText(['Sample↓', 'Pebbles']);
 });

@@ -53,7 +53,7 @@
 	const tidyL = (a, ss) => {
 		if (!a.length) return a;
 		a = a
-			.filter((l) => !/^L(5|15)$/.test(l.id) || l.name || l.code || ss.some((s) => s.c[l.id]?.some(Boolean) || s.n[l.id]))
+			.filter((l) => l.name || l.code || (l.ask && l.id[0] === 'X') || ss.some((s) => s.c[l.id]?.some(Boolean) || s.n[l.id]))
 			.map(({ cut, ...l }) => l);
 		// lithologies added to the default list later go in after their neighbour, unless one of that name is already there
 		if (!a.some((l) => l.id === 'L25')) {
@@ -1535,12 +1535,19 @@
 	/* ---------- samples and setup ---------- */
 	function samples() {
 		const a = vis().filter(used),
-			many = shown().length > 1;
+			many = shown().length > 1,
+			k = [...new Set(shown().map((q) => q.sort || 'added'))],
+			k1 = k.length > 1 ? '' : k[0];
+		$('slist').classList.toggle('mp', many);
+		const by = (n, up, dn, c = '') =>
+				`<span class="${c}"><button data-st="${k1 === up ? dn : up}" title="${SO[k1 === up ? dn : up]}">${n}<i aria-hidden="true">${k1 === up ? '↑' : k1 === dn ? '↓' : ''}</i></button></span>`,
+			hd = (n, c = '') => `<span class="${c}">${n}</span>`;
 		$('slist').innerHTML = a.length
-			? a
+			? `<div class="smh">${'<span></span>'}${by('Sample', 'no', 'za')}${many ? hd('Project', 'to') : ''}${by('Date', 'old', 'new', 'to')}${hd('Logged by', 'to')}${hd('Pebbles', 'pn')}${hd('Most common', 'tp')}<span class="ac"></span></div>` +
+				a
 					.map((s) => {
 						const t = total(s);
-						return `<div class="sm" data-u="${esc(s.uid)}">${HDB(s.no || 'this sample')}<div><b>${esc(s.no || 'No number')}</b><div class="dim">${esc([many ? s.project : '', s.date, s.by].filter(Boolean).join(', '))}${dup(s) ? ' <b style="color:var(--red)">Duplicate number</b>' : ''}</div></div><div class="big n">${t}</div><div class="tp">${
+						return `<div class="sm" data-u="${esc(s.uid)}">${HDB(s.no || 'this sample')}<div><b>${esc(s.no || 'No number')}</b><div class="dim so">${esc([many ? s.project : '', s.date, s.by].filter(Boolean).join(', '))}</div>${dup(s) ? '<b class="du">Duplicate number</b>' : ''}</div>${many ? `<div class="to">${esc(s.project)}</div>` : ''}<div class="to">${esc(s.date)}</div><div class="to">${esc(s.by)}</div><div class="big n">${t}${isShort(s) ? `<small> / ${tg(s)}</small>` : ''}</div><div class="tp">${
 							top(s)
 								.slice(0, 3)
 								.map(([l, v]) => esc(l.name) + ' ' + Math.round((v / t) * 100) + '%')
@@ -1549,7 +1556,6 @@
 					})
 					.join('')
 			: `<p>Samples you count are listed here. To see a finished workbook first, load three made-up samples.</p><button class="b" data-ex="1">Load example samples</button>`;
-		const k = [...new Set(shown().map((q) => q.sort || 'added'))];
 		$('srow').hidden = a.length < 2;
 		$('ssel').innerHTML =
 			(k.length > 1 ? '<option value="">Different in each project</option>' : '') +
@@ -1559,8 +1565,8 @@
 		$('ssel').value = k.length > 1 ? '' : k[0];
 		smark();
 	}
-	$('ssel').onchange = (e) => {
-		const v = e.target.value;
+	$('ssel').onchange = (e) => setSort(e.target.value);
+	function setSort(v) {
 		if (!v) return;
 		const seen = vis().filter(used);
 		shown().forEach((q) => {
@@ -1571,10 +1577,18 @@
 		});
 		samples();
 		bar2();
-	};
+	}
 	$('slist').onclick = (e) => {
 		const b = e.target.closest('button');
 		if (!b) return;
+		if (b.dataset.st) {
+			const v = b.dataset.st;
+			setSort(v);
+			return $('slist')
+				.querySelector(`[data-st=${{ no: 'za', za: 'no', old: 'new', new: 'old' }[v]}]`)
+				?.focus();
+		}
+		if (b.classList.contains('hd')) return;
 		if (b.dataset.ex) return example();
 		if (b.dataset.o) {
 			S.cur = b.dataset.o;
@@ -2243,15 +2257,15 @@
 		saveUI();
 		llist();
 	}
+	const lrow = (l, i) => {
+		const n = l || { id: 'X', code: '', name: '', ask: '' };
+		return `<div class="ls ${l ? '' : 'gh'}" ${l ? `data-i="${i}"` : ''}>${HDB(n.name || n.code || 'this lithology')}<input data-f="code" value="${esc(n.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(n.name)}" aria-label="Lithology name" placeholder="${l ? 'Lithology name' : 'Add a lithology'}"><label class="as"><span>Comment reminder</span><input data-f="ask" value="${esc(n.ask)}" placeholder="Such as colour" aria-label="Comment reminder"></label><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button>${n.id[0] === 'X' && !S.samples.some((s) => (s.c[n.id] && sum(s.c[n.id])) || s.n[n.id]) ? '<button class="b" data-a="rm">Remove</button>' : `<button class="b" data-a="off">${n.off ? 'Show' : 'Hide'}</button>`}</div></div>`;
+	};
 	function llist() {
 		$('llist').innerHTML =
 			'<div class="ls lsh"><span class="hd"></span><span>Code</span><span>Lithology</span><span>Comment reminder</span><span></span></div>' +
-			S.lith
-				.map(
-					(l, i) =>
-						`<div class="ls " data-i="${i}">${HDB(l.name || l.code || 'this lithology')}<input data-f="code" value="${esc(l.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(l.name)}" aria-label="Lithology name" placeholder="Lithology name"><label class="as"><span>Comment reminder</span><input data-f="ask" value="${esc(l.ask)}" placeholder="Such as colour" aria-label="Comment reminder"></label><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button>${l.id[0] === 'X' && !S.samples.some((s) => (s.c[l.id] && sum(s.c[l.id])) || s.n[l.id]) ? '<button class="b" data-a="rm">Remove</button>' : `<button class="b" data-a="off">${l.off ? 'Show' : 'Hide'}</button>`}</div></div>`,
-				)
-				.join('');
+			S.lith.map(lrow).join('') +
+			lrow();
 		flag();
 		lmark();
 	}
@@ -2616,9 +2630,27 @@
 		const x = e.target.closest('.ls');
 		if (x && newL && S.lith[x.dataset.i]?.id === newL && !x.contains(e.relatedTarget))
 			setTimeout(() => {
+				const i = S.lith.findIndex((l) => l.id === newL),
+					l = S.lith[i];
 				newL = '';
+				if (l && !l.name && !l.code && !l.ask) {
+					S.lith.splice(i, 1);
+					x.remove();
+				}
 				flag();
 			});
+	});
+	// typing in the empty row makes it a lithology, and another empty one takes its place
+	$('llist').addEventListener('input', (e) => {
+		const x = e.target.closest('.gh');
+		if (!x || !e.target.value.trim()) return;
+		newL = 'X' + uid();
+		S.lith.push({ id: newL, code: '', name: '', ask: '', off: false });
+		x.dataset.i = S.lith.length - 1;
+		x.classList.remove('gh');
+		x.querySelector('[data-f=name]').placeholder = 'Lithology name';
+		x.insertAdjacentHTML('afterend', lrow());
+		lmark();
 	});
 	const lch = () => {
 		S.lu = S.ch = Date.now();
@@ -2645,7 +2677,7 @@
 	};
 	$('llist').onclick = (e) => {
 		const a = e.target.dataset.a;
-		if (!a) return;
+		if (!a || !e.target.closest('[data-i]')) return;
 		const i = +e.target.closest('.ls').dataset.i,
 			l = S.lith[i];
 		if (a === 'rm') {
@@ -2683,15 +2715,9 @@
 		});
 	};
 	$('ladd').onclick = () => {
-		newL = 'X' + uid();
-		S.lith.push({ id: newL, code: '', name: '', ask: '', off: false });
-		lch();
-		setup();
-		{
-			const n = $('llist').lastChild;
-			n.scrollIntoView({ block: 'center' });
-			n.children[1].focus();
-		}
+		const n = $('llist').lastElementChild;
+		n.scrollIntoView({ block: 'center' });
+		n.querySelector('[data-f=name]').focus({ preventScroll: true });
 	};
 	PF.dp = (e) => {
 		const q = edP(e),
