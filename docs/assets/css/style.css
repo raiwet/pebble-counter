@@ -132,10 +132,17 @@ label {
 	background: var(--bg);
 	font-weight: 600;
 }
+.b.p {
+	background: var(--ink);
+	color: var(--bg);
+}
 @media (hover: hover) {
-	.b:not(:disabled):hover,
+	.b:not(:disabled, .p):hover,
 	.chip:hover {
 		background: var(--tint);
+	}
+	.b.p:not(:disabled):hover {
+		background: var(--dim);
 	}
 }
 .b.r {
@@ -341,6 +348,7 @@ nav .al::after {
 #ban p {
 	margin: 0;
 	flex: 1;
+	max-width: none;
 }
 
 #meta {
@@ -897,7 +905,7 @@ nav .al::after {
 }
 .ls {
 	display: grid;
-	grid-template-columns: 76px 1.3fr 1.3fr 172px;
+	grid-template-columns: 76px 1.3fr 1.3fr 184px;
 	gap: 8px;
 	align-items: center;
 	padding-block: 6px;
@@ -911,11 +919,11 @@ nav .al::after {
 	padding: 4px 12px;
 	min-width: 44px;
 }
-.ls.todo input {
+.ls input.bl {
 	background: var(--tint);
 	border-color: light-dark(#8a6d00, #c9a93a);
 }
-.ls.todo input::placeholder {
+.ls input.bl::placeholder {
 	color: light-dark(#7a5f00, #d6b955);
 	opacity: 1;
 }
@@ -1132,7 +1140,6 @@ nav .al::after {
 		top: var(--hh);
 		height: calc(100dvh - var(--hh));
 		border-right: 1px solid var(--rule);
-		background: var(--soft);
 	}
 	#sdh {
 		display: flex;
@@ -1193,24 +1200,15 @@ nav .al::after {
 		background: var(--dim);
 	}
 	.sr:hover {
-		background: var(--bg);
+		background: color-mix(in srgb, var(--soft) 55%, var(--bg));
 	}
 	.sr[aria-current] {
-		background: var(--book);
-		color: var(--cover);
+		background: var(--soft);
 		font-weight: 600;
 	}
-	.sr[aria-current] > span:nth-child(2) {
-		color: inherit;
-	}
-	.sr[aria-current] i {
-		background: #0002;
-	}
-	.sr[aria-current] i::after {
-		background: var(--cover);
-	}
 	#meta {
-		padding: 12px 20px 8px;
+		padding: 12px 20px 16px;
+		border-bottom: 1px solid var(--rule);
 	}
 	#lay {
 		display: grid;
@@ -1302,7 +1300,7 @@ nav .al::after {
 		height: calc(100dvh - var(--hh));
 		overflow-y: auto;
 		border-left: 1px solid var(--rule);
-		padding: 0 18px 24px;
+		padding: 14px 18px 24px;
 	}
 	#rp #end {
 		padding-block: 0 18px;
@@ -1310,9 +1308,6 @@ nav .al::after {
 	}
 	#next {
 		width: 100%;
-	}
-	#meta {
-		border-right: 0;
 	}
 }
 /* a mouse needs less room than a finger */

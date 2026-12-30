@@ -10,12 +10,13 @@
 		const d = new Date();
 		return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 	};
+	const PROJ = 'Recon Till Sampling Proj.';
 	const blank = (o) => ({
 		uid: uid(),
 		no: '',
-		project: 'Recon Till Sampling Proj.',
+		project: S ? S.dp || '' : PROJ,
 		date: '',
-		by: '',
+		by: S?.db || '',
 		remarks: '',
 		c: {},
 		n: {},
@@ -41,6 +42,8 @@
 			lu: 0,
 			prefix: '',
 			sort: 'form',
+			dp: PROJ,
+			db: '',
 		};
 	};
 	const read = () => {
@@ -57,6 +60,11 @@
 		s.sort ||= 'form';
 		s.prefix ??= '';
 		s.lu ??= 0;
+		s.dp ??= PROJ;
+		s.db ??= '';
+		try {
+			if (localStorage.getItem('pebble-later')) s.later = 1;
+		} catch {}
 		return s;
 	};
 	let it,
@@ -753,8 +761,8 @@
 			n = [...a.slice(i + 1), ...a.slice(0, i)].find((s) => s.no && !total(s));
 		if (!n) return start();
 		const p = cur();
-		if (!n.by) n.by = p.by;
-		if (!n.project) n.project = p.project;
+		if (!n.by) n.by = S.db || p.by;
+		if (!n.project) n.project = S.dp || p.project;
 		show(n.uid);
 		$('scr').scrollTop = 0;
 		saveNow();
@@ -764,7 +772,7 @@
 			no = nextNo();
 		const e = S.samples.find((s) => !used(s)),
 			s = e || blank();
-		Object.assign(s, { no, project: p.project, by: p.by, auto: 1 });
+		Object.assign(s, { no, project: S.dp || p.project, by: S.db || p.by, auto: 1 });
 		S.samples = S.samples.filter((x) => x !== s);
 		S.samples.push(s);
 		S.cur = s.uid;
@@ -994,7 +1002,7 @@
 			const [o] = list(),
 				p = cur(),
 				t = Date.now(),
-				add = o.map((no) => blank({ no, project: p.project, by: p.by, u: t }));
+				add = o.map((no) => blank({ no, project: S.dp || p.project, by: S.db || p.by, u: t }));
 			if (spare) {
 				if (used(spare)) S.del[spare.uid] = Math.max(t, spare.u + 1);
 				S.cur = add[0].uid;
@@ -1140,12 +1148,20 @@
 			$('bc').onclick = () => go('setup');
 			$('bl').onclick = () => {
 				S.later = 1;
+				try {
+					localStorage.setItem('pebble-later', '1');
+				} catch {}
+				S.ch = Date.now();
 				persist();
+				status();
+				queue();
 				banner();
 			};
 		}
 	}
 	function setup() {
+		$('dp').value = S.dp;
+		$('db').value = S.db;
 		$('prefix').value = S.prefix || '';
 		saveUI();
 		$('target').value = S.target || '';
@@ -1154,9 +1170,10 @@
 			S.lith
 				.map(
 					(l, i) =>
-						`<div class="ls ${l.cut && !l.name ? 'todo' : ''}" data-i="${i}"><input data-f="code" value="${esc(l.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(l.name)}" aria-label="Lithology name" placeholder="${l.cut === 5 ? 'Form row 5, reads “…etc.)”' : l.cut ? 'Form row 15, reads “g…et, etc.)”' : 'Lithology name'}"><label class="as"><span>Comment reminder</span><input data-f="ask" value="${esc(l.ask)}" placeholder="Such as colour" aria-label="Comment reminder"></label><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button><button class="b" data-a="off">${l.off ? 'Show' : 'Hide'}</button></div></div>`,
+						`<div class="ls " data-i="${i}"><input data-f="code" value="${esc(l.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(l.name)}" aria-label="Lithology name" placeholder="${l.cut === 5 ? 'Form row 5, reads “…etc.)”' : l.cut ? 'Form row 15, reads “g…et, etc.)”' : 'Lithology name'}"><label class="as"><span>Comment reminder</span><input data-f="ask" value="${esc(l.ask)}" placeholder="Such as colour" aria-label="Comment reminder"></label><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button>${l.id[0] === 'X' && !S.samples.some((s) => (s.c[l.id] && sum(s.c[l.id])) || s.n[l.id]) ? '<button class="b" data-a="rm">Remove</button>' : `<button class="b" data-a="off">${l.off ? 'Show' : 'Hide'}</button>`}</div></div>`,
 				)
 				.join('');
+		flag();
 	}
 	let pickL = '';
 	function summary() {
@@ -1230,6 +1247,20 @@
 			$('scr').scrollTop = 0;
 		}
 	};
+	let newL = '';
+	const flag = () =>
+		document.querySelectorAll('#llist .ls[data-i]').forEach((x) => {
+			const l = S.lith[x.dataset.i];
+			for (const f of ['code', 'name']) x.querySelector(`[data-f=${f}]`).classList.toggle('bl', !l[f] && l.id !== newL && !l.off);
+		});
+	$('llist').addEventListener('focusout', (e) => {
+		const x = e.target.closest('.ls');
+		if (x && newL && S.lith[x.dataset.i]?.id === newL && !x.contains(e.relatedTarget))
+			setTimeout(() => {
+				newL = '';
+				flag();
+			});
+	});
 	const lch = () => {
 		S.lu = S.ch = Date.now();
 		persist();
@@ -1249,7 +1280,7 @@
 		}
 		l[f] = v;
 		e.target.value = v;
-		e.target.closest('.ls').classList.toggle('todo', !!l.cut && !l.name);
+		if (v) e.target.classList.remove('bl');
 		lch();
 		banner();
 	};
@@ -1258,6 +1289,19 @@
 		if (!a) return;
 		const i = +e.target.closest('.ls').dataset.i,
 			l = S.lith[i];
+		if (a === 'rm') {
+			S.lith.splice(i, 1);
+			lch();
+			setup();
+			banner();
+			if (l.name || l.code)
+				toast(`Removed ${l.name || l.code}.`, 'Undo', () => {
+					S.lith.splice(i, 0, l);
+					lch();
+					go(view);
+				});
+			return;
+		}
 		if (a === 'off') l.off = !l.off;
 		else {
 			const j = i + (a === 'up' ? -1 : 1);
@@ -1280,7 +1324,8 @@
 		});
 	};
 	$('ladd').onclick = () => {
-		S.lith.push({ id: 'X' + uid(), code: '', name: '', ask: '', off: false });
+		newL = 'X' + uid();
+		S.lith.push({ id: newL, code: '', name: '', ask: '', off: false });
 		lch();
 		setup();
 		{
@@ -1289,6 +1334,23 @@
 			n.children[1].focus();
 		}
 	};
+	for (const [id, f] of [
+		['dp', 'project'],
+		['db', 'by'],
+	])
+		$(id).onchange = (e) => {
+			const old = S[id],
+				v = e.target.value.trim();
+			S[id] = v;
+			if (v)
+				S.samples.forEach((s) => {
+					if (!total(s) && (!s[f] || s[f] === old)) {
+						s[f] = v;
+						if (used(s)) s.u = Math.max(Date.now(), s.u + 1);
+					}
+				});
+			lch();
+		}; // samples not started yet follow the change
 	$('target').onchange = (e) => {
 		S.target = Math.max(0, parseInt(e.target.value) || 0);
 		lch();
@@ -1783,6 +1845,9 @@
 				['set', 'lithologies', String(S.lu)],
 				['set', 'target', String(S.target)],
 				['set', 'prefix', S.prefix || ''],
+				['set', 'project', S.dp],
+				['set', 'logged by', S.db],
+				['set', 'notice', S.later ? 'later' : ''],
 				...Object.entries(S.del).map(([k, v]) => ['deleted', k, String(v)]),
 			],
 			Samples: [
@@ -1847,7 +1912,10 @@
 			S.lu = lu;
 			S.target = +get('target') || 0;
 			S.prefix = get('prefix') || '';
+			S.dp = get('project') ?? S.dp;
+			S.db = get('logged by') ?? S.db;
 		}
+		if (get('notice')) S.later = 1;
 		ingest(grid(R.Samples), grid(R.Counts), null);
 		S.samples = S.samples.filter((s) => !(S.del[s.uid] >= s.u));
 		if (!S.samples.length) S.samples.push(blank());
@@ -2342,8 +2410,8 @@
 		],
 		[
 			'nos',
-			'Sample numbers',
-			`<ul class="hl"><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import list, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li></ul>`,
+			'New samples',
+			`<ul class="hl"><li>In Setup, enter the project and who’s logging, and every new sample starts with them. Leave one blank to copy it from the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import list, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li></ul>`,
 		],
 		['sum', 'Summary', `<p>Totals across every sample, one lithology compared between samples, and what’s still to do.</p>`],
 		[

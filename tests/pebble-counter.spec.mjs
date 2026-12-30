@@ -240,3 +240,48 @@ test('on a computer: the desktop list, shortcuts and calendar', async ({ page })
 	await page.click('#home');
 	await expect(page.locator('#v-count')).toBeVisible();
 });
+
+test('defaults in Setup fill new samples, and blanks copy the last one', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=setup]');
+	await page.fill('#dp', 'North block');
+	await page.fill('#db', 'MR');
+	await page.press('#db', 'Tab');
+	await page.click('#home');
+	await expect(page.locator('#f-project')).toHaveValue('North block');  // not started, so it follows
+	await page.fill('#f-no', 'A-1');
+	await tap(page, 'Granite', 'Rounded');
+	await page.fill('#f-by', 'JS');  // just this one
+	await page.click('#sda');
+	await expect(page.locator('#f-by')).toHaveValue('MR');
+	await page.fill('#f-by', 'KL');
+	await tap(page, 'Granite', 'Rounded');
+	await page.click('nav [data-v=setup]');
+	await page.fill('#db', '');
+	await page.press('#db', 'Tab');
+	await page.click('#home');
+	await page.click('#sda');
+	await expect(page.locator('#f-by')).toHaveValue('KL');
+});
+
+test('blank lithologies turn yellow once left, and the notice stays dismissed', async ({ page }) => {
+	await open(page);
+	await page.click('#bl');
+	await page.reload();
+	await page.waitForSelector('.lr');
+	await expect(page.locator('#ban')).toBeHidden();
+	await page.click('nav [data-v=setup]');
+	await page.click('#ladd');
+	const row = page.locator('#llist .ls').last();
+	await expect(row.locator('.bl')).toHaveCount(0);
+	await row.locator('[data-f=code]').click();
+	await expect(row.locator('.bl')).toHaveCount(0);  // still in the row
+	await page.click('#target');
+	await expect(row.locator('.bl')).toHaveCount(2);
+	await row.locator('[data-f=name]').fill('Chert');
+	await page.click('#target');
+	await expect(row.locator('.bl')).toHaveCount(1);
+	const n = await page.locator('#llist .ls').count();
+	await row.locator('[data-a=rm]').click();
+	await expect(page.locator('#llist .ls')).toHaveCount(n - 1);
+});
