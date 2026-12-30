@@ -1660,3 +1660,19 @@ test('the sample fields take two rows before they get cramped', async ({ page })
 		for (const f of ['#f-no', '#f-project']) expect((await page.locator(f).boundingBox()).width).toBeGreaterThan(220);
 	}
 });
+
+test('a message keeps its button beside the words, however long', async ({ page }) => {
+	await open(page);
+	await page.fill('#f-no', 'Michael Raiwet_20260712_1423_north');
+	await tap(page, 'Granite', 'Rounded');
+	for (const width of [1280, 390, 320]) {
+		await page.setViewportSize({ width, height: 800 });
+		await page.click('#next');
+		const [t, w, b] = await page.evaluate(() => ['#toast', '#toast span', '#toast button'].map(q => { const r = document.querySelector(q).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, m: (r.top + r.bottom) / 2 }; }));
+		expect(b.l).toBeGreaterThanOrEqual(w.r);
+		expect(Math.abs(b.m - w.m)).toBeLessThanOrEqual(1.5);
+		expect(b.t > t.t && b.b < t.b && b.r < t.r && t.l >= 0 && t.r <= width).toBe(true);
+		await page.click('#toast button');
+		await expect(page.locator('#toast')).toBeHidden();
+	}
+});

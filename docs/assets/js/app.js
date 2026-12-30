@@ -530,7 +530,9 @@
 	let tt;
 	const toast = (m, lab, fn) => {
 		const T = $('toast');
-		T.textContent = m;
+		const x = document.createElement('span');
+		x.textContent = m;
+		T.replaceChildren(x);
 		if (lab) {
 			const b = document.createElement('button');
 			b.textContent = lab;
