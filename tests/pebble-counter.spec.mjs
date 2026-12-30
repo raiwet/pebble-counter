@@ -1665,6 +1665,19 @@ test('on a phone the pages line up, and the sample pop-up looks like the list be
 	await c.close();
 });
 
+test('on a phone the page reaches the bottom edge, and its end clears the home indicator', async ({ browser }) => {
+	const c = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+	const page = await c.newPage();
+	const cdp = await c.newCDPSession(page);
+	await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34 } });
+	await open(page);
+	const bottom = q => page.locator(q).evaluate(e => Math.round(e.getBoundingClientRect().bottom));
+	expect(await bottom('#scr')).toBe(800);
+	await page.locator('#scr').evaluate(e => e.scrollTo(0, e.scrollHeight));
+	expect(await bottom('#sdel')).toBeLessThanOrEqual(800 - 34);
+	await c.close();
+});
+
 test('a reload comes back to where you were', async ({ page }) => {
 	await open(page);
 	await page.click('nav [data-v=samples]');

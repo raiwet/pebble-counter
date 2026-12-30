@@ -233,6 +233,17 @@ body {
 	flex: none;
 	height: min(var(--sb), 22px);
 }
+/* On a phone the page runs to the bottom edge, and only its end is kept clear of the home indicator */
+@media (max-width: 899px) {
+	#bot0 {
+		display: none;
+	}
+	#scr::after {
+		content: '';
+		display: block;
+		height: var(--sb);
+	}
+}
 #top0 {
 	flex: none;
 	height: env(safe-area-inset-top, 0px);
