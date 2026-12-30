@@ -113,7 +113,8 @@ test('the script can be copied, with this tool named in it', async ({ page, cont
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	await open(page);
 	await page.click('#xl');
-	await page.click('text=Set up a sheet for the first time');
+	await page.click('#g-h');  // goes to the right place in the Guide
+	await expect(page.locator('#gt [aria-current=true]')).toHaveText('Setting up your Google Sheet');
 	await page.click('#g-cp');
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("const TOOL = 'pebble-counter';");
 });
@@ -175,4 +176,10 @@ test('Save opens without a text box in focus, and is in Setup too', async ({ pag
 	await page.fill('#sv #g-c', 'nonsense');
 	await page.click('#sv #g-j');
 	await expect(page.locator('#toast')).toContainText('connection link');
+	await page.click('#sv [data-w2=k]');
+	await expect(page.locator('#sv #g-c')).toBeHidden();
+	await page.fill('#sv #g-u', 'https://script.google.com/macros/s/test/exec');
+	await page.fill('#sv #g-y', await sheet.key());
+	await page.click('#sv #g-w');
+	await expect(page.locator('#xls')).toHaveText('Synced to Google', { timeout: 15000 });
 });

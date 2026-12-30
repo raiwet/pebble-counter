@@ -493,10 +493,10 @@
 							.join(', ')
 					: ''
 			}</p></div><button id="nc" aria-label="Close without saving">×</button></div>
-  <div class="db" tabindex="-1">${g ? `<p class="lk">${g.k}</p>` : ''}<label for="nt">Comment${l.ask ? ' (' + esc(l.ask.toLowerCase()) + ')' : ''}</label><textarea id="nt" rows="2" placeholder="Type, or tap the words below">${esc(s.n[id])}</textarea>
+  <div class="db" tabindex="-1">${g ? `<section class="ds"><h3>What it looks like</h3><p>${g.k}</p><button class="mr" id="nm">Colour, minerals and similar rocks</button></section>` : ''}<h3 class="yc">Your comment for this sample</h3><label for="nt" class="dim">${l.ask ? 'Note the ' + esc(l.ask.toLowerCase()) : 'Optional'}</label><textarea id="nt" rows="2" placeholder="Type, or tap the words below">${esc(s.n[id])}</textarea>
   ${seen.length ? `<h3>Used on other samples</h3><div class="cs">${seen.map((x, i) => `<button class="chip" data-i="${i}">${esc(x)}</button>`).join('')}</div>` : ''}
   ${chips('Colour', g ? g.C.split('|') : ['White', 'Grey', 'Black', 'Pink', 'Red', 'Green', 'Brown'])}${g?.n ? '' : chips('Grain size', GR)}${g ? chips('Features', g.F.split('|')) : ''}
-  <div class="gd"><h3>What to look for</h3>${g ? `<dl><dt>Colour</dt><dd>${g.c}</dd><dt>Minerals</dt><dd>${g.m}</dd><dt>Telling it apart</dt><dd>${g.t}</dd></dl>` : '<p class="dim">No description for this one yet. </p>'}
+  <div class="gd" id="ngd"><h3>${g ? 'More detail' : 'Description'}</h3>${g ? `<dl><dt>Colour</dt><dd>${g.c}</dd><dt>Minerals</dt><dd>${g.m}</dd><dt>Telling it apart</dt><dd>${g.t}</dd></dl>` : '<p class="dim">No description for this one yet. </p>'}
   ${l.tip ? `<dl><dt>Your added tip</dt><dd>${esc(l.tip)}</dd></dl>` : ''}
   <details><summary>${l.tip ? 'Edit your tip' : 'Add your own tip'}</summary><p class="dim">Adds to this description, so it shows whenever anyone opens ${esc(l.name)}. Use the comment box above for this sample only.</p><textarea id="tip" rows="3" aria-label="Your own tip">${esc(l.tip)}</textarea></details></div></div>
   <div class="df"><button class="b p" id="nok">Save</button><button class="b" id="nx">Cancel</button></div>`,
@@ -545,6 +545,7 @@
 			}
 			mark();
 		};
+		if ($('nm')) $('nm').onclick = () => $('ngd').scrollIntoView({ block: 'start' });
 		$('nx').onclick = $('nc').onclick = shut;
 		$('nok').onclick = () => {
 			const v = N.value.trim(),
@@ -1996,7 +1997,8 @@
 		}
 		saveUI();
 	};
-	let svk = '';
+	let svk = '',
+		way = 'l';
 	function saveUI(inn) {
 		const def = document.querySelector('meta[name=pebble-sheet]')?.content,
 			xl = !!window.ExcelJS;
@@ -2005,9 +2007,10 @@
 				? `<p>Connected. Samples sync a few seconds after you pause, when you open the tool, and when you pull down to refresh.${gerr ? ` <b style="color:var(--red)">${esc(gerr)}.</b>` : ''}</p>${S.sh.id ? `<p><a style="color:inherit" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${esc(S.sh.id)}/edit">Open the sheet</a></p>` : ''}<div class="row"><button class="b p" id="g-s">Sync now</button>${S.sh.url ? '<button class="b" id="g-k">Copy connection link</button>' : ''}<button class="b" id="g-x">Disconnect</button></div>`
 				: art
 					? `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><div class="row">${def ? '<button class="b p" id="g-d">Connect my Pebble counts sheet</button>' : ''}</div><details><summary>Use a different sheet</summary><label>Google Sheet link<input id="g-l" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/…"></label><div class="row"><button class="b" id="g-j">Connect this sheet</button><button class="b" id="g-n">Create a new sheet</button></div></details>`
-					: `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><label>Connection link, from the sheet’s Connect tab<input id="g-c" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://raiwet.ca/pebble-counter/#connect=…"></label><div class="row"><button class="b p" id="g-j">Connect</button></div>
-      <details><summary>Use an address and key instead</summary><label>Script address<input id="g-u" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label><label style="margin-top:8px">Key<input id="g-y" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div class="row"><button class="b" id="g-w">Connect</button></div></details>
-      <details><summary>Set up a sheet for the first time</summary><p>Do this once, on a computer. It’s the same script as the other tools at raiwet.ca, but use a sheet of its own.</p><ol class="hl"><li>Open the Google Sheet. Choose Extensions, then Apps Script.</li><li>Delete what’s there, paste the script and save. <br><button class="b" id="g-cp" style="margin-top:6px" disabled>Copy script</button></li><li>Choose <b>setup</b> at the top and click Run. Allow access when Google asks. It adds a Connect tab to the sheet.</li><li>Click Deploy, New deployment, Web app. Set “Execute as” to Me and “Who has access” to Anyone, then Deploy.</li><li>Paste the web app address into the sheet’s Connect tab. A connection link appears there.</li><li>Open that link on each device, or paste it above.</li></ol><p class="dim">Keep the link to yourself. Anyone with it can read and change what’s in the sheet. On an iPhone, paste it inside the Home Screen app, which keeps its own copy of everything.</p></details>`
+					: `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><div class="sg" role="group" aria-label="How to connect"><button data-w2="l" aria-pressed="${way !== 'k'}">Connection link</button><button data-w2="k" aria-pressed="${way === 'k'}">Address and key</button></div>
+      <div id="wl" ${way === 'k' ? 'hidden' : ''}><label>Connection link<input id="g-c" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://raiwet.ca/pebble-counter/#connect=…"></label><p class="dim">One link with the address and key already in it. It’s in the sheet’s Connect tab.</p><div class="row"><button class="b p" id="g-j">Connect</button></div></div>
+      <div id="wk" ${way === 'k' ? '' : 'hidden'}><label>Script address<input id="g-u" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label><label style="margin-top:8px">Key<input id="g-y" autocomplete="off" autocapitalize="off" spellcheck="false"></label><p class="dim">The same details as the link, entered separately.</p><div class="row"><button class="b p" id="g-w">Connect</button></div></div>
+      <button class="mr" id="g-h">How to set up a sheet</button>`
 		}</div>
   <div class="sec"><h3>Excel workbook</h3>${
 		!xl
@@ -2121,7 +2124,17 @@
 				toast('Connecting…');
 				joinSheet({ id });
 			});
-		else {
+		document.querySelectorAll('[data-w2]').forEach(
+			(b) =>
+				(b.onclick = () => {
+					way = b.dataset.w2;
+					document.querySelectorAll('[data-w2]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+					$('wl').hidden = way === 'k';
+					$('wk').hidden = way !== 'k';
+				}),
+		);
+		on('g-h', () => guide('g-setup'));
+		if (!art) {
 			const go2 = (l) => {
 				shut();
 				toast('Connecting…');
@@ -2139,59 +2152,151 @@
 				if (!key) return toast('Enter the key too. It is in the sheet’s Connect tab.');
 				go2({ url, key });
 			});
-			if ($('g-cp'))
-				fetch(GSURL)
-					.then((x) => {
-						if (!x.ok) throw 0;
-						return x.text();
-					})
-					.then((t) => {
-						const c = t.replace("const TOOL = '';", "const TOOL = 'pebble-counter';");
-						if ($('g-cp')) {
-							$('g-cp').disabled = false;
-							on('g-cp', () => copy(c, 'Script copied.'));
-						}
-					})
-					.catch(() => {
-						if ($('g-cp')) $('g-cp').textContent = 'Go online to copy the script';
-					});
 		}
 	}
 	/* ---------- guide ---------- */
-	$('help').onclick = (e) => {
-		e.stopPropagation();
+	const GD = () => [
+		[
+			'count',
+			'Counting',
+			`<ul class="hl"><li>Tap the cell where the lithology and the shape meet. Each tap adds one pebble.</li><li>Made a mistake? Tap Undo, or choose −1 and tap the cell. Choose +1 again to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>`,
+		],
+		['shape', 'Shapes', `<ul class="hl">${SH.map((x, i) => `<li><b>${x}</b> ${SN[i].toLowerCase()}</li>`).join('')}</ul>`],
+		[
+			'move',
+			'Moving between samples',
+			`<ul class="hl"><li>Use the arrows. Tap the sample number between them to jump to any sample.</li><li>On the last sample the right arrow becomes a plus, which starts a new sample.</li></ul>`,
+		],
+		[
+			'nos',
+			'Sample numbers',
+			`<ul class="hl"><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import list, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li></ul>`,
+		],
+		['sum', 'Summary', `<p>Totals across every sample, one lithology compared between samples, and what’s still to do.</p>`],
+		[
+			'save',
+			'Where samples are saved',
+			`<p>Counts are kept on this device as you tap. That copy can be lost if the browser’s data is cleared, so also use one of these, in Save or Setup:</p><ul class="hl"><li><b>Google Sheet:</b> shares the same samples between your phone and laptop.</li><li><b>Excel workbook:</b> download a copy, or on a computer in Chrome or Edge, connect a workbook that saves as you count.</li></ul><p>If two devices change the same sample before syncing, the newest version is kept. Pull down from the top to refresh.</p>`,
+		],
+		...(art
+			? [
+					[
+						'g-setup',
+						'Connecting your Google Sheet',
+						`<p>Tap Save, then <b>Connect my Pebble counts sheet</b>. Do the same on each device. Inside Claude it uses your Google connection, so there’s no script or key.</p>`,
+					],
+				]
+			: [
+					[
+						'g-what',
+						'Link, address and key',
+						`<p>To share samples, the tool needs two things from your Google Sheet:</p><ul class="hl"><li>The <b>script address</b> says where your sheet is. It starts with <code>https://script.google.com</code> and ends with <code>/exec</code>.</li><li>The <b>key</b> is the password that lets the tool in.</li></ul><p>A <b>connection link</b> is both of those in one link, so there’s only one thing to open or paste. Either way connects to the same sheet and works the same afterward. The link is easier. Use the address and key if a link won’t open or paste.</p><p>All three are in the sheet’s <b>Connect</b> tab once it’s set up. Keep them private: anyone with the link, or with the address and key, can read and change what’s in the sheet.</p>`,
+					],
+					[
+						'g-setup',
+						'Setting up your Google Sheet',
+						`<p>Do this once, on a computer. It takes about five minutes. Your other devices then only need the connection link.</p><p>It’s the same script as the other tools at raiwet.ca, but give this one a sheet of its own.</p>
+<ol class="hl"><li><b>Open the sheet.</b> Use an existing one for pebble counts, or make one at <a style="color:inherit" href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a>. The tool adds its own tabs.</li>
+<li><b>Open Apps Script.</b> Choose Extensions, then Apps Script. Name the project something like Pebble Counter sync.</li>
+<li><b>Paste in the script.</b> Select everything in the editor, delete it, paste this in and save.<br><button class="b" id="g-cp" style="margin-top:6px" disabled>Copy script</button></li>
+<li><b>Run setup.</b> Pick <b>setup</b> in the menu beside Run, then click Run. The first time, Google asks for permission:<ul><li>Click Review permissions and choose your account.</li><li>Google warns that it hasn’t verified the app, which is expected for your own script. Click Advanced, then Go to Pebble Counter sync.</li><li>Click Allow. A Connect tab appears in the sheet, with your key in it.</li></ul></li>
+<li><b>Deploy it.</b> Click Deploy, then New deployment. Click the gear and choose Web app.<ul><li>Execute as: <b>Me</b>.</li><li>Who has access: <b>Anyone</b>. Your key keeps everyone else out. Some work accounts don’t offer Anyone, so use a personal Google account.</li><li>Click Deploy and copy the Web app URL, the one ending in <code>/exec</code>.</li></ul></li>
+<li><b>Paste that address into the Connect tab,</b> in the yellow box. A connection link appears below it.</li>
+<li><b>Open the link on each device,</b> or paste it into Save here.</li></ol>
+<h4>On an iPhone</h4><p>The Home Screen app keeps its own separate samples and settings. Open the app itself, tap Save, and paste the link there. Opening it in Safari connects only Safari.</p>`,
+					],
+				]),
+		[
+			'home',
+			'Adding it to your Home Screen',
+			`<ul class="hl"><li><b>iPhone:</b> open raiwet.ca/pebble-counter in Safari, tap Share, then Add to Home Screen.</li><li><b>Android:</b> open it in Chrome, tap the menu, then Add to Home screen.</li></ul><p>It then works without a connection. On an iPhone, removing the app can erase the samples saved in it, so sync or download them first.</p>`,
+		],
+		[
+			'keys',
+			'Keyboard shortcuts',
+			`<ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology.</li><li>Ctrl+Z undoes. Left and right arrows change samples.</li></ul>`,
+		],
+	];
+	function guide(to) {
+		const s = GD();
 		open(
-			`<div class="dh"><div><h2>How to use this</h2></div><button id="hx" aria-label="Close">×</button></div><div class="db" tabindex="-1">
-  <h3 style="margin-top:0">Count</h3><ul class="hl"><li>Tap the cell where the lithology and the shape meet. Each tap adds one pebble.</li><li>Made a mistake? Tap Undo, or choose −1 and tap the cell. Choose +1 again to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>
-  <p><b>Shapes:</b> ${SH.map((x, i) => x + ' ' + SN[i].toLowerCase()).join(', ')}.</p>
-  <h3>Move between samples</h3><ul class="hl"><li>Use the arrows. Tap the sample number between them to jump to any sample.</li><li>On the last sample the right arrow becomes a plus, which starts a new sample.</li></ul>
-  <h3>Sample numbers</h3><ul class="hl"><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import list adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li></ul>
-  <h3>Summary</h3><ul class="hl"><li>Totals across every sample, one lithology compared between samples, and what’s still to do.</li></ul>
-  <h3>Save</h3><ul class="hl"><li>Counts are kept on this device as you tap. Use Save, or Setup, to connect a Google Sheet, so your phone and laptop share samples, or to get an Excel file.</li><li>If two devices change the same sample before syncing, the newest version is kept.</li><li>Pull down from the top to refresh.</li></ul>
-  <h3>Keyboard</h3><ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology. Ctrl+Z undoes. Left and right arrows change samples.</li></ul>
-  </div><div class="df"><button class="b p" id="hc">Start counting</button></div>`,
+			`<div class="dh"><button id="gm" aria-label="Contents" aria-expanded="false" aria-controls="gt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div><h2>Guide</h2></div><button id="hx" aria-label="Close">×</button></div><div class="gw"><div id="gt" role="navigation" aria-label="Contents">${s.map((x) => `<button data-g="${x[0]}">${x[1]}</button>`).join('')}</div><div class="db" tabindex="-1">${s.map((x) => `<h3 id="gd-${x[0]}">${x[1]}</h3>${x[2]}`).join('')}</div></div>`,
 			1,
 		);
-		D.querySelector('.db').focus();
-		$('hx').onclick = shut;
-		$('hc').onclick = () => {
-			shut();
-			go('count');
+		D.classList.add('gu');
+		const B = D.querySelector('.db'),
+			T = $('gt'),
+			tg = (o) => {
+				o === undefined ? T.classList.toggle('o') : T.classList.toggle('o', o);
+				$('gm').setAttribute('aria-expanded', T.classList.contains('o'));
+			};
+		let pin = '';
+		const mark = (k) => T.querySelectorAll('button').forEach((b) => b.setAttribute('aria-current', b.dataset.g === k)),
+			at = (k) => {
+				pin = k;
+				mark(k);
+				B.scrollTop = $('gd-' + k).offsetTop - B.offsetTop - 14;
+			};
+		B.onscroll = () => {
+			if (pin) return;
+			let k = s[0][0];
+			for (const x of s) if ($('gd-' + x[0]).getBoundingClientRect().top <= B.getBoundingClientRect().top + 40) k = x[0];
+			mark(k);
 		};
+		for (const e of ['wheel', 'touchstart', 'keydown', 'pointerdown'])
+			B.addEventListener(
+				e,
+				() => {
+					pin = '';
+					tg(false);
+				},
+				{ passive: true },
+			);
+		$('gm').onclick = () => tg();
+		T.onclick = (e) => {
+			const k = e.target.dataset.g;
+			if (k) {
+				tg(false);
+				at(k);
+			}
+		};
+		$('hx').onclick = shut;
+		B.focus();
+		to ? at(to) : mark(s[0][0]);
+		if ($('g-cp'))
+			fetch(GSURL)
+				.then((x) => {
+					if (!x.ok) throw 0;
+					return x.text();
+				})
+				.then((t) => {
+					const c = t.replace("const TOOL = '';", "const TOOL = 'pebble-counter';"),
+						b = $('g-cp');
+					if (b) {
+						b.disabled = false;
+						b.onclick = async () => {
+							try {
+								await navigator.clipboard.writeText(c);
+								b.textContent = 'Copied';
+							} catch {
+								b.textContent = 'Copying was blocked';
+							}
+							setTimeout(() => (b.textContent = 'Copy script'), 3000);
+						};
+					}
+				})
+				.catch(() => {
+					if ($('g-cp')) $('g-cp').textContent = 'Go online to copy the script';
+				});
+	}
+	$('help').onclick = (e) => {
+		e.stopPropagation();
+		guide();
 	};
 	/* ---------- pull to refresh at the top, no bounce at the bottom ---------- */
 	{
 		const C = $('scr'),
 			P = $('ptr');
-		const hd = () => {
-			const on = C.scrollTop < C.querySelector('header').offsetHeight - 8;
-			if (document.documentElement.classList.contains('hd') === on) return;
-			document.documentElement.classList.toggle('hd', on);
-			const m = document.querySelector('meta[name=theme-color]');
-			if (m) m.content = getComputedStyle(document.body).backgroundColor;
-		};
-		C.addEventListener('scroll', hd, { passive: true });
-		hd();
 		let y0 = null,
 			x0,
 			pd = 0,

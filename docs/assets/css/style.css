@@ -175,11 +175,14 @@ body {
 	height: 100%;
 	overflow: hidden;
 	overscroll-behavior: none;
-	background: var(--bg);
-}
-html.hd,
-html.hd body {
 	background: var(--book);
+}
+#bot0 {
+	flex: none;
+	height: min(var(--sb), 22px);
+}
+#nav:not([hidden]) ~ #bot0 {
+	display: none;
 }
 #top0 {
 	flex: none;
@@ -317,6 +320,7 @@ nav [aria-current='page'] {
 }
 #ban p {
 	margin: 0;
+	flex: 1;
 }
 
 #meta {
@@ -1003,6 +1007,140 @@ dialog .row {
 dialog li {
 	margin-bottom: 4px;
 }
+.sg {
+	display: flex;
+	margin: 12px 0;
+}
+.sg button {
+	flex: 1;
+	max-width: 210px;
+	min-height: 44px;
+	border: 1px solid var(--dim);
+	margin-left: -1px;
+	background: var(--bg);
+	font-weight: 600;
+}
+.sg button:first-child {
+	border-radius: 4px 0 0 4px;
+}
+.sg button:last-child {
+	border-radius: 0 4px 4px 0;
+}
+.sg [aria-pressed='true'] {
+	background: var(--ink);
+	color: var(--bg);
+	border-color: var(--ink);
+}
+#dlg.gu {
+	height: calc(100dvh - 48px);
+}
+#gm {
+	width: 44px;
+	height: 44px;
+	margin: -6px 0 0 -10px;
+	font-size: 0;
+}
+#gm svg {
+	width: 22px;
+	height: 22px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.4;
+	stroke-linecap: round;
+}
+.gu .gw {
+	flex: 1;
+	min-height: 0;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+}
+.gu .db {
+	flex: 1;
+	padding-inline: 20px;
+}
+.gu .db h3 {
+	font:
+		700 22px/1.15 'Barlow Semi Condensed',
+		'Arial Narrow',
+		sans-serif;
+	margin: 28px 0 6px;
+	scroll-margin-top: 14px;
+}
+.gu .db h3:first-child {
+	margin-top: 0;
+}
+.gu .db h4 {
+	margin: 16px 0 4px;
+	font-size: 16px;
+}
+.gu .db li ul {
+	padding-left: 18px;
+	margin-top: 6px;
+}
+.gu code {
+	font:
+		14px ui-monospace,
+		Menlo,
+		Consolas,
+		monospace;
+	overflow-wrap: anywhere;
+}
+#gt {
+	display: none;
+	position: absolute;
+	inset: 0 0 auto;
+	z-index: 2;
+	background: var(--bg);
+	border-bottom: 2px solid var(--ink);
+	box-shadow: 0 14px 24px -8px #0006;
+	max-height: 80%;
+	overflow-y: auto;
+	padding: 6px 10px 10px;
+}
+#gt.o {
+	display: block;
+}
+#gt button {
+	display: block;
+	width: 100%;
+	border: 0;
+	background: transparent;
+	text-align: left;
+	min-height: 44px;
+	padding: 6px 10px;
+	border-radius: 4px;
+	font-weight: 500;
+}
+#gt [aria-current='true'] {
+	background: var(--tint);
+	font-weight: 600;
+}
+@media (min-width: 900px) {
+	#dlg.gu {
+		max-width: 940px;
+	}
+	#gm {
+		display: none;
+	}
+	.gu .gw {
+		flex-direction: row;
+	}
+	#gt {
+		display: block;
+		position: static;
+		flex: 0 0 240px;
+		max-height: none;
+		border: 0;
+		border-right: 1px solid var(--rule);
+		box-shadow: none;
+		padding: 12px 10px;
+	}
+	#gt button {
+		min-height: 38px;
+	}
+}
 dialog.lg {
 	padding: 0;
 	overflow: hidden;
@@ -1066,9 +1204,34 @@ dialog.lg[open] {
 .db dd {
 	margin: 2px 0 0;
 }
-.lk {
-	font-size: 17px;
-	margin: 0 0 16px;
+.ds {
+	background: var(--soft);
+	border-radius: 6px;
+	padding: 12px 14px 4px;
+}
+.db .ds h3,
+.db .yc {
+	font:
+		700 20px/1.15 'Barlow Semi Condensed',
+		'Arial Narrow',
+		sans-serif;
+	margin: 0;
+}
+.db .yc {
+	margin-top: 20px;
+}
+.ds p {
+	margin: 6px 0 0;
+}
+.mr {
+	border: 0;
+	background: transparent;
+	padding: 0;
+	min-height: 44px;
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	text-align: left;
 }
 .gd {
 	margin-top: 22px;
