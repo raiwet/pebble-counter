@@ -1,3 +1,5 @@
+// The pop-up for one lithology: its description, and the comment for this sample.
+
 const GRAIN_SIZES = ['Fine grained', 'Medium grained', 'Coarse grained'];
 // Clicking outside a pop-up closes it. A comment or a project's details are kept, the same as Save or Done.
 {

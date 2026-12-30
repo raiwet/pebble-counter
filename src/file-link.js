@@ -1,4 +1,5 @@
-/* ---------- file link (Chrome and Edge, when opened as a file or site of its own) ---------- */
+// Saving by itself to an Excel file on the computer (Chrome and Edge only), and the line in Setup that says how saving is going.
+
 let linkedFile = null,
 	filePermitted = false,
 	fileModified = 0,
@@ -14,21 +15,6 @@ function topWindow() {
 		return null;
 	}
 }
-const databaseRequest = (m, f) =>
-	new Promise((y, n) => {
-		const r = indexedDB.open('pebble-counter', 1);
-		r.onupgradeneeded = () => r.result.createObjectStore('h');
-		r.onerror = () => n(r.error);
-		r.onsuccess = () => {
-			try {
-				const q = f(r.result.transaction('h', m).objectStore('h'));
-				q.onsuccess = () => y(q.result);
-				q.onerror = () => n(q.error);
-			} catch (e) {
-				n(e);
-			}
-		};
-	});
 const hasUnsavedChanges = () => state.ch > state.saved && state.samples.some(isUsed);
 const saveSettingsKey = () => JSON.stringify([state.sh, sheetError, linkedFile?.name, filePermitted, fileError]);
 function renderStatus() {
@@ -80,7 +66,7 @@ async function saveNow() {
 	fileBusy = true;
 	renderStatus();
 	try {
-		await excelReady();
+		if (!(await excelReady())) throw new Error('no-excel');
 		const f = await linkedFile.getFile();
 		if (f.size && f.lastModified !== fileModified) {
 			await mergeWorkbook(await f.arrayBuffer());
@@ -99,7 +85,11 @@ async function saveNow() {
 		saveState();
 	} catch (e) {
 		console.warn(e);
-		fileError = !linkedFile ? '' : e.message === 'not-ours' ? 'That file is not a pebble workbook' : 'Close the file in Excel to save';
+		const why = { 'not-ours': 'That file is not a pebble workbook', 'no-excel': 'The Excel part did not load. Go online to save' };
+		fileError = !linkedFile
+			? ''
+			: why[e.message] ||
+				(e.name === 'NotFoundError' ? 'The file was moved or deleted. Connect it again' : 'Close the file in Excel to save');
 	}
 	fileBusy = false;
 	renderStatus();

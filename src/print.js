@@ -1,4 +1,5 @@
-/* ---------- print: a page of its own for each view ---------- */
+// Printing: each tab has a page layout of its own.
+
 const printHeader = (t, sub) =>
 	`<div class="ph">${$('ico').outerHTML.replace(' id="ico"', '')}<h1>${t}</h1><div><b>${escapeHtml(sub)}</b>Printed ${today()}</div></div>`;
 const percentText = (v, t) => (t ? Math.round((v / t) * 100) + '%' : '');

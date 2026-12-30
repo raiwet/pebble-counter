@@ -1,3 +1,5 @@
+// The Setup tab: projects and the lithology list.
+
 const editedProject = (e) => findProject(e.target.closest('.pe').querySelector('#dp').defaultValue);
 const projectFieldHandlers = {
 	prefix(e) {
@@ -57,6 +59,7 @@ $('plist').onclick = (e) => {
 	if (e.target.closest('.wx') || (matchMedia('(pointer:coarse)').matches && e.target.closest('.pr1'))) toggleProjectRow(e);
 };
 $('ver').textContent = 'Version ' + VERSION;
+$('ver').href = CHANGES_URL;
 function renderSetup() {
 	renderProjectList();
 	renderSaveSettings();

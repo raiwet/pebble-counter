@@ -1,4 +1,5 @@
-/* ---------- counting ---------- */
+// The Count tab: the table of lithologies and shapes, adding and undoing pebbles, searching and the keyboard.
+
 // on screen, the cell flashes; a short message is only for a change you couldn't see, and for Undo
 // the fullest cell in the sample sets the top of the scale, but not until it holds 8, so the first few pebbles stay faint
 const heatScale = (s) => {

@@ -1,4 +1,6 @@
-/* two ways in: the claude.ai connector (inside Claude) or a small script on the sheet (own site or file) */
+// The same Sheet, reached through Claude's own Google connection. Only used when the tool runs as an artifact inside
+// Claude, never on a website. A copy that will never run there can do without this file: remove it, and every use of inClaude.
+
 const deepFind = (o, k, d = 0) => {
 	if (o == null || typeof o !== 'object' || d > 5) return;
 	if (o[k] !== undefined) return o[k];
@@ -14,7 +16,10 @@ async function callClaudeTool(sv, t, i) {
 		claudeMcp = null;
 		throw Object.assign(Error('no-mcp'), { code: 'no_mcp' });
 	}
-	const x = await claudeMcp.callTool(sv, t, i);
+	const late = new Promise((_, failed) =>
+		setTimeout(() => failed(Object.assign(new Error('late'), { name: 'TimeoutError' })), SYNC_PATIENCE),
+	);
+	const x = await Promise.race([claudeMcp.callTool(sv, t, i), late]);
 	let p = x?.payload;
 	if (p == null || typeof p === 'string') {
 		const s = p ?? x?.content?.find((c) => c.text)?.text;

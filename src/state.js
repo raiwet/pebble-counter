@@ -1,13 +1,13 @@
+// What the tool knows, and the questions everything else asks of it: which sample is open, which are showing, how
+// many pebbles. What's in state is described at the top of storage.js.
+
 const SHAPE_CODES = ['ANG', 'S-A', 'S-R', 'RND', 'W-R'],
 	SHAPE_NAMES = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
-const STORAGE_KEY = 'pebble-counter-v1',
-	newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const VERSION = '0.18'; // shown in Setup; CHANGELOG.md says what each one changed
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const today = () => {
 	const d = new Date();
 	return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 };
-const DEFAULT_PROJECT = 'Recon Till Sampling Proj.';
 const newSample = (o) => ({
 	uid: newId(),
 	no: '',
@@ -69,74 +69,8 @@ const tidyLithologies = (a, ss) => {
 	});
 	return a;
 };
-const readLocal = () => {
-	try {
-		return JSON.parse(localStorage.getItem(STORAGE_KEY));
-	} catch {
-		return null;
-	}
-};
-let notKeptWarnings = 0;
-const upgradeState = (s) => {
-	if (Array.isArray(s.del)) s.del = Object.fromEntries(s.del.map((x) => [x, Date.now()]));
-	s.del ||= {};
-	s.sort ||= 'form';
-	s.lu ??= 0;
-	s.at ||= {};
-	if (!s.projects) {
-		// from before there were projects: the old settings go to the default project, and every name in use becomes one
-		const dp = s.dp ?? DEFAULT_PROJECT,
-			low = (x) => x.toLowerCase();
-		s.projects = [];
-		s.samples.forEach((x) => {
-			x.project = (x.project || '').trim() || dp || NO_PROJECT;
-		});
-		for (const n of new Set([dp || NO_PROJECT, ...s.samples.map((x) => x.project)]))
-			if (!s.projects.some((q) => low(q.name) === low(n)))
-				s.projects.push(
-					newProjectRecord(n, { target: s.target ?? 100, u: Date.now(), ...(n === dp ? { prefix: s.prefix || '', by: s.db || '' } : {}) }),
-				);
-		const c = s.samples.find((x) => x.uid === s.cur) || s.samples[0];
-		s.cp = s.projects.find((q) => low(q.name) === low(c.project)).name;
-		s.sc = [s.cp];
-		s.samples.forEach((x) => (x.project = s.projects.find((q) => low(q.name) === low(x.project)).name));
-		for (const k of ['dp', 'db', 'prefix', 'target']) delete s[k];
-	}
-	s.lith = tidyLithologies(s.lith, s.samples);
-	delete s.later;
-	return s;
-};
-let databaseTimer,
-	databaseSaves = 0;
-const saveState = () => {
-	state.t = Date.now();
-	let ok = true;
-	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-	} catch {
-		ok = false;
-	}
-	clearTimeout(databaseTimer);
-	databaseTimer = setTimeout(
-		() =>
-			databaseRequest('readwrite', (s) => s.put(JSON.stringify(state), 's')).then(
-				() => {
-					if (!databaseSaves++) navigator.storage?.persist?.().catch(() => {});
-				},
-				() => {
-					if (!ok && !notKeptWarnings++) warnNotKept();
-				},
-			),
-		250,
-	);
-};
-const warnNotKept = () => {
-	{
-		toast('This browser is not keeping counts between visits. Save before you close the page.');
-	}
-};
 const currentSample = () => state.samples.find((s) => s.uid === state.cur) || state.samples[0];
-/* projects: S.cp takes new samples; S.sc is what is showing, a list of names or null for all that aren't archived */
+// A project by its name, whatever its capitals
 const findProject = (n) =>
 	state.projects.find(
 		(q) =>

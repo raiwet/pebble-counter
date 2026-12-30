@@ -1,3 +1,5 @@
+// Coordinates: reading them however they were typed, and turning them into latitude and longitude for the map.
+
 /* coordinates, kept as they were typed: x is easting or longitude, y is northing or latitude, z is the UTM zone (blank for latitude and longitude), d the datum */
 const DATUMS = ['NAD83', 'WGS84', 'NAD27'],
 	parseCoordinate = (v) => {

@@ -1676,3 +1676,138 @@ test('a message keeps its button beside the words, however long', async ({ page 
 		await expect(page.locator('#toast')).toBeHidden();
 	}
 });
+
+test('app.js is what src/ makes', async () => {
+	const { build } = await import('../tools/build.mjs');
+	const { readFile } = await import('node:fs/promises');
+	expect(await readFile('../docs/assets/js/app.js', 'utf8'), 'run: node tools/build.mjs').toBe(build());
+});
+
+test('open in two tabs, each keeps what the other does', async ({ page, context }) => {
+	await open(page);
+	await page.fill('#f-no', 'T-1');
+	await tap(page, 'Granite', 'Rounded');
+	const second = await context.newPage();
+	await open(second);
+	await second.click('#sda');
+	await second.fill('#f-no', 'T-2');
+	await tap(second, 'Diorite', 'Rounded');
+	await tap(page, 'Granite', 'Rounded');  // the first tab saves again
+	await expect(page.locator('.sr')).toHaveCount(2);
+	const all = [['T-1', { L8: [0, 0, 0, 2, 0] }, {}], ['T-2', { L2: [0, 0, 0, 1, 0] }, {}]];
+	await expect.poll(() => samples(second)).toEqual(all);
+	await second.click('.sr:has-text("T-1")');  // a deletion reaches the other one too, and stays deleted
+	await second.click('#sdel');
+	await second.click('#dy');
+	await expect(page.locator('.sr')).toHaveCount(1);
+	await page.click('.sr:has-text("T-2")');
+	await tap(page, 'Granite', 'Rounded');
+	await second.reload();
+	expect((await samples(second)).map(s => s[0])).toEqual(['T-2']);
+	expect((await samples(second))[0][1]).toEqual({ L2: [0, 0, 0, 1, 0], L8: [0, 0, 0, 1, 0] });
+});
+
+test('two tabs that save at the same moment lose nothing', async ({ page, context }) => {
+	await open(page);
+	await page.fill('#f-no', 'S-1');
+	const second = await context.newPage();
+	await open(second);
+	await second.click('#sda');
+	await second.fill('#f-no', 'S-2');
+	const go = (p, l) => p.evaluate(async l => { for (let i = 0; i < 12; i++) { document.querySelector(`button[aria-label^="${l}, Rounded,"]`).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await new Promise(r => setTimeout(r, 7)); } }, l);
+	const before = await samples(page);
+	expect(before.map(s => s[0])).toEqual(['S-1', 'S-2']);
+	await page.bringToFront();
+	for (let i = 0; i < 5; i++) await Promise.all([tap(page, 'Granite', 'Rounded'), second.evaluate(() => { document.activeElement?.blur(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z' })); })]);
+	await expect.poll(async () => (await samples(page)).find(s => s[0] === 'S-1')?.[1].L8?.[3]).toBe(5);
+	expect((await samples(page)).map(s => s[0])).toEqual(['S-1', 'S-2']);
+});
+
+test('damaged data can’t stop it from opening', async ({ page, context }) => {
+	await open(page);
+	await page.fill('#f-no', 'D-1');
+	await tap(page, 'Granite', 'Rounded');
+	await page.waitForTimeout(500);
+	const spoil = change => page.evaluate(([k, change]) => { const s = JSON.parse(localStorage.getItem(k)); s.t = Date.now() + 1e6; new Function('s', change)(s); localStorage.setItem(k, JSON.stringify(s)); }, [KEY, change]);
+	// parts of the wrong kind: the good samples stay
+	await spoil('s.samples.push(null, { uid: "bad", no: 7, project: s.cp, c: { L8: "x", L2: [1, -4, "2"] }, n: null, geo: { x: "?" }, date: "soon" }); s.projects.push({}, null); s.sc = 5; s.lith.push({ name: "No id" }); s.del = null');
+	await page.reload();
+	await page.waitForSelector('.lr');
+	await expect(page.locator('.sr')).toHaveCount(2);
+	await page.fill('#f-by', 'Me');  // it saves again, now without the damage
+	expect(await samples(page)).toEqual(expect.arrayContaining([['D-1', { L8: [0, 0, 0, 1, 0] }, {}]]));
+	expect((await samples(page)).find(s => s[0] === '7')?.[1].L2).toEqual([1, 0, 2, 0, 0]);
+	// one copy unreadable: the other one is used
+	await page.waitForTimeout(500);
+	await page.evaluate(k => localStorage.setItem(k, '{"samples":[{"no":'), KEY);
+	await page.reload();
+	await page.waitForSelector('.lr');
+	await expect.poll(() => page.evaluate(() => document.querySelectorAll('.sr').length)).toBe(2);
+	// both: it says so, and gives back what was there
+	const other = await context.newPage();
+	await other.addInitScript(k => { if (!sessionStorage.getItem('done')) { sessionStorage.setItem('done', 1); localStorage.setItem(k, 'not samples at all'); indexedDB.deleteDatabase('pebble-counter'); } }, KEY);
+	await page.close();
+	await other.goto('./');
+	await expect(other.locator('#dlg h2')).toContainText('couldn’t be opened');
+	const { readFile } = await import('node:fs/promises');
+	const [file] = await Promise.all([other.waitForEvent('download'), other.click('#dmg')]);
+	expect(await readFile(await file.path(), 'utf8')).toBe('not samples at all');
+	await other.click('.dx');
+	await other.fill('#f-no', 'After');
+	await tap(other, 'Granite', 'Rounded');
+	expect((await samples(other)).map(s => s[0])).toEqual(['After']);
+});
+
+test('an unexpected error says the counts are safe, and if it can’t start, it gives them back', async ({ browser }) => {
+	const c = await browser.newContext({ baseURL: test.info().project.use.baseURL, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
+	const page = await c.newPage();
+	await open(page);
+	await page.fill('#f-no', 'E-1');
+	await tap(page, 'Granite', 'Rounded');
+	await page.waitForTimeout(800);
+	await page.evaluate(() => { setTimeout(() => { throw new Error('made up for the test'); }); });
+	await expect(page.locator('#toast')).toContainText('Your counts are saved');
+	await page.click('#toast button');
+	await expect(page.locator('#toast')).toContainText('Copied');
+	const copied = await page.evaluate(() => navigator.clipboard.readText());
+	expect(copied).toContain('made up for the test');
+	expect(copied).toContain('Pebble counter 1.');
+	await page.route('**/lithologies.js', r => r.fulfill({ contentType: 'text/javascript', body: '' }));  // half the page missing
+	await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); });
+	await page.reload();
+	await expect(page.locator('#rescue')).toContainText('couldn’t start');
+	const { readFile } = await import('node:fs/promises');
+	const [file] = await Promise.all([page.waitForEvent('download'), page.click('#rs2')]);
+	expect(JSON.parse(await readFile(await file.path(), 'utf8')).samples[0].no).toBe('E-1');
+	await c.close();
+});
+
+test('a sync that never answers lets go, and text that looks like a formula stays text', async ({ page, device }) => {
+	await sheet.reset();
+	const key = await sheet.key();
+	await connect(page, key);
+	await page.click('nav [data-v=count]');
+	await page.fill('#f-no', 'F-1');
+	await page.fill('#f-remarks', '=10 clasts');
+	await tap(page, 'Granite', 'Rounded');
+	await syncNow(page);
+	expect(JSON.stringify(await table('Samples'))).toContain('" =10 clasts"');
+	const other = await device();
+	await connect(other, key);
+	expect((await state(other)).samples.find(s => s.no === 'F-1').remarks.trim()).toBe('=10 clasts');
+	await page.click('#dlc');
+	const { readFile } = await import('node:fs/promises');
+	const [file] = await Promise.all([page.waitForEvent('download'), page.click('#p1')]);
+	expect(await readFile(await file.path(), 'utf8')).not.toMatch(/,=/);
+	await page.addInitScript(() => { const wait = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = ms => wait(ms > 60000 ? 300 : ms); });
+	await page.route('https://script.google.com/**', () => {});  // no answer, ever
+	await page.goto('./');
+	await expect(page.locator('#xls')).toContainText('Google took too long');
+});
+
+test('a wrong date in a workbook doesn’t stop the rest', async ({ page }) => {
+	await open(page);
+	await page.setInputFiles('#lf', { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from('Sample,Date\nW-1,2026-13-45\nW-2,2026-07-02\nW-3,soon 9\n') });
+	await page.click('#ia');
+	expect((await state(page)).samples.map(s => [s.no, s.coll])).toEqual([['W-1', ''], ['W-2', '2026-07-02'], ['W-3', '']]);
+});

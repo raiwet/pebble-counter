@@ -523,17 +523,6 @@ header .w h1 {
 	white-space: nowrap;
 	text-decoration: none;
 }
-.pjr .pen {
-	min-height: 44px;
-	width: 44px;
-	padding: 0;
-	text-align: center;
-}
-.pjr .pen .pi {
-	margin: 0;
-	width: 20px;
-	height: 20px;
-}
 #plist {
 	border-top: 1px solid var(--rule);
 	margin: 10px 0 14px;
@@ -3938,8 +3927,7 @@ textarea.code {
 		gap: 12pt;
 		padding: 10pt 0 11pt;
 	}
-	.pf span,
-	.pk4 span {
+	.pf span {
 		display: block;
 		font-size: 8.5pt;
 		color: var(--dim);
@@ -4090,10 +4078,6 @@ textarea.code {
 		margin: 0;
 		overflow-wrap: anywhere;
 	}
-	.pw {
-		height: 44pt;
-		border-bottom: 0.5pt solid var(--rule);
-	}
 	#print .bar {
 		font-size: 9.5pt;
 		margin-bottom: 3pt !important;
@@ -4153,4 +4137,15 @@ textarea.code {
 	.psl .r {
 		text-align: right;
 	}
+}
+/* what shows if the tool can't start (src/errors.js) */
+#rescue {
+	max-width: 640px;
+	margin: 0 auto;
+	padding: 32px 20px;
+	overflow-y: auto;
+}
+#rescue pre {
+	overflow-x: auto;
+	font-size: 13px;
 }

@@ -1,4 +1,5 @@
-/* ---------- guide ---------- */
+// The Guide. Its words are all here.
+
 const guideSections = () => [
 	[
 		'count',
@@ -58,7 +59,7 @@ const guideSections = () => [
 				[
 					'g-setup',
 					'Setting up your Google Sheet',
-					`<p>Do this once, on a computer. It takes about five minutes. Your other devices then only need the connection link.</p><p>It’s the same script as the other tools at raiwet.ca, but give this one a sheet of its own.</p>
+					`<p>Do this once, on a computer. It takes about five minutes. Your other devices then only need the connection link.</p><p>Give this tool a sheet of its own, not one that another tool uses.</p>
 <ol class="hl"><li><b>Open the sheet.</b> Use an existing one for pebble counts, or make one at <a style="color:inherit" href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a>. The tool adds its own tabs.</li>
 <li><b>Open Apps Script.</b> Choose Extensions, then Apps Script. Name the project something like Pebble Counter sync.</li>
 <li><b>Paste in the script.</b> Select everything in the editor, delete it, paste this in and save.<br><button class="b" id="g-cp" style="margin-top:6px" disabled>Copy script</button></li>
@@ -72,7 +73,7 @@ const guideSections = () => [
 	[
 		'home',
 		'Adding it to your Home Screen',
-		`<ul class="hl"><li><b>iPhone:</b> open raiwet.ca/pebble-counter in Safari, tap Share, then Add to Home Screen.</li><li><b>Android:</b> open it in Chrome, tap the menu, then Add to Home screen.</li></ul><p>It then works without a connection. On an iPhone, removing the app can erase the samples saved in it, so sync or download them first.</p>`,
+		`<ul class="hl"><li><b>iPhone:</b> open ${shortUrl} in Safari, tap Share, then Add to Home Screen.</li><li><b>Android:</b> open it in Chrome, tap the menu, then Add to Home screen.</li></ul><p>It then works without a connection. On an iPhone, removing the app can erase the samples saved in it, so sync or download them first.</p>`,
 	],
 	[
 		'keys',
@@ -132,7 +133,7 @@ function openGuide(to) {
 	B.focus();
 	to ? at(to) : mark(s[0][0]);
 	if ($('g-cp'))
-		fetch(SHEET_SCRIPT_URL)
+		fetch(sheetScriptUrl())
 			.then((x) => {
 				if (!x.ok) throw 0;
 				return x.text();

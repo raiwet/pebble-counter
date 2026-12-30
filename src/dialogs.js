@@ -1,3 +1,5 @@
+// Pop-ups, and the date boxes with their calendar.
+
 const setDate = (k, v) => {
 	const s = currentSample();
 	if (s[k] !== v) {

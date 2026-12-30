@@ -1,4 +1,5 @@
-/* ---------- moving between samples ---------- */
+// Getting from sample to sample: the list on the left on a computer, and the bar at the bottom on a phone.
+
 const sampleRow = (s, before, many, on) => {
 	const t = pebbleTotal(s),
 		T = targetOf(s);

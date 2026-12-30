@@ -1,3 +1,5 @@
+// Switching tabs, refreshing, remembering where you were, and starting up. This goes last.
+
 function showView(v) {
 	$('pjn').textContent = scopeName();
 	currentView = v;
@@ -169,14 +171,9 @@ addEventListener('pagehide', savePlace);
 document.addEventListener('visibilitychange', () => {
 	if (document.hidden) savePlace();
 });
-async function startTool(d) {
-	let a = readLocal(),
-		b = null;
-	try {
-		const t = await Promise.race([databaseRequest('readonly', (s) => s.get('s')), new Promise((r) => setTimeout(r, 1500))]);
-		b = t ? JSON.parse(t) : null;
-	} catch {}
-	state = upgradeState((b && (!a || (b.t || 0) > (a.t || 0)) ? b : a) || (d?.lith ? d : null) || freshState());
+async function startTool(fallback) {
+	const damaged = await openSaved(fallback);
+	settleState();
 	placePanels();
 	setStep(1);
 	showView('count');
@@ -203,7 +200,11 @@ async function startTool(d) {
 		new Promise((r) => setTimeout(r, 700)),
 	]);
 	document.documentElement.classList.add('ready');
+	hasStarted = true;
+	if (damaged) sayDamaged(damaged);
 	offerConnectionLink();
 }
+// Inside Claude the page can be swapped for a new version while it's open, and this carries the samples over
 window.claude?.hot?.snapshot(() => state);
-window.claude?.hot?.ready ? window.claude.hot.ready(startTool) : startTool(window.claude?.hot?.data);
+if (window.claude?.hot?.ready) window.claude.hot.ready(startTool);
+else startTool(window.claude?.hot?.data);

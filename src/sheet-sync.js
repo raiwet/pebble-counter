@@ -1,4 +1,5 @@
-/* ---------- Google Sheet: read, merge newest edit of each sample, write back only if something differs ---------- */
+// The Google Sheet: read it, merge in the newest edit of each sample, and write back only what differs.
+
 const SHEET_TABS = { Samples: 'Q5000', Counts: 'N20000', Lithologies: 'J300', Sync: 'D2000' },
 	ARCHIVE_TABS = { 'Archived counts': 'N20000', 'Archived samples': 'Q5000' },
 	inClaude = !!window.claude?.use,
@@ -19,6 +20,7 @@ const SHEET_TABS = { Samples: 'Q5000', Counts: 'N20000', Lithologies: 'J300', Sy
 	],
 	COUNT_HEADERS = ['Sample ID', 'Sample no.', 'Lithology', ...SHAPE_CODES, 'Total', 'Comments', 'Lithology ID', 'Project'],
 	LITH_HEADERS = ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Notes'];
+const SYNC_PATIENCE = 90000; // ms. Google's scripts can be slow, but one that never answers mustn't block the next sync
 let sheetBusy = false,
 	sheetError = '',
 	sheetTimer,
@@ -28,6 +30,8 @@ const tableRows = (v) => {
 	const [h = [], ...o] = v || [];
 	return o.filter((x) => x.some((y) => y !== '')).map((x) => (k) => x[h.indexOf(h.includes(k) ? k : OLD_HEADERS[k])] ?? '');
 };
+// A cell that starts with = becomes a formula in a Sheet, and comes back as its answer or an error. A space in front stops that.
+const plain = (v) => (/^=/.test(v || '') ? ' ' + v : v || '');
 function buildTables(arch) {
 	const all = state.samples.filter(isUsed),
 		ss = all.filter((s) => !isArchivedSample(s)),
@@ -39,20 +43,29 @@ function buildTables(arch) {
 			...ss.flatMap((s) =>
 				state.lith
 					.filter((l) => sumCounts(s.c[l.id]) || s.n[l.id])
-					.map((l) => [s.uid, s.no, l.name, ...(s.c[l.id] || [0, 0, 0, 0, 0]), sumCounts(s.c[l.id]), s.n[l.id] || '', l.id, s.project]),
+					.map((l) => [
+						s.uid,
+						plain(s.no),
+						l.name,
+						...(s.c[l.id] || [0, 0, 0, 0, 0]),
+						sumCounts(s.c[l.id]),
+						plain(s.n[l.id]),
+						l.id,
+						s.project,
+					]),
 			),
 		],
 		sms = (ss) => [
 			SAMPLE_HEADERS,
 			...ss.map((s) => [
 				s.uid,
-				s.no,
+				plain(s.no),
 				s.project,
 				s.date,
-				s.by,
+				plain(s.by),
 				pebbleTotal(s),
 				...SHAPE_CODES.map((_, k) => by(s, k)),
-				s.remarks,
+				plain(s.remarks),
 				String(s.u),
 				s.geo?.x || '',
 				s.geo?.y || '',
@@ -67,10 +80,13 @@ function buildTables(arch) {
 			['Sample no.', 'Total', ...li.map((l) => l.name), 'Project'],
 			...ss.map((s) => {
 				const t = pebbleTotal(s);
-				return [s.no, t, ...li.map((l) => (t ? Math.round((sumCounts(s.c[l.id]) / t) * 1e4) / 1e4 : 0)), s.project];
+				return [plain(s.no), t, ...li.map((l) => (t ? Math.round((sumCounts(s.c[l.id]) / t) * 1e4) / 1e4 : 0)), s.project];
 			}),
 		],
-		Lithologies: [LITH_HEADERS, ...state.lith.map((l) => [l.id, l.code || '', l.name || '', l.ask || '', l.off ? 'yes' : '', l.tip || ''])],
+		Lithologies: [
+			LITH_HEADERS,
+			...state.lith.map((l) => [l.id, l.code || '', l.name || '', plain(l.ask), l.off ? 'yes' : '', plain(l.tip)]),
+		],
 		Sync: [
 			['Kind', 'Key', 'Value'],
 			['set', 'lithologies', String(state.lu)],
@@ -262,11 +278,12 @@ function redrawView() {
 		renderCount();
 	}
 }
-/* The shared sheet script (raiwet.ca/projects): send only the records that changed, matched by their first column */
+/* The script on the Sheet (SHEET_SCRIPT): send only the records that changed, matched by their first column */
 const scriptSheet = {
 	async call(b) {
 		const x = await fetch(state.sh.url, {
 			method: 'POST',
+			signal: AbortSignal.timeout?.(SYNC_PATIENCE),
 			body: JSON.stringify({ key: state.sh.key, now: new Date().toISOString(), ...b }),
 		});
 		let j;
@@ -345,6 +362,7 @@ const syncErrorText = (e) =>
 		key: 'The key is wrong',
 		page: 'That address is not the script. Check it ends in /exec and access is Anyone',
 	})[e.code] ||
+	(e.name === 'TimeoutError' ? 'Google took too long, will retry' : '') ||
 	(!navigator.onLine || e instanceof TypeError
 		? 'Offline, will sync later'
 		: /denied|authz|consent|permission/i.test(e.code + e.message)
@@ -440,8 +458,11 @@ document.addEventListener('visibilitychange', syncIfVisible);
 addEventListener('online', syncIfVisible);
 setInterval(syncIfVisible, 60000);
 /* a connection link from the sheet's Connect tab: …/pebble-counter/#connect=<id>.<key> */
-const SHEET_SCRIPT_PATH = '/projects/assets/js/2026-12-25-2/sheet-script.gs',
-	SHEET_SCRIPT_URL = /^(localhost|raiwet\.ca)$/.test(location.hostname) ? SHEET_SCRIPT_PATH : 'https://raiwet.ca' + SHEET_SCRIPT_PATH;
+// Where to copy the Sheet's script from. On your own computer, that's the test server's copy.
+const sheetScriptUrl = () => {
+	const u = new URL(SHEET_SCRIPT, location.href);
+	return location.hostname === 'localhost' ? u.pathname : u.href;
+};
 const parseConnectionLink = (t) => {
 	const m = String(t).match(/#connect=([\w-]+)\.([\w-]+)\s*$/);
 	return m && { url: `https://script.google.com/macros/s/${m[1]}/exec`, key: m[2] };

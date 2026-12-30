@@ -1,3 +1,5 @@
+// The map in Summary: a dot for each sample, sized and shaded by its share of one lithology.
+
 let mapLithId = '';
 /* ---------- map: a dot for each sample, by its share of one lithology ---------- */
 const MAP_BACKGROUNDS = {

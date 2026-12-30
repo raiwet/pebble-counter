@@ -2,6 +2,20 @@
 
 The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
 
+## 1.0 (2026-12-30)
+
+The first complete version. What's new is mostly out of sight:
+
+- The tool can be open in several tabs at once, and each keeps what the others do. Before, the tab that saved last could undo the rest.
+- Damaged data on a device no longer stops the tool from opening. It uses the other copy it keeps, or gives you the damaged one to download.
+- If something goes wrong, it says so, says the counts are safe, and has details to pass on.
+- A sync that never gets an answer lets go after a minute and a half and tries again.
+- Text that starts with = stays text in the Google Sheet and in CSV files.
+- A date that can't be read is left blank rather than stopping an import.
+- The code is in src/, split by topic with readable names, and HANDOVER.md explains how to run a copy of the tool somewhere else.
+
+Since 0.18: pop-ups opened from the project menu go back to it, reloading comes back to where you were, the sample pop-up on a phone matches the list on a computer, and links to the tool have a picture.
+
 ## 0.18 (2026-12-30)
 
 - A sample can be deleted from the Count page, with the trash can below Mark as completed. The next sample then opens.

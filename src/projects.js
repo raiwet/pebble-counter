@@ -1,3 +1,5 @@
+// The project menu, and making, archiving and deleting projects.
+
 /* a list of projects to tick, used by archive, delete and export */
 const projectTicks = (list, on) =>
 		`<div id="ckl">${list.map((q) => `<label class="ck"><input type="checkbox" data-k="${escapeHtml(q.name)}" ${on(q) ? 'checked' : ''}><span><b>${escapeHtml(q.name)}</b><span class="dim">${projectSummary(q)}${q.archived ? ', archived' : ''}</span></span></label>`).join('')}</div>`,

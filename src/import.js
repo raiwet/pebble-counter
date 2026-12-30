@@ -1,4 +1,5 @@
-/* list import: paste, type a range, pick or drop a file */
+// Adding samples from pasted text, a range, or an Excel, CSV or text file.
+
 const expandRange = (t) =>
 	t
 		.split(/\r?\n/)
@@ -284,8 +285,7 @@ function openImport(text = '', rows, from = '', into = state.cp) {
 }
 let importProjectName;
 async function downloadImportTemplate() {
-	await excelReady();
-	if (!window.ExcelJS) return toast('The Excel part did not load. Go online and reopen the tool.');
+	if (!(await excelReady())) return toast('The Excel part did not load. Go online and reopen the tool.');
 	const wb = new ExcelJS.Workbook(),
 		a = wb.addWorksheet('Samples to import'),
 		b = wb.addWorksheet('How to fill it in'),
@@ -335,7 +335,7 @@ async function importFile(f) {
 	importProjectName = '';
 	try {
 		if (/\.xls[xm]$/i.test(f.name)) {
-			await excelReady();
+			if (!(await excelReady())) return toast('The Excel part did not load. Go online and try again.');
 			const buf = await f.arrayBuffer(),
 				wb = new ExcelJS.Workbook();
 			await wb.xlsx.load(buf);

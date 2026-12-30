@@ -1,10 +1,9 @@
 {
-	"id": "/pebble-counter/",
 	"name": "Pebble counter",
 	"short_name": "Pebbles",
 	"description": "Count till sample pebbles by lithology and shape.",
-	"start_url": "/pebble-counter/",
-	"scope": "/pebble-counter/",
+	"start_url": "./",
+	"scope": "./",
 	"display": "standalone",
 	"background_color": "#ffffff",
 	"theme_color": "#ffffff",

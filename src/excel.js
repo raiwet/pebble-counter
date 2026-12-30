@@ -1,3 +1,6 @@
+// Excel and CSV files: making them, and merging one back in. In the workbook, Samples and Counts are the data and the
+// other sheets are formulas on top of them.
+
 function openExport() {
 	const w = projectsAZ().filter((q) => samplesInProject(q.name).some(isUsed)),
 		of = (x) => orderedSamples(x.name).filter(isUsed),
@@ -309,7 +312,7 @@ const importWorkbook = async (buf) => {
 };
 async function mergeWorkbook(buf) {
 	completedIds = undefined; // merge a workbook in: newest edit of each sample wins, ties go to the file
-	await excelReady();
+	if (!(await excelReady())) throw new Error('no-excel');
 	const wb = new ExcelJS.Workbook();
 	await wb.xlsx.load(buf);
 	const a = wb.getWorksheet('Samples'),
@@ -363,12 +366,13 @@ function mergeSamples(a, b, c, all) {
 		if (q) inn.at(-1).geo = q;
 		inn.at(-1).all = completedIds === undefined ? g('All counted') === 'yes' : completedIds ? completedIds.has(id) : null;
 	});
+	const byId = new Map(inn.map((x) => [x.uid, x]));
 	b.forEach((g) => {
 		const no = String(g('Sample no.')).trim(),
 			id = String(g('Sample ID')),
 			name = String(g('Lithology')).trim();
 		if (!name) return;
-		const s = inn.find((x) => (id ? x.uid === id : x.no === no));
+		const s = id ? byId.get(id) : inn.find((x) => x.no === no);
 		if (!s) return;
 		let l = state.lith.find((x) => x.name.toLowerCase() === name.toLowerCase()) || findLithology(String(g('Lithology ID')));
 		if (!l) {
@@ -411,11 +415,19 @@ function mergeSamples(a, b, c, all) {
 	saveState();
 	return n;
 }
-// ExcelJS is big, so it loads after the page: wait for it when it's needed
-const excelReady = () =>
-	window.ExcelJS || document.readyState === 'complete'
-		? Promise.resolve()
-		: new Promise((r) => addEventListener('load', r, { once: true }));
+// ExcelJS is big, so it loads after the page. Waits for it, and asks for it again if it didn't arrive. True once it's there.
+async function excelReady() {
+	if (!window.ExcelJS && document.readyState !== 'complete') await new Promise((r) => addEventListener('load', r, { once: true }));
+	const tag = document.querySelector('script[src*="exceljs"]');
+	if (!window.ExcelJS && tag)
+		await new Promise((r) => {
+			const again = document.createElement('script');
+			again.src = tag.src;
+			again.onload = again.onerror = r;
+			document.head.append(again);
+		});
+	return !!window.ExcelJS;
+}
 const workbookName = () => 'Pebble counts.xlsx';
 async function saveWorkbookFile(wb, fn) {
 	return saveFile(
@@ -447,14 +459,14 @@ async function saveFile(b, fn) {
 	}
 }
 async function downloadWorkbook(ss, fn) {
-	await excelReady();
-	if (!window.ExcelJS) return toast('The Excel part did not load. Go online and reopen the tool.');
+	if (!(await excelReady())) return toast('The Excel part did not load. Go online and reopen the tool.');
 	return saveWorkbookFile(buildWorkbook(ss), fn);
 }
 // CSV: a row for each lithology in each sample, so one sample and all of them look the same
 const buildCsv = (ss) => {
 	const q = (v) => {
 			v = String(v ?? '');
+			if (/^[=+\-@\t]/.test(v) && isNaN(v)) v = "'" + v; // Excel would run it as a formula
 			return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 		},
 		o = [

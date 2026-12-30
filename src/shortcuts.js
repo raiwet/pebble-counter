@@ -1,3 +1,5 @@
+// The list of keyboard and mouse shortcuts.
+
 const shortcutList = (v) => {
 	const a = signKey(stepSize),
 		b = signKey(-stepSize),

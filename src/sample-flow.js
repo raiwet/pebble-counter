@@ -1,3 +1,5 @@
+// Starting, checking, completing and numbering samples.
+
 function nextSampleNumber() {
 	const pre = currentProject().prefix || '',
 		pool = samplesInProject(state.cp);

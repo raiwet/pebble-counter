@@ -1,3 +1,5 @@
+// The Summary tab.
+
 // projects side by side, as shares, with a warning when they may not be comparable
 function compareProjects(q, ss, li, f, pc) {
 	const d = q.map((x) => {

@@ -2,13 +2,31 @@
 {
 // ─── src/settings.js ──────────────────────────────────────────────────────────────────────────────────
 
-// Everything that ties the tool to where it lives. A copy of it somewhere else changes these
-// (tools/make-standalone.mjs does it for you) and nothing else in src/.
+// Everything that ties the tool to where it lives. A copy of it somewhere else changes these and nothing
+// else in src/. tools/make-standalone.mjs does that for you (see HANDOVER.md).
+
+// Shown in Setup. CHANGELOG.md says what each one changed, and a test checks that the two match.
+const VERSION = '1.0';
+
+// Where the tool is, ending in a slash. Used in the connection link and the Guide.
+const TOOL_URL = 'https://raiwet.ca/pebble-counter/';
+
+// What the version number in Setup links to
+const CHANGES_URL = 'https://github.com/raiwet/pebble-counter/blob/main/CHANGELOG.md';
+
+// The script a Google Sheet runs. It's shared with the other tools at raiwet.ca, so it's kept on that site.
+const SHEET_SCRIPT = 'https://raiwet.ca/projects/assets/js/2026-12-25-2/sheet-script.gs';
+
+// The project that's there the first time the tool is opened
+const DEFAULT_PROJECT = 'Recon Till Sampling Proj.';
 
 // ─── src/helpers.js ───────────────────────────────────────────────────────────────────────────────────
 
+// Small things used everywhere: finding an element, messages, dates, file names, icons.
+
 const $ = (i) => document.getElementById(i),
 	escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const shortUrl = TOOL_URL.replace(/^https?:\/\/|\/$/g, ''); // without the https, for reading out
 const mouseDesktop = matchMedia('(min-width:900px) and (pointer:fine)'),
 	wideScreen = matchMedia('(min-width:900px)'),
 	sidePanelScreen = matchMedia('(min-width:1120px)'); // desktop: sample list on the left; then the breakdown on the right
@@ -60,9 +78,8 @@ const signKey = (n) => `<span class="pm">${n < 0 ? '−' : '+'}1</span>`,
 const IS_MAC = /Mac/.test(navigator.platform),
 	MOD_KEY = IS_MAC ? 'Cmd' : 'Ctrl',
 	keyCaps = (...k) => k.map((x) => (x === ' ' ? ' ' : `<kbd class="k">${x}</kbd>`)).join('');
-// says what each shortcut does right now, with −1 or +1 chosen
 const KEYS_OR = ' <span class="kor">or</span> ';
-/* date: typed as yyyy-mm-dd, or picked from the calendar */
+// a real date, written yyyy-mm-dd
 const isDate = (v) =>
 	/^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
 const iconSvg = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
@@ -79,8 +96,6 @@ const ICON_TRASH =
 		'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12c1-2.500 4-6.500 9-6.500s8 4 9 6.500c-1 2.500-4 6.500-9 6.500S4 14.500 3 12zM12 14.800a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600z" stroke-linecap="round"/></svg>',
 	ICON_ARCHIVE =
 		'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 4.500h17V9h-17zM5 9v10.500h14V9M10 13h4" stroke-linecap="round"/></svg>',
-	ICON_UNDO =
-		'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5L4 9.500 8.500 14M4.500 9.500H14a5 5 0 0 1 0 10h-3.500" stroke-linecap="round"/></svg>',
 	ICON_CLOSE = '<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>';
 const parseCsv = (t) => {
 	const d = ['\t', ';', ','].map((c) => [t.split('\n')[0].split(c).length, c]).sort((a, b) => b[0] - a[0])[0][1],
@@ -109,23 +124,22 @@ const parseCsv = (t) => {
 	if (c || o.at(-1).length) o.at(-1).push(c);
 	return o;
 };
-const toIsoDate = (v) =>
-	v instanceof Date
-		? v.toISOString().slice(0, 10)
-		: /^\d{4}-\d\d-\d\d/.test(v)
-			? String(v).slice(0, 10)
-			: v && /\d/.test(v) && !isNaN(new Date(v))
-				? new Date(new Date(v) + ' UTC').toISOString().slice(0, 10)
-				: '';
+// Whatever a spreadsheet has for a date, as yyyy-mm-dd, or '' if it isn't one
+const toIsoDate = (v) => {
+	const t = String(v ?? '').trim();
+	if (!(v instanceof Date) && /^\d{4}-\d\d-\d\d/.test(t)) return isDate(t.slice(0, 10)) ? t.slice(0, 10) : '';
+	// words with a stray number in them aren't dates, though the browser would make one up
+	const like = /\d{4}|\d+[/.-]\d+[/.-]\d+/.test(t);
+	const d = v instanceof Date ? v : like ? new Date(new Date(t) + ' UTC') : null;
+	return d && !isNaN(d) ? d.toISOString().slice(0, 10) : '';
+};
 const safeFileName = (n) =>
 	n
 		.replace(/[^\p{L}\p{N} ._-]+/gu, ' ')
 		.replace(/\s+/g, ' ')
 		.trim()
 		.replace(/\.+$/, '');
-const ICON_PENCIL =
-	'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19zM14 6.500l3.500 3.500"/></svg>';
-/* ---------- Excel: Samples + Counts are the data; the other sheets are formulas on top ---------- */
+// 1 is A, 27 is AA
 const columnLetter = (n) => {
 	let s = '';
 	for (; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
@@ -134,16 +148,16 @@ const columnLetter = (n) => {
 
 // ─── src/state.js ─────────────────────────────────────────────────────────────────────────────────────
 
+// What the tool knows, and the questions everything else asks of it: which sample is open, which are showing, how
+// many pebbles. What's in state is described at the top of storage.js.
+
 const SHAPE_CODES = ['ANG', 'S-A', 'S-R', 'RND', 'W-R'],
 	SHAPE_NAMES = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
-const STORAGE_KEY = 'pebble-counter-v1',
-	newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const VERSION = '0.18'; // shown in Setup; CHANGELOG.md says what each one changed
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const today = () => {
 	const d = new Date();
 	return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 };
-const DEFAULT_PROJECT = 'Recon Till Sampling Proj.';
 const newSample = (o) => ({
 	uid: newId(),
 	no: '',
@@ -205,74 +219,8 @@ const tidyLithologies = (a, ss) => {
 	});
 	return a;
 };
-const readLocal = () => {
-	try {
-		return JSON.parse(localStorage.getItem(STORAGE_KEY));
-	} catch {
-		return null;
-	}
-};
-let notKeptWarnings = 0;
-const upgradeState = (s) => {
-	if (Array.isArray(s.del)) s.del = Object.fromEntries(s.del.map((x) => [x, Date.now()]));
-	s.del ||= {};
-	s.sort ||= 'form';
-	s.lu ??= 0;
-	s.at ||= {};
-	if (!s.projects) {
-		// from before there were projects: the old settings go to the default project, and every name in use becomes one
-		const dp = s.dp ?? DEFAULT_PROJECT,
-			low = (x) => x.toLowerCase();
-		s.projects = [];
-		s.samples.forEach((x) => {
-			x.project = (x.project || '').trim() || dp || NO_PROJECT;
-		});
-		for (const n of new Set([dp || NO_PROJECT, ...s.samples.map((x) => x.project)]))
-			if (!s.projects.some((q) => low(q.name) === low(n)))
-				s.projects.push(
-					newProjectRecord(n, { target: s.target ?? 100, u: Date.now(), ...(n === dp ? { prefix: s.prefix || '', by: s.db || '' } : {}) }),
-				);
-		const c = s.samples.find((x) => x.uid === s.cur) || s.samples[0];
-		s.cp = s.projects.find((q) => low(q.name) === low(c.project)).name;
-		s.sc = [s.cp];
-		s.samples.forEach((x) => (x.project = s.projects.find((q) => low(q.name) === low(x.project)).name));
-		for (const k of ['dp', 'db', 'prefix', 'target']) delete s[k];
-	}
-	s.lith = tidyLithologies(s.lith, s.samples);
-	delete s.later;
-	return s;
-};
-let databaseTimer,
-	databaseSaves = 0;
-const saveState = () => {
-	state.t = Date.now();
-	let ok = true;
-	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-	} catch {
-		ok = false;
-	}
-	clearTimeout(databaseTimer);
-	databaseTimer = setTimeout(
-		() =>
-			databaseRequest('readwrite', (s) => s.put(JSON.stringify(state), 's')).then(
-				() => {
-					if (!databaseSaves++) navigator.storage?.persist?.().catch(() => {});
-				},
-				() => {
-					if (!ok && !notKeptWarnings++) warnNotKept();
-				},
-			),
-		250,
-	);
-};
-const warnNotKept = () => {
-	{
-		toast('This browser is not keeping counts between visits. Save before you close the page.');
-	}
-};
 const currentSample = () => state.samples.find((s) => s.uid === state.cur) || state.samples[0];
-/* projects: S.cp takes new samples; S.sc is what is showing, a list of names or null for all that aren't archived */
+// A project by its name, whatever its capitals
 const findProject = (n) =>
 	state.projects.find(
 		(q) =>
@@ -451,7 +399,328 @@ const isShownProject = (q) => shownProjects().includes(q),
 	isOnlyProject = (q) => state.sc?.length === 1 && state.sc[0] === q.name,
 	activeLabel = (q) => (isShownProject(q) ? ' <span class="act">Active</span>' : '');
 
+// ─── src/storage.js ───────────────────────────────────────────────────────────────────────────────────
+
+// Keeping what's counted on this device: in localStorage straight away, and a moment later in the browser's
+// database too, so losing either one loses nothing. Also: several tabs at once, and data that can't be read.
+//
+// What's kept, all in one object called state. The short names are what's in people's browsers already, so
+// they can't be changed without upgrading what's there (upgradeState).
+//
+//   samples   [{ uid, no, project, coll, date, by, remarks, c, n, geo, all, auto, u }]
+//               no: sample number     coll: date collected     date: date logged     by: who logged it
+//               c: counts, { lithology id: [angular, sub-angular, sub-rounded, rounded, well rounded] }
+//               n: comments, { lithology id: text }     geo: { x, y, z, d }, see coordinates.js
+//               all: 1 once it's marked as completed     auto: its number was filled in, and nothing else has been
+//               u: when it was last edited. The newest edit of a sample wins, on every device
+//   lith      [{ id, code, name, ask, off, tip }]     ask: comment reminder     off: hidden     lu: when the list last changed
+//   projects  [{ name, prefix, target, by, size, archived, sort, order, u }]
+//   del       { sample uid, or 'p:' + project name: when it was deleted }, so a deletion reaches other devices
+//   cur, at   the sample that's open, and the last one open in each project
+//   cp, sc    the project new samples go in, and the names of the ones showing (null: every one that isn't archived)
+//   f, hid    the filter, and samples hidden by hand     sort: how the lithologies are sorted
+//   sh        the Google Sheet it's connected to     sa: what's been synced, up to this time
+//   ch, saved when something last changed, and what's been saved to the Excel file, up to this time
+
+const STORAGE_KEY = 'pebble-counter-v1';
+const STAMP_KEY = STORAGE_KEY + '-stamp'; // says which tab wrote last
+const DAMAGED_KEY = STORAGE_KEY + '-damaged'; // what couldn't be read, kept so it can be downloaded
+
+/* ---------- the browser's database ---------- */
+let database = null;
+function openDatabase() {
+	database ||= new Promise((done, failed) => {
+		const r = indexedDB.open('pebble-counter', 1);
+		r.onupgradeneeded = () => r.result.createObjectStore('h');
+		r.onerror = () => failed(r.error);
+		r.onblocked = () => failed(new Error('The database is in use'));
+		r.onsuccess = () => {
+			r.result.onclose = r.result.onversionchange = () => {
+				r.result.close();
+				database = null;
+			};
+			done(r.result);
+		};
+	});
+	database.catch(() => (database = null));
+	return database;
+}
+// One request, such as databaseRequest('readonly', store => store.get('s')). An iPhone can drop the connection
+// while the tool is in the background, so it tries once more with a new one.
+async function databaseRequest(mode, ask, again = true) {
+	const db = await openDatabase();
+	try {
+		return await new Promise((done, failed) => {
+			const job = db.transaction('h', mode),
+				r = ask(job.objectStore('h'));
+			r.onsuccess = () => done(r.result);
+			r.onerror = () => failed(r.error);
+			job.onabort = () => failed(job.error || new Error('Not saved'));
+		});
+	} catch (e) {
+		database = null;
+		if (!again || e.name === 'QuotaExceededError') throw e;
+		return databaseRequest(mode, ask, false);
+	}
+}
+
+/* ---------- saving ---------- */
+let databaseTimer,
+	databaseSaves = 0,
+	notKeptWarnings = 0,
+	stamp = '', // the newest copy this tab has written or read
+	knownSheet; // the Sheet in that copy, to tell which tab changed it
+
+function saveState() {
+	mergeOtherTabs();
+	state.t = Date.now();
+	let kept = true;
+	try {
+		localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+		localStorage.setItem(STAMP_KEY, (stamp = newId()));
+		knownSheet = JSON.stringify(state.sh);
+	} catch {
+		kept = false; // full, or not allowed: the database may still work
+	}
+	clearTimeout(databaseTimer);
+	databaseTimer = setTimeout(() => {
+		databaseRequest('readwrite', (s) => s.put(JSON.stringify(state), 's')).then(
+			() => {
+				if (!databaseSaves++) navigator.storage?.persist?.().catch(() => {});
+			},
+			() => {
+				if (!kept && !notKeptWarnings++) toast('This browser is not keeping counts between visits. Save before you close the page.');
+			},
+		);
+	}, 250);
+}
+const readLocal = () => {
+	try {
+		return localStorage.getItem(STORAGE_KEY);
+	} catch {
+		return null;
+	}
+};
+
+/* ---------- the tool open in several tabs ---------- */
+// Each tab has everything in memory, so without this the older tab's next save would undo what the other did.
+// Takes in what another tab has saved since. True if that changed anything here.
+function mergeOtherTabs() {
+	let other;
+	try {
+		const now = localStorage.getItem(STAMP_KEY);
+		if (!now || now === stamp) return false;
+		stamp = now;
+		other = upgradeState(repairState(JSON.parse(readLocal())));
+	} catch {
+		return false;
+	}
+	let changed = false;
+	for (const [k, t] of Object.entries(other.del)) state.del[k] = Math.max(state.del[k] || 0, t);
+	const left = state.samples.filter((s) => !(state.del[s.uid] >= s.u));
+	if (left.length !== state.samples.length) {
+		state.samples = left;
+		changed = true;
+	}
+	for (const q of other.projects) {
+		if (state.del['p:' + q.name.toLowerCase()] >= q.u) continue;
+		const mine = findProject(q.name);
+		if (!mine) state.projects.push(q);
+		else if (q.u > mine.u) Object.assign(mine, q);
+		else continue;
+		changed = true;
+	}
+	if (other.lu > state.lu) {
+		state.lith = other.lith;
+		state.lu = other.lu;
+		changed = true;
+	}
+	const at = new Map(state.samples.map((s, i) => [s.uid, i]));
+	for (const s of other.samples) {
+		if (!isUsed(s) || state.del[s.uid] >= s.u) continue;
+		const i = at.get(s.uid);
+		if (i === undefined) state.samples.push(s);
+		else if (s.u > state.samples[i].u) state.samples[i] = s;
+		else continue;
+		changed = true;
+	}
+	if (JSON.stringify(other.sh) !== knownSheet) {
+		state.sh = other.sh;
+		state.sa = other.sa;
+		knownSheet = JSON.stringify(other.sh);
+		changed = true;
+	}
+	if (changed) state.ch = Math.max(state.ch, other.ch, Date.now());
+	return changed;
+}
+addEventListener('storage', (e) => {
+	if (e.key !== STAMP_KEY || !state || !mergeOtherTabs()) return;
+	settleState();
+	redrawView();
+	renderStatus();
+});
+
+/* ---------- opening what was saved ---------- */
+// Makes what was read safe to use: anything missing or of the wrong kind is filled in or left out, so one bad
+// sample can't stop the tool from opening. Throws if there's nothing to work with.
+function repairState(s) {
+	if (!s || typeof s !== 'object' || !Array.isArray(s.samples)) throw new Error('Not a list of samples');
+	const text = (v) => (v == null ? '' : String(v)),
+		number = (v) => (Number.isFinite(+v) ? +v : 0),
+		object = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+	const seen = new Set();
+	s.samples = s.samples.filter((x) => x && typeof x === 'object');
+	for (const x of s.samples) {
+		x.uid = text(x.uid);
+		if (!x.uid || seen.has(x.uid)) x.uid = newId();
+		seen.add(x.uid);
+		for (const k of ['no', 'project', 'coll', 'date', 'by', 'remarks']) x[k] = text(x[k]);
+		for (const k of ['coll', 'date']) if (x[k] && !isDate(x[k])) x[k] = '';
+		x.u = number(x.u);
+		x.c = Object.fromEntries(
+			Object.entries(object(x.c))
+				.filter(([, a]) => Array.isArray(a))
+				.map(([id, a]) => [id, SHAPE_CODES.map((_, k) => Math.max(0, Math.round(number(a[k]))))]),
+		);
+		x.n = Object.fromEntries(Object.entries(object(x.n)).map(([id, v]) => [id, text(v)]));
+		if (x.geo && !toLatLon(x.geo)) delete x.geo;
+	}
+	if (!s.samples.length) s.samples.push(newSample());
+	s.lith = (Array.isArray(s.lith) ? s.lith : [])
+		.filter((l) => l && l.id)
+		.map((l) => ({ ...l, code: text(l.code), name: text(l.name), ask: text(l.ask), off: !!l.off }));
+	if (!s.lith.length) s.lith = structuredClone(DEFAULT_LITHOLOGIES);
+	if (s.projects) {
+		s.projects = (Array.isArray(s.projects) ? s.projects : [])
+			.filter((q) => q && text(q.name).trim())
+			.map((q) => ({ ...newProjectRecord(text(q.name)), ...q, target: number(q.target), u: number(q.u) || 1 }));
+		if (!s.projects.length) s.projects.push(newProjectRecord(DEFAULT_PROJECT));
+		s.cp = text(s.cp) || s.projects[0].name;
+		if (s.sc !== null && !Array.isArray(s.sc)) s.sc = [s.cp];
+	}
+	if (!Array.isArray(s.del)) s.del = object(s.del);
+	for (const k of ['ch', 'saved', 'lu', 't']) s[k] = number(s[k]);
+	return s;
+}
+// Changes what an earlier version saved into what this one uses
+function upgradeState(s) {
+	if (Array.isArray(s.del)) s.del = Object.fromEntries(s.del.map((x) => [x, Date.now()]));
+	s.sort ||= 'form';
+	s.at ||= {};
+	if (!s.projects) {
+		// from before there were projects: the old settings go to the default project, and every name in use becomes one
+		const first = s.dp ?? DEFAULT_PROJECT,
+			same = (a, b) => a.toLowerCase() === b.toLowerCase();
+		s.projects = [];
+		for (const x of s.samples) x.project = x.project.trim() || first || NO_PROJECT;
+		for (const n of new Set([first || NO_PROJECT, ...s.samples.map((x) => x.project)])) {
+			if (s.projects.some((q) => same(q.name, n))) continue;
+			const mine = n === first ? { prefix: s.prefix || '', by: s.db || '' } : {};
+			s.projects.push(newProjectRecord(n, { target: s.target ?? 100, u: Date.now(), ...mine }));
+		}
+		for (const x of s.samples) x.project = s.projects.find((q) => same(q.name, x.project)).name;
+		s.cp = (s.samples.find((x) => x.uid === s.cur) || s.samples[0]).project;
+		s.sc = [s.cp];
+		for (const k of ['dp', 'db', 'prefix', 'target']) delete s[k];
+	}
+	s.lith = tidyLithologies(s.lith, s.samples);
+	delete s.later;
+	return s;
+}
+// Opens the newer of the two copies on this device, or the other one if that can't be read
+async function openSaved(fallback) {
+	const copies = [];
+	const add = (text) => {
+		if (!text) return;
+		try {
+			const s = JSON.parse(text);
+			copies.push({ text, s, t: +s?.t || 0 });
+		} catch {
+			copies.push({ text, t: -1 });
+		}
+	};
+	try {
+		stamp = localStorage.getItem(STAMP_KEY) || '';
+	} catch {}
+	add(readLocal());
+	try {
+		const late = new Promise((r) => setTimeout(r, 1500)); // a database that doesn't answer can't hold up the page
+		add(await Promise.race([databaseRequest('readonly', (s) => s.get('s')), late]));
+	} catch {}
+	copies.sort((a, b) => b.t - a.t);
+	if (fallback?.samples) copies.push({ s: fallback });
+	let opened = null;
+	for (const c of copies) {
+		try {
+			opened = upgradeState(repairState(c.s));
+			break;
+		} catch (e) {
+			console.warn('A saved copy could not be read', e);
+		}
+	}
+	const lost = !opened && copies[0]?.text;
+	if (lost)
+		try {
+			localStorage.setItem(DAMAGED_KEY, lost);
+		} catch {}
+	state = opened || freshState();
+	knownSheet = JSON.stringify(state.sh);
+	return lost || '';
+}
+const downloadText = (text, name) => saveFile(new Blob([text], { type: 'application/json' }), name);
+function sayDamaged(text) {
+	openDialog(
+		`<h2>Your saved samples couldn’t be opened</h2><p>What’s on this device is damaged, so the tool has started with an empty list. Nothing’s been thrown away: download the damaged copy, in case someone can recover it.</p><p>If you use a Google Sheet or an Excel file, connect it again in Setup and your samples come back from there.</p><div class="row"><button class="b p" id="dmg">Download the damaged copy</button><button class="b" id="dmx">Close</button></div>`,
+	);
+	$('dmg').onclick = () => downloadText(text, 'Pebble counter damaged copy.json');
+	$('dmx').onclick = closeDialog;
+}
+
+// ─── src/errors.js ────────────────────────────────────────────────────────────────────────────────────
+
+// If something goes wrong that nothing else has dealt with: says so, says the counts are safe, and offers the
+// details to pass on. If the tool can't even start, it gives a way to get the samples out.
+let hasStarted = false,
+	lastErrorShown = 0;
+
+function reportProblem(problem) {
+	const what = String(problem?.message || problem || '');
+	// Not the tool's: a browser's note about resizing, and scripts added by an extension
+	if (/ResizeObserver|^Script error/i.test(what) || /extension:\/\//.test(problem?.stack || '')) return;
+	const details = [`Pebble counter ${VERSION}`, new Date().toISOString(), navigator.userAgent, what, problem?.stack || ''].join('\n');
+	if (!hasStarted) return showRescue(details);
+	if (Date.now() - lastErrorShown < 60000) return;
+	lastErrorShown = Date.now();
+	toast('Something went wrong. Your counts are saved. If it keeps happening, reload the page.', 'Copy details', () =>
+		navigator.clipboard?.writeText(details).then(
+			() => toast('Copied. Paste it to whoever looks after this tool.'),
+			() => toast('Copying was blocked.'),
+		),
+	);
+}
+function showRescue(details) {
+	document.documentElement.classList.add('ready');
+	const saved = readLocal(),
+		page = document.createElement('main');
+	page.id = 'rescue';
+	page.innerHTML = `<h1>The Pebble counter couldn’t start</h1><p>${saved ? 'Your samples are still on this device. Download a copy before trying anything else.' : 'Reloading the page may fix it.'}</p><p><button class="b p" id="rs1">Reload</button> ${saved ? '<button class="b" id="rs2">Download my samples</button>' : ''}</p><details><summary>Details, for whoever looks after this tool</summary><pre></pre></details>`;
+	page.querySelector('pre').textContent = details;
+	document.body.replaceChildren(page);
+	$('rs1').onclick = () => location.reload();
+	if (saved)
+		$('rs2').onclick = () => {
+			const a = document.createElement('a');
+			a.href = URL.createObjectURL(new Blob([saved], { type: 'application/json' }));
+			a.download = 'Pebble counter samples.json';
+			a.click();
+		};
+}
+addEventListener('error', (e) => reportProblem(e.error || e.message));
+addEventListener('unhandledrejection', (e) => reportProblem(e.reason));
+
 // ─── src/dialogs.js ───────────────────────────────────────────────────────────────────────────────────
+
+// Pop-ups, and the date boxes with their calendar.
 
 const setDate = (k, v) => {
 	const s = currentSample();
@@ -646,7 +915,10 @@ dialog.addEventListener('cancel', (e) => {
 
 // ─── src/filters.js ───────────────────────────────────────────────────────────────────────────────────
 
-// S.f narrows everything in view: by lists names in lower case ('' is no name), k is which date to go by, from a to b. S.hid lists samples hidden by hand.
+// Narrowing the samples down by who logged them and when, and hiding single ones. Count, Summary, printing and CSV
+// follow it. Excel and the Google Sheet always have everything.
+// state.f: by lists names in lower case ('' is no name), k is which date to go by, from a to b. state.hid lists the hidden ones.
+
 const loggerKey = (s) => (s.by || '').trim().toLowerCase(),
 	isHidden = (s) => !!state.hid?.includes(s.uid),
 	matchesFilter = (s) => {
@@ -851,6 +1123,8 @@ $('fbt').onclick = () => {
 
 // ─── src/coordinates.js ───────────────────────────────────────────────────────────────────────────────
 
+// Coordinates: reading them however they were typed, and turning them into latitude and longitude for the map.
+
 /* coordinates, kept as they were typed: x is easting or longitude, y is northing or latitude, z is the UTM zone (blank for latitude and longitude), d the datum */
 const DATUMS = ['NAD83', 'WGS84', 'NAD27'],
 	parseCoordinate = (v) => {
@@ -1026,7 +1300,8 @@ function toLatLon(g) {
 
 // ─── src/counting.js ──────────────────────────────────────────────────────────────────────────────────
 
-/* ---------- counting ---------- */
+// The Count tab: the table of lithologies and shapes, adding and undoing pebbles, searching and the keyboard.
+
 // on screen, the cell flashes; a short message is only for a change you couldn't see, and for Undo
 // the fullest cell in the sample sets the top of the scale, but not until it holds 8, so the first few pebbles stay faint
 const heatScale = (s) => {
@@ -1406,6 +1681,8 @@ $('more').onclick = () => {
 
 // ─── src/lithology-details.js ─────────────────────────────────────────────────────────────────────────
 
+// The pop-up for one lithology: its description, and the comment for this sample.
+
 const GRAIN_SIZES = ['Fine grained', 'Medium grained', 'Coarse grained'];
 // Clicking outside a pop-up closes it. A comment or a project's details are kept, the same as Save or Done.
 {
@@ -1524,6 +1801,8 @@ function openLithology(id) {
 
 // ─── src/shortcuts.js ─────────────────────────────────────────────────────────────────────────────────
 
+// The list of keyboard and mouse shortcuts.
+
 const shortcutList = (v) => {
 	const a = signKey(stepSize),
 		b = signKey(-stepSize),
@@ -1631,7 +1910,8 @@ document.querySelectorAll('.ksb').forEach((b) => (b.onclick = openShortcuts));
 
 // ─── src/sample-bar.js ────────────────────────────────────────────────────────────────────────────────
 
-/* ---------- moving between samples ---------- */
+// Getting from sample to sample: the list on the left on a computer, and the bar at the bottom on a phone.
+
 const sampleRow = (s, before, many, on) => {
 	const t = pebbleTotal(s),
 		T = targetOf(s);
@@ -1905,6 +2185,8 @@ $('pick').onclick = () => {
 
 // ─── src/sample-flow.js ───────────────────────────────────────────────────────────────────────────────
 
+// Starting, checking, completing and numbering samples.
+
 function nextSampleNumber() {
 	const pre = currentProject().prefix || '',
 		pool = samplesInProject(state.cp);
@@ -2010,6 +2292,8 @@ $('next').onclick = () => {
 };
 
 // ─── src/samples.js ───────────────────────────────────────────────────────────────────────────────────
+
+// The Samples tab, deleting samples, and the made-up examples.
 
 function renderSamples() {
 	const every = samplesInScope().filter(isUsed),
@@ -2253,7 +2537,8 @@ function renderBanner() {
 
 // ─── src/import.js ────────────────────────────────────────────────────────────────────────────────────
 
-/* list import: paste, type a range, pick or drop a file */
+// Adding samples from pasted text, a range, or an Excel, CSV or text file.
+
 const expandRange = (t) =>
 	t
 		.split(/\r?\n/)
@@ -2539,8 +2824,7 @@ function openImport(text = '', rows, from = '', into = state.cp) {
 }
 let importProjectName;
 async function downloadImportTemplate() {
-	await excelReady();
-	if (!window.ExcelJS) return toast('The Excel part did not load. Go online and reopen the tool.');
+	if (!(await excelReady())) return toast('The Excel part did not load. Go online and reopen the tool.');
 	const wb = new ExcelJS.Workbook(),
 		a = wb.addWorksheet('Samples to import'),
 		b = wb.addWorksheet('How to fill it in'),
@@ -2590,7 +2874,7 @@ async function importFile(f) {
 	importProjectName = '';
 	try {
 		if (/\.xls[xm]$/i.test(f.name)) {
-			await excelReady();
+			if (!(await excelReady())) return toast('The Excel part did not load. Go online and try again.');
 			const buf = await f.arrayBuffer(),
 				wb = new ExcelJS.Workbook();
 			await wb.xlsx.load(buf);
@@ -2660,6 +2944,8 @@ for (const [n, fn] of Object.entries({
 	});
 
 // ─── src/sortable.js ──────────────────────────────────────────────────────────────────────────────────
+
+// Lists whose rows can be dragged into order, or moved with the keyboard.
 
 /* Handles: click, Ctrl-click and Shift-click pick rows, and dragging any picked one moves them all, in the order they were picked.
    o: view, row (selector), id (of a row), ids (all, in order), name (of one), many (word for several), move(gap, picked, say) */
@@ -2818,6 +3104,8 @@ const moveIds = (ids, at, p) => {
 
 // ─── src/setup.js ─────────────────────────────────────────────────────────────────────────────────────
 
+// The Setup tab: projects and the lithology list.
+
 const editedProject = (e) => findProject(e.target.closest('.pe').querySelector('#dp').defaultValue);
 const projectFieldHandlers = {
 	prefix(e) {
@@ -2877,6 +3165,7 @@ $('plist').onclick = (e) => {
 	if (e.target.closest('.wx') || (matchMedia('(pointer:coarse)').matches && e.target.closest('.pr1'))) toggleProjectRow(e);
 };
 $('ver').textContent = 'Version ' + VERSION;
+$('ver').href = CHANGES_URL;
 function renderSetup() {
 	renderProjectList();
 	renderSaveSettings();
@@ -3127,6 +3416,8 @@ $('parc').onclick = openArchive;
 $('pdel').onclick = () => openDeleteProjects();
 
 // ─── src/map.js ───────────────────────────────────────────────────────────────────────────────────────
+
+// The map in Summary: a dot for each sample, sized and shaded by its share of one lithology.
 
 let mapLithId = '';
 /* ---------- map: a dot for each sample, by its share of one lithology ---------- */
@@ -3422,6 +3713,8 @@ addEventListener('online', () => {
 
 // ─── src/summary.js ───────────────────────────────────────────────────────────────────────────────────
 
+// The Summary tab.
+
 // projects side by side, as shares, with a warning when they may not be comparable
 function compareProjects(q, ss, li, f, pc) {
 	const d = q.map((x) => {
@@ -3577,6 +3870,8 @@ $('sumv').addEventListener('keydown', (e) => {
 });
 
 // ─── src/projects.js ──────────────────────────────────────────────────────────────────────────────────
+
+// The project menu, and making, archiving and deleting projects.
 
 /* a list of projects to tick, used by archive, delete and export */
 const projectTicks = (list, on) =>
@@ -3819,6 +4114,9 @@ function openNewProject() {
 $('pj').onclick = () => openProjects();
 
 // ─── src/excel.js ─────────────────────────────────────────────────────────────────────────────────────
+
+// Excel and CSV files: making them, and merging one back in. In the workbook, Samples and Counts are the data and the
+// other sheets are formulas on top of them.
 
 function openExport() {
 	const w = projectsAZ().filter((q) => samplesInProject(q.name).some(isUsed)),
@@ -4131,7 +4429,7 @@ const importWorkbook = async (buf) => {
 };
 async function mergeWorkbook(buf) {
 	completedIds = undefined; // merge a workbook in: newest edit of each sample wins, ties go to the file
-	await excelReady();
+	if (!(await excelReady())) throw new Error('no-excel');
 	const wb = new ExcelJS.Workbook();
 	await wb.xlsx.load(buf);
 	const a = wb.getWorksheet('Samples'),
@@ -4185,12 +4483,13 @@ function mergeSamples(a, b, c, all) {
 		if (q) inn.at(-1).geo = q;
 		inn.at(-1).all = completedIds === undefined ? g('All counted') === 'yes' : completedIds ? completedIds.has(id) : null;
 	});
+	const byId = new Map(inn.map((x) => [x.uid, x]));
 	b.forEach((g) => {
 		const no = String(g('Sample no.')).trim(),
 			id = String(g('Sample ID')),
 			name = String(g('Lithology')).trim();
 		if (!name) return;
-		const s = inn.find((x) => (id ? x.uid === id : x.no === no));
+		const s = id ? byId.get(id) : inn.find((x) => x.no === no);
 		if (!s) return;
 		let l = state.lith.find((x) => x.name.toLowerCase() === name.toLowerCase()) || findLithology(String(g('Lithology ID')));
 		if (!l) {
@@ -4233,11 +4532,19 @@ function mergeSamples(a, b, c, all) {
 	saveState();
 	return n;
 }
-// ExcelJS is big, so it loads after the page: wait for it when it's needed
-const excelReady = () =>
-	window.ExcelJS || document.readyState === 'complete'
-		? Promise.resolve()
-		: new Promise((r) => addEventListener('load', r, { once: true }));
+// ExcelJS is big, so it loads after the page. Waits for it, and asks for it again if it didn't arrive. True once it's there.
+async function excelReady() {
+	if (!window.ExcelJS && document.readyState !== 'complete') await new Promise((r) => addEventListener('load', r, { once: true }));
+	const tag = document.querySelector('script[src*="exceljs"]');
+	if (!window.ExcelJS && tag)
+		await new Promise((r) => {
+			const again = document.createElement('script');
+			again.src = tag.src;
+			again.onload = again.onerror = r;
+			document.head.append(again);
+		});
+	return !!window.ExcelJS;
+}
 const workbookName = () => 'Pebble counts.xlsx';
 async function saveWorkbookFile(wb, fn) {
 	return saveFile(
@@ -4269,14 +4576,14 @@ async function saveFile(b, fn) {
 	}
 }
 async function downloadWorkbook(ss, fn) {
-	await excelReady();
-	if (!window.ExcelJS) return toast('The Excel part did not load. Go online and reopen the tool.');
+	if (!(await excelReady())) return toast('The Excel part did not load. Go online and reopen the tool.');
 	return saveWorkbookFile(buildWorkbook(ss), fn);
 }
 // CSV: a row for each lithology in each sample, so one sample and all of them look the same
 const buildCsv = (ss) => {
 	const q = (v) => {
 			v = String(v ?? '');
+			if (/^[=+\-@\t]/.test(v) && isNaN(v)) v = "'" + v; // Excel would run it as a formula
 			return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 		},
 		o = [
@@ -4352,7 +4659,8 @@ $('dlc').onclick = () => {
 
 // ─── src/file-link.js ─────────────────────────────────────────────────────────────────────────────────
 
-/* ---------- file link (Chrome and Edge, when opened as a file or site of its own) ---------- */
+// Saving by itself to an Excel file on the computer (Chrome and Edge only), and the line in Setup that says how saving is going.
+
 let linkedFile = null,
 	filePermitted = false,
 	fileModified = 0,
@@ -4368,21 +4676,6 @@ function topWindow() {
 		return null;
 	}
 }
-const databaseRequest = (m, f) =>
-	new Promise((y, n) => {
-		const r = indexedDB.open('pebble-counter', 1);
-		r.onupgradeneeded = () => r.result.createObjectStore('h');
-		r.onerror = () => n(r.error);
-		r.onsuccess = () => {
-			try {
-				const q = f(r.result.transaction('h', m).objectStore('h'));
-				q.onsuccess = () => y(q.result);
-				q.onerror = () => n(q.error);
-			} catch (e) {
-				n(e);
-			}
-		};
-	});
 const hasUnsavedChanges = () => state.ch > state.saved && state.samples.some(isUsed);
 const saveSettingsKey = () => JSON.stringify([state.sh, sheetError, linkedFile?.name, filePermitted, fileError]);
 function renderStatus() {
@@ -4434,7 +4727,7 @@ async function saveNow() {
 	fileBusy = true;
 	renderStatus();
 	try {
-		await excelReady();
+		if (!(await excelReady())) throw new Error('no-excel');
 		const f = await linkedFile.getFile();
 		if (f.size && f.lastModified !== fileModified) {
 			await mergeWorkbook(await f.arrayBuffer());
@@ -4453,7 +4746,11 @@ async function saveNow() {
 		saveState();
 	} catch (e) {
 		console.warn(e);
-		fileError = !linkedFile ? '' : e.message === 'not-ours' ? 'That file is not a pebble workbook' : 'Close the file in Excel to save';
+		const why = { 'not-ours': 'That file is not a pebble workbook', 'no-excel': 'The Excel part did not load. Go online to save' };
+		fileError = !linkedFile
+			? ''
+			: why[e.message] ||
+				(e.name === 'NotFoundError' ? 'The file was moved or deleted. Connect it again' : 'Close the file in Excel to save');
 	}
 	fileBusy = false;
 	renderStatus();
@@ -4485,7 +4782,8 @@ const unlinkFile = () => {
 
 // ─── src/sheet-sync.js ────────────────────────────────────────────────────────────────────────────────
 
-/* ---------- Google Sheet: read, merge newest edit of each sample, write back only if something differs ---------- */
+// The Google Sheet: read it, merge in the newest edit of each sample, and write back only what differs.
+
 const SHEET_TABS = { Samples: 'Q5000', Counts: 'N20000', Lithologies: 'J300', Sync: 'D2000' },
 	ARCHIVE_TABS = { 'Archived counts': 'N20000', 'Archived samples': 'Q5000' },
 	inClaude = !!window.claude?.use,
@@ -4506,6 +4804,7 @@ const SHEET_TABS = { Samples: 'Q5000', Counts: 'N20000', Lithologies: 'J300', Sy
 	],
 	COUNT_HEADERS = ['Sample ID', 'Sample no.', 'Lithology', ...SHAPE_CODES, 'Total', 'Comments', 'Lithology ID', 'Project'],
 	LITH_HEADERS = ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Notes'];
+const SYNC_PATIENCE = 90000; // ms. Google's scripts can be slow, but one that never answers mustn't block the next sync
 let sheetBusy = false,
 	sheetError = '',
 	sheetTimer,
@@ -4515,6 +4814,8 @@ const tableRows = (v) => {
 	const [h = [], ...o] = v || [];
 	return o.filter((x) => x.some((y) => y !== '')).map((x) => (k) => x[h.indexOf(h.includes(k) ? k : OLD_HEADERS[k])] ?? '');
 };
+// A cell that starts with = becomes a formula in a Sheet, and comes back as its answer or an error. A space in front stops that.
+const plain = (v) => (/^=/.test(v || '') ? ' ' + v : v || '');
 function buildTables(arch) {
 	const all = state.samples.filter(isUsed),
 		ss = all.filter((s) => !isArchivedSample(s)),
@@ -4526,20 +4827,29 @@ function buildTables(arch) {
 			...ss.flatMap((s) =>
 				state.lith
 					.filter((l) => sumCounts(s.c[l.id]) || s.n[l.id])
-					.map((l) => [s.uid, s.no, l.name, ...(s.c[l.id] || [0, 0, 0, 0, 0]), sumCounts(s.c[l.id]), s.n[l.id] || '', l.id, s.project]),
+					.map((l) => [
+						s.uid,
+						plain(s.no),
+						l.name,
+						...(s.c[l.id] || [0, 0, 0, 0, 0]),
+						sumCounts(s.c[l.id]),
+						plain(s.n[l.id]),
+						l.id,
+						s.project,
+					]),
 			),
 		],
 		sms = (ss) => [
 			SAMPLE_HEADERS,
 			...ss.map((s) => [
 				s.uid,
-				s.no,
+				plain(s.no),
 				s.project,
 				s.date,
-				s.by,
+				plain(s.by),
 				pebbleTotal(s),
 				...SHAPE_CODES.map((_, k) => by(s, k)),
-				s.remarks,
+				plain(s.remarks),
 				String(s.u),
 				s.geo?.x || '',
 				s.geo?.y || '',
@@ -4554,10 +4864,13 @@ function buildTables(arch) {
 			['Sample no.', 'Total', ...li.map((l) => l.name), 'Project'],
 			...ss.map((s) => {
 				const t = pebbleTotal(s);
-				return [s.no, t, ...li.map((l) => (t ? Math.round((sumCounts(s.c[l.id]) / t) * 1e4) / 1e4 : 0)), s.project];
+				return [plain(s.no), t, ...li.map((l) => (t ? Math.round((sumCounts(s.c[l.id]) / t) * 1e4) / 1e4 : 0)), s.project];
 			}),
 		],
-		Lithologies: [LITH_HEADERS, ...state.lith.map((l) => [l.id, l.code || '', l.name || '', l.ask || '', l.off ? 'yes' : '', l.tip || ''])],
+		Lithologies: [
+			LITH_HEADERS,
+			...state.lith.map((l) => [l.id, l.code || '', l.name || '', plain(l.ask), l.off ? 'yes' : '', plain(l.tip)]),
+		],
 		Sync: [
 			['Kind', 'Key', 'Value'],
 			['set', 'lithologies', String(state.lu)],
@@ -4749,11 +5062,12 @@ function redrawView() {
 		renderCount();
 	}
 }
-/* The shared sheet script (raiwet.ca/projects): send only the records that changed, matched by their first column */
+/* The script on the Sheet (SHEET_SCRIPT): send only the records that changed, matched by their first column */
 const scriptSheet = {
 	async call(b) {
 		const x = await fetch(state.sh.url, {
 			method: 'POST',
+			signal: AbortSignal.timeout?.(SYNC_PATIENCE),
 			body: JSON.stringify({ key: state.sh.key, now: new Date().toISOString(), ...b }),
 		});
 		let j;
@@ -4832,6 +5146,7 @@ const syncErrorText = (e) =>
 		key: 'The key is wrong',
 		page: 'That address is not the script. Check it ends in /exec and access is Anyone',
 	})[e.code] ||
+	(e.name === 'TimeoutError' ? 'Google took too long, will retry' : '') ||
 	(!navigator.onLine || e instanceof TypeError
 		? 'Offline, will sync later'
 		: /denied|authz|consent|permission/i.test(e.code + e.message)
@@ -4927,8 +5242,11 @@ document.addEventListener('visibilitychange', syncIfVisible);
 addEventListener('online', syncIfVisible);
 setInterval(syncIfVisible, 60000);
 /* a connection link from the sheet's Connect tab: …/pebble-counter/#connect=<id>.<key> */
-const SHEET_SCRIPT_PATH = '/projects/assets/js/2026-12-25-2/sheet-script.gs',
-	SHEET_SCRIPT_URL = /^(localhost|raiwet\.ca)$/.test(location.hostname) ? SHEET_SCRIPT_PATH : 'https://raiwet.ca' + SHEET_SCRIPT_PATH;
+// Where to copy the Sheet's script from. On your own computer, that's the test server's copy.
+const sheetScriptUrl = () => {
+	const u = new URL(SHEET_SCRIPT, location.href);
+	return location.hostname === 'localhost' ? u.pathname : u.href;
+};
 const parseConnectionLink = (t) => {
 	const m = String(t).match(/#connect=([\w-]+)\.([\w-]+)\s*$/);
 	return m && { url: `https://script.google.com/macros/s/${m[1]}/exec`, key: m[2] };
@@ -4954,7 +5272,9 @@ addEventListener('hashchange', offerConnectionLink);
 
 // ─── src/claude-sheet.js ──────────────────────────────────────────────────────────────────────────────
 
-/* two ways in: the claude.ai connector (inside Claude) or a small script on the sheet (own site or file) */
+// The same Sheet, reached through Claude's own Google connection. Only used when the tool runs as an artifact inside
+// Claude, never on a website. A copy that will never run there can do without this file: remove it, and every use of inClaude.
+
 const deepFind = (o, k, d = 0) => {
 	if (o == null || typeof o !== 'object' || d > 5) return;
 	if (o[k] !== undefined) return o[k];
@@ -4970,7 +5290,10 @@ async function callClaudeTool(sv, t, i) {
 		claudeMcp = null;
 		throw Object.assign(Error('no-mcp'), { code: 'no_mcp' });
 	}
-	const x = await claudeMcp.callTool(sv, t, i);
+	const late = new Promise((_, failed) =>
+		setTimeout(() => failed(Object.assign(new Error('late'), { name: 'TimeoutError' })), SYNC_PATIENCE),
+	);
+	const x = await Promise.race([claudeMcp.callTool(sv, t, i), late]);
 	let p = x?.payload;
 	if (p == null || typeof p === 'string') {
 		const s = p ?? x?.content?.find((c) => c.text)?.text;
@@ -5076,6 +5399,8 @@ const claudeSheet = {
 
 // ─── src/save-settings.js ─────────────────────────────────────────────────────────────────────────────
 
+// The part of Setup for connecting a Google Sheet or an Excel file.
+
 const sheetIdFrom = (t) => (t.match(/\/d\/([\w-]{25,})/) || t.match(/^\s*([\w-]{25,})\s*$/) || [])[1];
 let lastSaveSettingsKey = '',
 	connectMethod = 'l';
@@ -5100,7 +5425,7 @@ function renderSaveSettings() {
 						: inClaude
 							? `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><div class="row">${def ? '<button class="b p" id="g-d">Connect my Pebble counts sheet</button>' : ''}</div><details><summary>Use a different sheet</summary><label>Google Sheet link<input id="g-l" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/…"></label><div class="row"><button class="b" id="g-j">Connect this sheet</button><button class="b" id="g-n">Create a new sheet</button></div></details>`
 							: `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><div class="sg" role="group" aria-label="How to connect"><button data-w2="l" aria-pressed="${connectMethod !== 'k'}">Connection link</button><button data-w2="k" aria-pressed="${connectMethod === 'k'}">Address and key</button></div>
-      <div id="wl" ${connectMethod === 'k' ? 'hidden' : ''}><label>Connection link<input id="g-c" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://raiwet.ca/pebble-counter/#connect=…"></label><p class="dim">One link with the address and key already in it. It’s in the sheet’s Connect tab.</p><div class="row"><button class="b p" id="g-j">Connect</button></div></div>
+      <div id="wl" ${connectMethod === 'k' ? 'hidden' : ''}><label>Connection link<input id="g-c" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${TOOL_URL}#connect=…"></label><p class="dim">One link with the address and key already in it. It’s in the sheet’s Connect tab.</p><div class="row"><button class="b p" id="g-j">Connect</button></div></div>
       <div id="wk" ${connectMethod === 'k' ? '' : 'hidden'}><label>Script address<input id="g-u" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label><label style="margin-top:8px">Key<input id="g-y" autocomplete="off" autocapitalize="off" spellcheck="false"></label><p class="dim">The same details as the link, entered separately.</p><div class="row"><button class="b p" id="g-w">Connect</button></div></div>
       <button class="mr" id="g-h">How to set up a sheet</button>`
 				}`) +
@@ -5199,7 +5524,7 @@ function renderSaveSettings() {
 	});
 	on('g-k', () =>
 		copy(
-			'https://raiwet.ca/pebble-counter/#connect=' + state.sh.url.split('/').at(-2) + '.' + state.sh.key,
+			TOOL_URL + '#connect=' + state.sh.url.split('/').at(-2) + '.' + state.sh.key,
 			'Link copied. Open it on your other device, or paste it into Setup there.',
 		),
 	);
@@ -5266,7 +5591,8 @@ function renderSaveSettings() {
 
 // ─── src/print.js ─────────────────────────────────────────────────────────────────────────────────────
 
-/* ---------- print: a page of its own for each view ---------- */
+// Printing: each tab has a page layout of its own.
+
 const printHeader = (t, sub) =>
 	`<div class="ph">${$('ico').outerHTML.replace(' id="ico"', '')}<h1>${t}</h1><div><b>${escapeHtml(sub)}</b>Printed ${today()}</div></div>`;
 const percentText = (v, t) => (t ? Math.round((v / t) * 100) + '%' : '');
@@ -5378,7 +5704,8 @@ else {
 
 // ─── src/guide.js ─────────────────────────────────────────────────────────────────────────────────────
 
-/* ---------- guide ---------- */
+// The Guide. Its words are all here.
+
 const guideSections = () => [
 	[
 		'count',
@@ -5438,7 +5765,7 @@ const guideSections = () => [
 				[
 					'g-setup',
 					'Setting up your Google Sheet',
-					`<p>Do this once, on a computer. It takes about five minutes. Your other devices then only need the connection link.</p><p>It’s the same script as the other tools at raiwet.ca, but give this one a sheet of its own.</p>
+					`<p>Do this once, on a computer. It takes about five minutes. Your other devices then only need the connection link.</p><p>Give this tool a sheet of its own, not one that another tool uses.</p>
 <ol class="hl"><li><b>Open the sheet.</b> Use an existing one for pebble counts, or make one at <a style="color:inherit" href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a>. The tool adds its own tabs.</li>
 <li><b>Open Apps Script.</b> Choose Extensions, then Apps Script. Name the project something like Pebble Counter sync.</li>
 <li><b>Paste in the script.</b> Select everything in the editor, delete it, paste this in and save.<br><button class="b" id="g-cp" style="margin-top:6px" disabled>Copy script</button></li>
@@ -5452,7 +5779,7 @@ const guideSections = () => [
 	[
 		'home',
 		'Adding it to your Home Screen',
-		`<ul class="hl"><li><b>iPhone:</b> open raiwet.ca/pebble-counter in Safari, tap Share, then Add to Home Screen.</li><li><b>Android:</b> open it in Chrome, tap the menu, then Add to Home screen.</li></ul><p>It then works without a connection. On an iPhone, removing the app can erase the samples saved in it, so sync or download them first.</p>`,
+		`<ul class="hl"><li><b>iPhone:</b> open ${shortUrl} in Safari, tap Share, then Add to Home Screen.</li><li><b>Android:</b> open it in Chrome, tap the menu, then Add to Home screen.</li></ul><p>It then works without a connection. On an iPhone, removing the app can erase the samples saved in it, so sync or download them first.</p>`,
 	],
 	[
 		'keys',
@@ -5512,7 +5839,7 @@ function openGuide(to) {
 	B.focus();
 	to ? at(to) : mark(s[0][0]);
 	if ($('g-cp'))
-		fetch(SHEET_SCRIPT_URL)
+		fetch(sheetScriptUrl())
 			.then((x) => {
 				if (!x.ok) throw 0;
 				return x.text();
@@ -5543,6 +5870,8 @@ $('help').onclick = (e) => {
 };
 
 // ─── src/start.js ─────────────────────────────────────────────────────────────────────────────────────
+
+// Switching tabs, refreshing, remembering where you were, and starting up. This goes last.
 
 function showView(v) {
 	$('pjn').textContent = scopeName();
@@ -5715,14 +6044,9 @@ addEventListener('pagehide', savePlace);
 document.addEventListener('visibilitychange', () => {
 	if (document.hidden) savePlace();
 });
-async function startTool(d) {
-	let a = readLocal(),
-		b = null;
-	try {
-		const t = await Promise.race([databaseRequest('readonly', (s) => s.get('s')), new Promise((r) => setTimeout(r, 1500))]);
-		b = t ? JSON.parse(t) : null;
-	} catch {}
-	state = upgradeState((b && (!a || (b.t || 0) > (a.t || 0)) ? b : a) || (d?.lith ? d : null) || freshState());
+async function startTool(fallback) {
+	const damaged = await openSaved(fallback);
+	settleState();
 	placePanels();
 	setStep(1);
 	showView('count');
@@ -5749,8 +6073,12 @@ async function startTool(d) {
 		new Promise((r) => setTimeout(r, 700)),
 	]);
 	document.documentElement.classList.add('ready');
+	hasStarted = true;
+	if (damaged) sayDamaged(damaged);
 	offerConnectionLink();
 }
+// Inside Claude the page can be swapped for a new version while it's open, and this carries the samples over
 window.claude?.hot?.snapshot(() => state);
-window.claude?.hot?.ready ? window.claude.hot.ready(startTool) : startTool(window.claude?.hot?.data);
+if (window.claude?.hot?.ready) window.claude.hot.ready(startTool);
+else startTool(window.claude?.hot?.data);
 }

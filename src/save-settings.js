@@ -1,3 +1,5 @@
+// The part of Setup for connecting a Google Sheet or an Excel file.
+
 const sheetIdFrom = (t) => (t.match(/\/d\/([\w-]{25,})/) || t.match(/^\s*([\w-]{25,})\s*$/) || [])[1];
 let lastSaveSettingsKey = '',
 	connectMethod = 'l';
@@ -22,7 +24,7 @@ function renderSaveSettings() {
 						: inClaude
 							? `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><div class="row">${def ? '<button class="b p" id="g-d">Connect my Pebble counts sheet</button>' : ''}</div><details><summary>Use a different sheet</summary><label>Google Sheet link<input id="g-l" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/…"></label><div class="row"><button class="b" id="g-j">Connect this sheet</button><button class="b" id="g-n">Create a new sheet</button></div></details>`
 							: `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><div class="sg" role="group" aria-label="How to connect"><button data-w2="l" aria-pressed="${connectMethod !== 'k'}">Connection link</button><button data-w2="k" aria-pressed="${connectMethod === 'k'}">Address and key</button></div>
-      <div id="wl" ${connectMethod === 'k' ? 'hidden' : ''}><label>Connection link<input id="g-c" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://raiwet.ca/pebble-counter/#connect=…"></label><p class="dim">One link with the address and key already in it. It’s in the sheet’s Connect tab.</p><div class="row"><button class="b p" id="g-j">Connect</button></div></div>
+      <div id="wl" ${connectMethod === 'k' ? 'hidden' : ''}><label>Connection link<input id="g-c" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${TOOL_URL}#connect=…"></label><p class="dim">One link with the address and key already in it. It’s in the sheet’s Connect tab.</p><div class="row"><button class="b p" id="g-j">Connect</button></div></div>
       <div id="wk" ${connectMethod === 'k' ? '' : 'hidden'}><label>Script address<input id="g-u" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label><label style="margin-top:8px">Key<input id="g-y" autocomplete="off" autocapitalize="off" spellcheck="false"></label><p class="dim">The same details as the link, entered separately.</p><div class="row"><button class="b p" id="g-w">Connect</button></div></div>
       <button class="mr" id="g-h">How to set up a sheet</button>`
 				}`) +
@@ -121,7 +123,7 @@ function renderSaveSettings() {
 	});
 	on('g-k', () =>
 		copy(
-			'https://raiwet.ca/pebble-counter/#connect=' + state.sh.url.split('/').at(-2) + '.' + state.sh.key,
+			TOOL_URL + '#connect=' + state.sh.url.split('/').at(-2) + '.' + state.sh.key,
 			'Link copied. Open it on your other device, or paste it into Setup there.',
 		),
 	);

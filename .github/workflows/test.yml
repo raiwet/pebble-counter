@@ -40,3 +40,28 @@ jobs:
           name: test-report
           path: tests/playwright-report/
           retention-days: 14
+  standalone:  # a copy separated from raiwet.ca, as HANDOVER.md describes, has to work too
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: raiwet/pebble-counter
+      - uses: actions/checkout@v4
+        with:
+          repository: raiwet/raiwet.github.io
+          ref: ${{ inputs.site-ref || 'main' }}
+          path: tests/.site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - run: node tools/make-standalone.mjs --from tests/.site --url https://example.github.io/pebble-counter/ --repo example/pebble-counter --owner "Example Survey"
+      - run: rm -rf tests/.site
+      - run: npm ci
+        working-directory: tests
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests
+      - run: npx playwright test
+        working-directory: tests

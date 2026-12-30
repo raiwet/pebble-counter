@@ -1,3 +1,5 @@
+// The Samples tab, deleting samples, and the made-up examples.
+
 function renderSamples() {
 	const every = samplesInScope().filter(isUsed),
 		a = listedSamples(),

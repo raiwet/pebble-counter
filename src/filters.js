@@ -1,4 +1,7 @@
-// S.f narrows everything in view: by lists names in lower case ('' is no name), k is which date to go by, from a to b. S.hid lists samples hidden by hand.
+// Narrowing the samples down by who logged them and when, and hiding single ones. Count, Summary, printing and CSV
+// follow it. Excel and the Google Sheet always have everything.
+// state.f: by lists names in lower case ('' is no name), k is which date to go by, from a to b. state.hid lists the hidden ones.
+
 const loggerKey = (s) => (s.by || '').trim().toLowerCase(),
 	isHidden = (s) => !!state.hid?.includes(s.uid),
 	matchesFilter = (s) => {

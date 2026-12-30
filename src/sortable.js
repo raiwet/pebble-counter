@@ -1,3 +1,5 @@
+// Lists whose rows can be dragged into order, or moved with the keyboard.
+
 /* Handles: click, Ctrl-click and Shift-click pick rows, and dragging any picked one moves them all, in the order they were picked.
    o: view, row (selector), id (of a row), ids (all, in order), name (of one), many (word for several), move(gap, picked, say) */
 function makeSortable(B, o) {

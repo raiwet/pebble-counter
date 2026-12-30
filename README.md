@@ -13,24 +13,34 @@ Live at **[raiwet.ca/pebble-counter](https://raiwet.ca/pebble-counter/)**, serve
 
 ## Files
 
+The code is in `src/`, one file for each part of the tool, and each says at the top what it's for. `node tools/build.mjs` joins them into the one file the page loads. Nothing needs installing for that, only [Node](https://nodejs.org).
+
 | File | What it is |
 | --- | --- |
+| `src/` | The code. `settings.js` has the addresses and the version, and `storage.js` describes the data |
 | `docs/index.html` | The page |
 | `docs/assets/css/style.css` | Its styles |
-| `docs/assets/js/lithologies.js` | The lithology list and what each one looks like |
-| `docs/assets/js/app.js` | Counting, samples, Excel and syncing |
+| `docs/assets/js/lithologies.js` | The lithology list and what each one looks like. Change it here, with no build |
+| `docs/assets/js/app.js` | Made from `src/`, so don't change it by hand |
 | `docs/assets/js/exceljs.min.js` | ExcelJS 4.4.0 (MIT licence), which reads and writes the workbooks |
 | `docs/assets/js/leaflet.js` | Leaflet 1.9.4 (BSD-2-Clause licence), which draws the map |
 | `docs/assets/fonts/` | Barlow (SIL Open Font License) |
+| `tools/build.mjs` | Joins `src/` into `app.js` |
+| `tools/make-standalone.mjs` | Separates a copy of this repo from raiwet.ca. See [HANDOVER.md](HANDOVER.md) |
+| `tests/` | The tests |
+
+To change something: edit the file in `src/`, run `node tools/build.mjs`, run the tests, then push. The tests fail if `app.js` doesn't match `src/`.
 
 ## Shared files
 
-It also loads files shared by all the tools from the main site (raiwet.github.io), by dated release. This one uses **2026-12-25-2**:
+<!-- shared -->
+It also uses files shared by all the tools at raiwet.ca, by dated release. This one uses **2026-12-25-2**:
 
 - `/projects/assets/js/2026-12-25-2/install.js` and `sw-core.js`: works offline, and can be installed
 - `/projects/assets/js/2026-12-25-2/sheet-script.gs`: the script its Google Sheet runs
 
-To move it to a newer release, change `2026-12-25-2` in `docs/index.html`, `docs/sw.js`, `docs/assets/js/app.js` and `tests/playwright.config.mjs`, then run the tests.
+To move it to a newer release, change `2026-12-25-2` in `docs/index.html`, `docs/sw.js`, `src/settings.js` and `tests/playwright.config.mjs`, build, then run the tests. To stop depending on them, see [HANDOVER.md](HANDOVER.md).
+<!-- /shared -->
 
 ## In the Sheet
 
@@ -44,17 +54,17 @@ The archived tabs are only read when something in them has changed, so finished 
 
 ## The map
 
-The map in Summary loads its background straight from [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) or Natural Resources Canada's Toporama, so they can see which area is being looked at. The samples themselves aren't sent. OpenStreetMap's servers are for light use only: don't add a way to download areas for offline use, and keep the credit on the map. To use another service, change `BASES` in `docs/assets/js/app.js` and `img-src` in `docs/index.html`.
+The map in Summary loads its background straight from [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) or Natural Resources Canada's Toporama, so they can see which area is being looked at. The samples themselves aren't sent. OpenStreetMap's servers are for light use only: don't add a way to download areas for offline use, and keep the credit on the map. To use another service, change `MAP_BACKGROUNDS` in `src/map.js` and `img-src` in `docs/index.html`.
 
 Coordinates are drawn on WGS84. NAD83 is treated as the same, which is within a metre or two. NAD27 is shifted with Canada's average values, which is within about 20 m.
 
 ## Versions
 
-The version number is `VERSION` near the top of `docs/assets/js/app.js`, and Setup shows it with a link to CHANGELOG.md. For an important change, raise it and add what changed to the top of CHANGELOG.md. A test checks that the two match.
+The version number is `VERSION` in `src/settings.js`, and Setup shows it with a link to CHANGELOG.md. For an important change, raise it and add what changed to the top of CHANGELOG.md. A test checks that the two match.
 
 ## Tests
 
-The tests check counting, sample numbers, projects, syncing between two devices, Excel files and working offline. They run on GitHub after every push.
+The tests use the tool the way a person would, in a real browser: counting, projects, syncing between two devices, Excel files, several tabs, damaged data and working offline. A stand-in takes the place of Google Sheets, so no real Sheet is touched. They run on GitHub after every push, and again on a copy separated from raiwet.ca.
 
 To run them on your own computer (needs Node):
 
