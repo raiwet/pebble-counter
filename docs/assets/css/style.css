@@ -506,13 +506,15 @@ nav .al::after {
 	color: var(--dim);
 }
 #last {
-	flex: 1;
-	font-weight: 600;
-	line-height: 1.2;
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
-#last span {
-	display: block;
-	font-weight: 400;
+#undo {
+	margin-left: auto;
 }
 #prog {
 	height: 10px;
@@ -1344,8 +1346,8 @@ input.att {
 	#top {
 		top: 0;
 		display: grid;
-		grid-template-columns: auto minmax(110px, 190px) minmax(0, 1fr) auto auto;
-		gap: 0 10px;
+		grid-template-columns: minmax(120px, auto) minmax(0, 1fr) auto auto;
+		gap: 0 12px;
 		align-items: center;
 		padding-top: 8px;
 	}
@@ -1362,9 +1364,8 @@ input.att {
 	#tot small {
 		font-size: 16px;
 	}
-	#last {
-		order: 2;
-		font-size: 15px;
+	#undo {
+		margin-left: 0;
 	}
 	#qw {
 		order: 3;
@@ -1455,9 +1456,6 @@ input.att {
 	}
 	.g {
 		grid-template-columns: minmax(0, 1fr) repeat(5, 54px) 54px !important;
-	}
-	#top {
-		grid-template-columns: auto minmax(80px, 130px) minmax(0, 1fr) auto auto !important;
 	}
 }
 /* a mouse needs less room than a finger */

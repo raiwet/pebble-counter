@@ -415,3 +415,19 @@ test('on a computer only the page scrolls, not the breakdown', async ({ page }) 
 	await expect(page.locator('#gt [aria-current=true]')).toHaveText('Shortcuts');
 	await expect(page.locator('#dlg')).toContainText('Sort the pebbles first');
 });
+
+test('counting never moves the page, and says so only when you cannot see it', async ({ page }) => {
+	await page.setViewportSize({ width: 1200, height: 520 });
+	await open(page);
+	const y = () => page.locator('#hd').evaluate(e => e.getBoundingClientRect().top);
+	const was = await y();
+	await tap(page, 'Dark fine-grained mafic', 'Sub-angular');
+	expect(await y()).toBe(was);
+	await expect(page.locator('#toast')).toBeHidden();
+	await page.click('#hd > div:nth-child(3)');
+	await page.keyboard.type('wea3');  // Weathered is below the fold once the search clears
+	await expect(page.locator('#toast')).toHaveText('Added Weathered, sub-rounded.');
+	await page.click('#undo');
+	await expect(page.locator('#toast')).toHaveText('Undid Weathered, sub-rounded.');
+	expect(await y()).toBe(was);
+});

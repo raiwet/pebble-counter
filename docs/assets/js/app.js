@@ -145,6 +145,23 @@
 	};
 
 	/* ---------- counting ---------- */
+	// on screen, the cell flashes; a short message is only for a change you couldn't see, and for Undo
+	const inView = (b) => {
+		if (!b || b.closest('.lr').hidden) return false;
+		const y = b.getBoundingClientRect(),
+			v = $('scr').getBoundingClientRect();
+		return (
+			y.top >= $('top').getBoundingClientRect().bottom - 2 &&
+			y.bottom <= v.bottom + 2 - (DM.matches && !$('trow').hidden ? $('trow').offsetHeight : 0)
+		);
+	};
+	const note2 = (m) => {
+		const T = $('toast');
+		if (!T.hidden && T.querySelector('button')) return;
+		toast(m);
+		clearTimeout(tt);
+		tt = setTimeout(() => (T.hidden = true), 2000);
+	};
 	function log(lid, k, d = step, un) {
 		const s = cur(),
 			a = s.c[lid] || (s.c[lid] = [0, 0, 0, 0, 0]),
@@ -163,13 +180,16 @@
 		}
 		touch(s);
 		cells();
-		$('last').innerHTML =
-			(un ? 'Undid ' : real < 0 ? 'Removed ' : real > 1 ? 'Added ' + real + ' × ' : '') + esc(L(lid).name) + '<span>' + SN[k] + '</span>';
+		const said = (un ? 'Undid ' : real < 0 ? 'Removed ' : 'Added ') + L(lid).name + ', ' + SN[k].toLowerCase();
+		$('last').textContent = said; // read out by screen readers
 		const b = document.querySelector(`[data-c="${lid}.${k}"]`);
 		if (b) {
 			b.classList.add('fl');
-			setTimeout(() => b.classList.remove('fl'), 220);
+			setTimeout(() => b.classList.remove('fl'), 350);
 		}
+		setTimeout(() => {
+			if (un || !inView(b)) note2(said + '.');
+		});
 		navigator.vibrate?.(12);
 		if (!un && S.target && real > 0 && total(s) >= S.target && total(s) - real < S.target) toast(`Target of ${S.target} reached.`);
 	}
@@ -2174,9 +2194,7 @@
 		}
 		if (a.startsWith('f-') || $('q').value) cells();
 		else {
-			const l = $('last').innerHTML;
 			count();
-			$('last').innerHTML = l;
 		}
 	}
 	/* two ways in: the claude.ai connector (inside Claude) or a small script on the sheet (own site or file) */
