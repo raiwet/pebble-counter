@@ -1465,6 +1465,7 @@
 			f.forEach((x) => (x.disabled = true));
 			if (!D.open) D.showModal();
 			f.forEach((x) => (x.disabled = false));
+			if (matchMedia('(pointer:coarse)').matches) D.focus();
 		},
 		shut = () => D.close();
 	const GR = ['Fine grained', 'Medium grained', 'Coarse grained'];

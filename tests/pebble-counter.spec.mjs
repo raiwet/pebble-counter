@@ -1517,3 +1517,16 @@ test('a sample can be deleted from the Count page', async ({ page }) => {
 		expect(b[0][1]).toBeGreaterThanOrEqual(46);
 	}
 });
+
+test('opening a pop-up on a phone: no button is outlined', async ({ browser }) => {
+	const c = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+	const page = await c.newPage();
+	await open(page);
+	for (const b of ['#pj', '#pick', '#help']) {
+		await page.tap(b);
+		await expect(page.locator('#dlg')).toBeVisible();
+		expect(await page.evaluate(() => [...document.querySelectorAll('#dlg button:focus')].length)).toBe(0);
+		await page.locator('#dlg [aria-label^=Close]').tap();
+	}
+	await c.close();
+});

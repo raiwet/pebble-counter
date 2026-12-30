@@ -954,6 +954,12 @@ select {
 	font-weight: 600;
 	padding: 0 6px;
 }
+#step button:first-child {
+	border-radius: 4px 0 0 4px;
+}
+#step button:last-child {
+	border-radius: 0 4px 4px 0;
+}
 #step [aria-pressed='true'] {
 	background: var(--ink);
 	color: var(--bg);
@@ -1423,7 +1429,7 @@ dialog .frw {
 }
 .smh {
 	padding-block: 0;
-	border-bottom: 1px solid var(--rule);
+	border-bottom: 2px solid var(--ink);
 	color: var(--dim);
 	font-weight: 400 !important;
 }
@@ -2656,7 +2662,7 @@ button.hd:hover {
 	display: flex;
 	background: var(--bg);
 	color: var(--ink);
-	border-top: 2px solid var(--ink);
+	border-top: 1px solid var(--rule);
 }
 :root {
 	--sb: env(safe-area-inset-bottom, 0px);
@@ -3328,6 +3334,10 @@ dialog {
 	color: var(--ink);
 	box-shadow: 0 6px 40px #0006;
 	outline: 1px solid light-dark(transparent, #55534d);
+}
+dialog:focus-visible {
+	outline: 1px solid light-dark(transparent, #55534d);
+	outline-offset: 0;
 }
 dialog::backdrop {
 	background: light-dark(#0005, #0007);
