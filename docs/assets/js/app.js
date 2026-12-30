@@ -190,14 +190,17 @@
 		$('hd').innerHTML =
 			`<div><button id="srt" aria-label="Sort lithologies, now ${SRT[S.sort]}">Lithology<small>${SRT[S.sort]}</small></button></div>` +
 			SH.map((h, i) => `<div title="${SN[i]}"><kbd>${i + 1}</kbd>${h}</div>`).join('') +
-			'<div style="align-self:end">Tot.</div>';
+			'<div style="align-self:end"><span class="tl">Total</span><span class="ts">Tot.</span></div>';
 		$('grid').innerHTML =
 			sorted()
 				.map(
 					(l) =>
 						`<div class="g lr" data-l="${esc(l.id)}"><button class="nm" data-n="${esc(l.id)}"></button>${SH.map((_, k) => `<button data-c="${esc(l.id)}.${k}"></button>`).join('')}<div class="rt"></div></div>`,
 				)
-				.join('') + '<div id="none" hidden></div>';
+				.join('') +
+			'<div id="none" hidden></div><div id="trow" class="g"><div>Total</div>' +
+			SH.map(() => '<div></div>').join('') +
+			'<div></div></div>';
 		$('last').textContent = '';
 		cells();
 		filter();
@@ -222,6 +225,9 @@
 				b.setAttribute('aria-label', `${l.name}, ${SN[k]}, ${v}`);
 			}
 			r.children[6].textContent = sum(a) || '';
+		});
+		[...$('trow').children].forEach((d, i) => {
+			if (i) d.textContent = (i < 6 ? Object.values(s.c).reduce((x, a) => x + a[i - 1], 0) : t) || '';
 		});
 		$('tot').innerHTML = t + (S.target ? `<small> / ${S.target}</small>` : '');
 		$('prog').firstChild.style.width = (S.target ? Math.min(100, (t / S.target) * 100) : 0) + '%';
@@ -276,6 +282,7 @@
 		const no = $('none'),
 			nf = !!q && !hit;
 		no.hidden = !nf;
+		$('trow').hidden = !!q;
 		$('grid').style.minHeight = q && !DM.matches ? '100vh' : '';
 		if (nf) {
 			no.innerHTML = `<p>No lithology matches “${esc($('q').value.trim())}”</p><div class="row"><button class="b" data-cl="1">Clear search</button><button class="b" data-ad="1">Add it as a lithology</button></div>`;
@@ -319,6 +326,23 @@
 			filter();
 		}
 	};
+	let at = { l: null, k: 0 }; // where the arrow keys are in the table; k is -1 on the name
+	function land() {
+		const x = document.querySelector(`.lr[data-l="${at.l}"]`);
+		if (!x) return;
+		x.children[at.k + 1].focus({ preventScroll: true });
+		const C = $('scr'),
+			v = C.getBoundingClientRect(),
+			y = x.getBoundingClientRect(),
+			t = $('top').getBoundingClientRect().bottom,
+			b = v.bottom - (DM.matches && !$('trow').hidden ? $('trow').offsetHeight : 0);
+		if (y.top < t) C.scrollTop -= t - y.top;
+		else if (y.bottom > b) C.scrollTop += y.bottom - b;
+	}
+	$('grid').addEventListener('focusin', (e) => {
+		const x = e.target.closest('.lr');
+		if (x) at = { l: x.dataset.l, k: [...x.children].indexOf(e.target) - 1 };
+	});
 	document.addEventListener('keydown', (e) => {
 		if (view !== 'count' || $('dlg').open) return;
 		const inp = /INPUT|TEXTAREA/.test(e.target.tagName);
@@ -330,16 +354,41 @@
 			e.preventDefault();
 			return $('next').click();
 		}
-		if (
-			/^Arrow(Left|Right)$/.test(e.key) &&
-			!e.ctrlKey &&
-			!e.metaKey &&
-			!e.altKey &&
-			!e.shiftKey &&
-			(!inp || (e.target === $('q') && !$('q').value))
-		) {
+		if (/^Arrow(Up|Down)$/.test(e.key) && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
-			return move(e.key === 'ArrowLeft' ? -1 : 1);
+			const i = S.samples.indexOf(cur()) + (e.key === 'ArrowUp' ? -1 : 1);
+			if (S.samples[i]) {
+				const g = $('grid').contains(e.target);
+				show(S.samples[i].uid);
+				if (g) land();
+			}
+			return;
+		}
+		if (e.target === $('sdl') || e.ctrlKey || e.metaKey || e.altKey) return;
+		const inQ = e.target === $('q'),
+			cell = $('grid').contains(e.target) && e.target.closest('.lr');
+		if (cell && e.key === 'Enter') {
+			e.preventDefault();
+			return e.target.dataset.n
+				? note(e.target.dataset.n)
+				: e.target.dataset.c && e.target.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: e.shiftKey }));
+		}
+		if (cell && e.key === 'Escape') return e.target.blur();
+		if (/^Arrow/.test(e.key) && !e.shiftKey && (!inp || (inQ && (!$('q').value || /Up|Down/.test(e.key))))) {
+			e.preventDefault();
+			const v = [...document.querySelectorAll('.lr')].filter((x) => !x.hidden);
+			if (!v.length) return;
+			let y = v.findIndex((x) => x.dataset.l === at.l);
+			if (!cell) {
+				if (y < 0 || (inQ && $('q').value)) at = { l: v[0].dataset.l, k: 0 };
+			} else {
+				if (e.key === 'ArrowUp') y = Math.max(0, y - 1);
+				if (e.key === 'ArrowDown') y = Math.min(v.length - 1, y + 1);
+				if (e.key === 'ArrowLeft') at.k = Math.max(-1, at.k - 1);
+				if (e.key === 'ArrowRight') at.k = Math.min(4, at.k + 1);
+				at.l = v[Math.max(0, y)].dataset.l;
+			}
+			return land();
 		}
 		if (!inp && !e.ctrlKey && !e.metaKey && !e.altKey && (/^[a-z1-5]$/i.test(e.key) || (e.shiftKey && /^Digit[1-5]$/.test(e.code)))) {
 			$('q').focus({ preventScroll: true });
@@ -382,7 +431,7 @@
 		if (!b || !matchMedia('(pointer:fine)').matches) return;
 		e.preventDefault();
 		const [l, k] = b.dataset.c.split('.');
-		log(l, +k, -1);
+		log(l, +k, -step);
 	};
 	const setStep = (n) => {
 		step = n;
@@ -525,21 +574,87 @@
 		const q = $('sdq').value.trim().toLowerCase(),
 			a = S.samples.filter((s) => s.no.toLowerCase().includes(q));
 		$('sdn').textContent = S.samples.filter(used).length || '';
+		sel = new Set(a.filter((s) => sel.has(s.uid)).map((s) => s.uid));
+		if (sel.size < 2) sel = new Set([S.cur]);
+		$('sdb').hidden = sel.size < 2;
+		$('sdb').firstChild.textContent = sel.size + ' selected';
 		$('sdl').innerHTML =
 			a
 				.map((s) => {
 					const t = total(s);
-					return `<button class="sr" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''} title="${esc(s.no)}"><span><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></span><span>${t}${S.target ? ' / ' + S.target : ''}</span>${S.target ? `<i style="--p:${Math.min(100, (t / S.target) * 100)}%"></i>` : ''}</button>`;
+					return `<button class="sr" data-u="${esc(s.uid)}" ${s.uid === S.cur ? 'aria-current="true"' : ''} tabindex="-1" aria-selected="${sel.has(s.uid)}" title="${esc(s.no)}"><span><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></span><span>${t}${S.target ? ' / ' + S.target : ''}</span>${S.target ? `<i style="--p:${Math.min(100, (t / S.target) * 100)}%"></i>` : ''}</button>`;
 				})
 				.join('') || '<p class="dim" style="padding:0 16px">No sample matches.</p>';
 		$('sda').disabled = !used(S.samples.at(-1));
 	}
 	$('sdq').oninput = side;
 	$('sda').onclick = () => start();
+	let sel = new Set(),
+		anc = null;
+	const listed = () => [...document.querySelectorAll('.sr')].map((x) => x.dataset.u);
+	const span = (a, b) => {
+		const u = listed(),
+			i = u.indexOf(a),
+			j = u.indexOf(b);
+		return i < 0 ? [b] : u.slice(Math.min(i, j), Math.max(i, j) + 1);
+	};
 	$('sdl').onclick = (e) => {
 		const b = e.target.closest('.sr');
-		if (b) show(b.dataset.u);
+		if (!b) return;
+		const u = b.dataset.u;
+		if (e.shiftKey) sel = new Set(span(anc || S.cur, u));
+		else if (e.ctrlKey || e.metaKey) {
+			if (!sel.size) sel.add(S.cur);
+			sel.has(u) ? sel.delete(u) : sel.add(u);
+			anc = u;
+		} else {
+			sel = new Set([u]);
+			anc = u;
+			show(u);
+		}
+		side();
+		$('sdl').focus({ preventScroll: true });
 	};
+	let far = null;
+	$('sdl').onkeydown = (e) => {
+		const c = e.ctrlKey || e.metaKey;
+		if (e.key === 'Delete' || e.key === 'Backspace') {
+			e.preventDefault();
+			return remove(S.samples.filter((s) => (sel.size ? sel.has(s.uid) : s.uid === S.cur)));
+		}
+		if (c && e.key.toLowerCase() === 'a') {
+			e.preventDefault();
+			sel = new Set(listed());
+			return side();
+		}
+		if (e.key === 'Escape') {
+			sel = new Set([S.cur]);
+			anc = S.cur;
+			return side();
+		}
+		if (/^Arrow(Up|Down)$/.test(e.key)) {
+			e.preventDefault();
+			e.stopPropagation();
+			const u = listed(),
+				d = e.key === 'ArrowUp' ? -1 : 1,
+				from = e.shiftKey && far && sel.size > 1 ? far : S.cur,
+				n = u[u.indexOf(from) + d];
+			if (!n) return;
+			if (e.shiftKey) {
+				far = n;
+				sel = new Set(span(anc || S.cur, n));
+				side();
+				document.querySelector(`.sr[data-u="${n}"]`).scrollIntoView({ block: 'nearest' });
+			} else {
+				far = null;
+				sel = new Set([n]);
+				anc = n;
+				show(n);
+			}
+			$('sdl').focus({ preventScroll: true });
+		}
+	};
+	$('sdd').onclick = () => remove(S.samples.filter((s) => sel.has(s.uid)));
 	const place = () => {
 		const hd = document.querySelector('header'),
 			C = $('scr');
@@ -835,24 +950,36 @@
 			persist();
 			return go('count');
 		}
-		const s = S.samples.find((x) => x.uid === b.dataset.d),
-			i = S.samples.indexOf(s),
-			c = S.cur;
+		remove([S.samples.find((x) => x.uid === b.dataset.d)]);
+	};
+	// asks, deletes one or many, then offers Undo
+	function remove(a) {
+		if (!a.length) return;
+		const n = a.reduce((x, s) => x + total(s), 0),
+			many = a.length > 1,
+			c = S.cur,
+			was = [...S.samples],
+			who = many ? a.length + ' samples' : a[0].no || 'this sample';
 		open(
-			`<h2>Delete ${esc(s.no || 'this sample')}?</h2><p>${total(s) ? `Its ${total(s)} pebble${total(s) > 1 ? 's' : ''} will be removed` : 'It has no pebbles yet. It will be removed'}${S.sh ? ' from every device that shares the sheet' : ''}.</p><div class="row"><button class="b r" id="dy">Delete</button><button class="b" id="dn">Keep it</button></div>`,
+			`<h2>Delete ${esc(who)}?</h2><p>${n ? `${many ? 'Their' : 'Its'} ${n} pebble${n > 1 ? 's' : ''} will be removed` : `${many ? 'They have' : 'It has'} no pebbles yet. ${many ? 'They' : 'It'} will be removed`}${S.sh ? ' from every device that shares the sheet' : ''}.</p><div class="row"><button class="b r" id="dy">Delete</button><button class="b" id="dn">Keep ${many ? 'them' : 'it'}</button></div>`,
 		);
 		$('dn').onclick = shut;
+		$('dy').focus();
 		$('dy').onclick = () => {
 			shut();
-			drop([s]);
-			samples();
-			toast(`Deleted ${s.no || 'sample'} (${total(s)} pebbles).`, 'Undo', () => {
-				s.u = Math.max(Date.now(), (S.del[s.uid] || 0) + 1);
-				delete S.del[s.uid];
-				S.samples = S.samples.filter((x) => used(x) || S.samples.length > 1);
-				S.samples.splice(i, 0, s);
-				S.samples = [...S.samples.filter(used), ...S.samples.filter((x) => !used(x)).slice(0, 1)];
-				S.cur = S.samples.some((x) => x.uid === c) ? c : s.uid;
+			drop(a);
+			sel = new Set([S.cur]);
+			anc = S.cur;
+			go(view);
+			toast(`Deleted ${many ? who : a[0].no || 'sample'}${n ? ` (${n} pebbles)` : ''}.`, 'Undo', () => {
+				a.forEach((s) => {
+					s.u = Math.max(Date.now(), (S.del[s.uid] || 0) + 1);
+					delete S.del[s.uid];
+				});
+				const now = S.samples.filter((s) => !was.includes(s) && used(s));
+				S.samples = [...was.filter((s) => a.includes(s) || S.samples.includes(s)), ...now];
+				S.samples = [...S.samples.filter(used), ...S.samples.filter((s) => !used(s)).slice(0, 1)];
+				S.cur = S.samples.some((s) => s.uid === c) ? c : S.samples[0].uid;
 				S.ch = Date.now();
 				persist();
 				status();
@@ -860,7 +987,7 @@
 				go(view);
 			});
 		};
-	};
+	}
 	function drop(a) {
 		S.samples = S.samples.filter((s) => !a.includes(s));
 		a.forEach((s) => (S.del[s.uid] = Math.max(Date.now(), s.u + 1)));
@@ -1225,7 +1352,7 @@
   <div class="two"><div><h3>Lithology, all samples together</h3>${li.map((x) => bar(x.l.name, x.n, N, ss.length > 1 ? `In ${x.in} of ${ss.length} samples. Highest in ${esc(x.hi[0].no || 'unnumbered')}, ${f(x.hi[1])}` : '')).join('')}</div>
   <div><h3>Shape, all samples together</h3>${sh.map((v, k) => (v ? bar(SN[k], v, N) : '')).join('')}
   <h3>Compare samples</h3><label>Lithology<select id="cl" style="width:100%;min-height:44px;border:1px solid var(--dim);border-radius:4px;background:var(--bg);padding:0 8px">${li.map((x) => `<option value="${esc(x.l.id)}" ${x.l.id === pickL ? 'selected' : ''}>${esc(x.l.name)}</option>`).join('')}</select></label><p class="dim" style="margin:8px 0 4px">The longest bar is the highest share. Tap a sample to open it.</p><div id="cmp"></div></div></div>
-  <h3>Shape by lithology</h3><p class="dim" style="margin-top:0">Share of each lithology’s pebbles. Small totals can swing a lot.</p><table id="shp"><thead><tr><th>Lithology</th>${SH.map((x, k) => `<th title="${SN[k]}">${x}</th>`).join('')}<th>Tot.</th></tr></thead><tbody>${li.map((x) => `<tr><th scope="row">${esc(x.l.name)}</th>${x.sh.map((v) => `<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(12 + (v / x.n) * 48)}%,var(--bg))` : ''}">${v ? Math.round(pc(v, x.n)) + '%' : ''}</td>`).join('')}<td>${x.n}</td></tr>`).join('')}</tbody></table>
+  <h3>Shape by lithology</h3><p class="dim" style="margin-top:0">Share of each lithology’s pebbles. Small totals can swing a lot.</p><table id="shp"><thead><tr><th>Lithology</th>${SH.map((x, k) => `<th title="${SN[k]}">${x}</th>`).join('')}<th>Total</th></tr></thead><tbody>${li.map((x) => `<tr><th scope="row">${esc(x.l.name)}</th>${x.sh.map((v) => `<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(12 + (v / x.n) * 48)}%,var(--bg))` : ''}">${v ? Math.round(pc(v, x.n)) + '%' : ''}</td>`).join('')}<td>${x.n}</td></tr>`).join('')}</tbody></table>
   ${todo.length ? `<h3>Needs attention</h3><p class="dim" style="margin-top:0">Open a sample and what needs fixing is highlighted for a few seconds.</p>${todo.map(([s, w]) => `<div class="fx"><span><b>${esc(s.no || 'No number')}</b><br><span class="dim">${esc(w.join(', '))}</span></span><button class="b" data-o="${esc(s.uid)}" data-fix="1">Open</button></div>`).join('')}` : ''}`;
 		const cmp = () => {
 			const v = ss.map((s) => [s, sum(s.c[pickL]), total(s)]),
@@ -1264,7 +1391,7 @@
 			if (y.bottom > v.bottom - 20) C.scrollTop += y.top - v.top - v.height / 2;
 		}
 		clearTimeout(at0);
-		at0 = setTimeout(() => document.querySelectorAll('.att').forEach((x) => x.classList.remove('att')), 4000);
+		at0 = setTimeout(() => document.querySelectorAll('.att').forEach((x) => x.classList.remove('att')), 2000);
 	}
 	$('sumv').onclick = (e) => {
 		const b = e.target.closest('[data-o]');
@@ -2424,6 +2551,105 @@
 			});
 		}
 	}
+	/* ---------- print: a page of its own for each view ---------- */
+	const PH = (t, sub) =>
+		`<div class="ph">${$('ico').outerHTML.replace(' id="ico"', '')}<h1>${t}</h1><div><b>${esc(sub)}</b>Printed ${today()}</div></div>`;
+	const pct = (v, t) => (t ? Math.round((v / t) * 100) + '%' : '');
+	function sheetOf(s) {
+		const t = total(s),
+			by = SH.map((_, k) => Object.values(s.c).reduce((x, a) => x + a[k], 0)),
+			rows = S.lith.filter((l) => l.name && (!l.off || sum(s.c[l.id]))),
+			mx = Math.max(1, ...rows.map((l) => sum(s.c[l.id])));
+		return `<section class="ps">${PH('Pebble count', s.project || '')}<div class="pf"><div><span>Sample number</span><b>${esc(s.no || 'Not numbered')}</b></div><div><span>Date</span><b>${esc(s.date || '–')}</b></div><div><span>Logged by</span><b>${esc(s.by || '–')}</b></div><div><span>Pebbles</span><b>${t}</b></div></div>
+  <table class="pt"><thead><tr><th>Lithology</th>${SH.map((x) => `<th class="n">${x}</th>`).join('')}<th class="t">Total</th><th class="p">Share</th><th class="c">Comment</th></tr></thead><tbody>${rows
+		.map((l) => {
+			const a = s.c[l.id] || [],
+				n = sum(a);
+			return `<tr class="${n ? '' : 'z'}"><th>${esc(l.name)}</th>${SH.map((_, k) => `<td class="n ${a[k] ? 'on' : ''}">${a[k] || ''}</td>`).join('')}<td class="t">${n || ''}</td><td class="p">${n ? `<i style="width:${(n / mx) * 52}pt"></i>${pct(n, t)}` : ''}</td><td class="c">${esc(s.n[l.id])}</td></tr>`;
+		})
+		.join('')}</tbody>
+  <tfoot><tr><th>Total</th>${by.map((v) => `<td class="n">${v || ''}</td>`).join('')}<td class="t">${t}</td><td class="p"></td><td class="c"></td></tr><tr><td>Share of pebbles</td>${by.map((v) => `<td class="n">${v ? pct(v, t) : ''}</td>`).join('')}<td class="t"></td><td class="p"></td><td class="c"></td></tr></tfoot></table>
+  <div class="pr2"><div><h3>Remarks</h3>${s.remarks ? `<p>${esc(s.remarks).replace(/&#10;/g, '<br>').replace(/\n/g, '<br>')}</p>` : '<div class="pw"></div>'}</div></div></section>`;
+	}
+	function listOf() {
+		const a = S.samples.filter(used),
+			n = a.reduce((x, s) => x + total(s), 0),
+			pj = [...new Set(a.map((s) => s.project).filter(Boolean))];
+		return `<section class="ps">${PH('Samples', pj.length === 1 ? pj[0] : '')}<p>${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles</p><table class="psl"><thead><tr><th>Sample number</th><th>Date</th><th>Logged by</th><th class="r">Pebbles</th><th>Most common</th></tr></thead><tbody>${a
+			.map((s) => {
+				const t = total(s);
+				return `<tr><th><b>${esc(s.no || 'Not numbered')}</b></th><td>${esc(s.date)}</td><td>${esc(s.by)}</td><td class="r">${t}${S.target ? ' / ' + S.target : ''}</td><td>${
+					top(s)
+						.slice(0, 3)
+						.map(([l, v]) => esc(l.name) + ' ' + pct(v, t))
+						.join(', ') || 'Not started'
+				}</td></tr>`;
+			})
+			.join('')}</tbody></table></section>`;
+	}
+	function sumOf() {
+		const v = $('sumv').cloneNode(true),
+			c = v.querySelector('#cl');
+		if (c) {
+			const x = v.querySelector('#cmp'),
+				h3 = c.closest('label').previousElementSibling;
+			h3.textContent = (L(pickL)?.name || 'Lithology') + ' in each sample';
+			c.closest('label').remove();
+			x.previousElementSibling.classList.add('np');
+		}
+		v.querySelectorAll('p.dim').forEach((p) => /^Open a sample/.test(p.textContent) && p.remove());
+		const pj = [
+			...new Set(
+				S.samples
+					.filter(used)
+					.map((s) => s.project)
+					.filter(Boolean),
+			),
+		];
+		return `<section class="ps">${PH('Summary', pj.length === 1 ? pj[0] : '')}${v.outerHTML}</section>`;
+	}
+	let set = false;
+	const fillPrint = (h) => {
+			$('print').innerHTML = h;
+		},
+		doPrint = (h) => {
+			fillPrint(h);
+			set = true;
+			window.print();
+			setTimeout(() => (set = false), 1500);
+		};
+	addEventListener('beforeprint', () => {
+		if (!set) fillPrint(view === 'samples' ? listOf() : view === 'summary' ? sumOf() : sheetOf(cur()));
+	}); // the browser's own Print
+	if (art) document.querySelectorAll('.site').forEach((b) => b.remove());
+	else {
+		$('ps').onclick = () => doPrint(listOf());
+		$('pv').onclick = () => doPrint(sumOf());
+		$('sdp').onclick = () =>
+			doPrint(
+				S.samples
+					.filter((s) => sel.has(s.uid))
+					.map(sheetOf)
+					.join(''),
+			);
+		$('pr').onclick = () => {
+			const a = S.samples.filter((s) => total(s)),
+				s = cur();
+			if (a.length < 2 && (a[0] === s || !a.length)) return doPrint(sheetOf(s));
+			open(
+				`<h2>Print</h2><p>Each sample gets its own page.</p><div class="row"><button class="b p" id="p1">This sample</button><button class="b" id="p2">All ${a.length} counted samples</button><button class="b" id="p3">Cancel</button></div>`,
+			);
+			$('p1').onclick = () => {
+				shut();
+				doPrint(sheetOf(s));
+			};
+			$('p2').onclick = () => {
+				shut();
+				doPrint(a.map(sheetOf).join(''));
+			};
+			$('p3').onclick = shut;
+		};
+	}
 	/* ---------- guide ---------- */
 	const GD = () => [
 		[
@@ -2448,6 +2674,15 @@
 			'Where samples are saved',
 			`<p>Counts are kept on this device as you tap. That copy can be lost if the browser’s data is cleared, so also use one of these, in Setup:</p><ul class="hl"><li><b>Google Sheet:</b> shares the same samples between your phone and laptop.</li><li><b>Excel workbook:</b> download a copy, or on a computer in Chrome or Edge, connect a workbook that saves as you count.</li></ul><p>If two devices change the same sample before syncing, the newest version is kept. Pull down from the top to refresh.</p>`,
 		],
+		...(art
+			? []
+			: [
+					[
+						'print',
+						'Printing',
+						`<ul class="hl"><li><b>Count:</b> prints this sample, or every counted sample with a page each. To print only some, pick them in the list on the left.</li><li><b>Samples and Summary:</b> print the list or the statistics.</li></ul><p>To save a PDF, choose Save as PDF in the print window.</p>`,
+					],
+				]),
 		...(art
 			? [
 					[
@@ -2484,7 +2719,7 @@
 		[
 			'keys',
 			'Keyboard and mouse',
-			`<ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology.</li><li>Shift with a number takes one away. So does right-clicking a cell.</li><li>Hold Shift and click a cell to do the opposite of the −1 or +1 you’ve chosen.</li><li>Left and right arrows change samples. Ctrl+Enter finishes the sample and goes to the next. Ctrl+Z undoes.</li></ul>`,
+			`<ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology.</li><li>Shift with a number takes one away.</li><li>The arrow keys move around the table. Enter does the −1 or +1 you’ve chosen, and Shift+Enter does the opposite. On a name, Enter opens its description.</li><li>Right-clicking a cell, or holding Shift while you click it, also does the opposite.</li><li>Ctrl with the up or down arrow changes samples. Ctrl+Enter finishes the sample and goes to the next. Ctrl+Z undoes.</li><li>In the sample list, hold Shift or Ctrl to pick several, then press Delete or Backspace.</li></ul>`,
 		],
 	];
 	function guide(to) {

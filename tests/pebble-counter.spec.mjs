@@ -313,3 +313,66 @@ test('Shift-click does the opposite, and opening what needs attention highlights
 	for (const s of ['#f-no', '#tot', '.lr[data-l=L21]']) await expect(page.locator(s)).toHaveClass(/att/);  // no number, too few, no colour noted
 	await expect(page.locator('.att')).toHaveCount(0, { timeout: 6000 });
 });
+
+test('arrow keys move around the table, Enter counts, and Ctrl changes sample', async ({ page }) => {
+	await open(page);
+	await page.fill('#f-no', 'K-1');
+	await page.click('#hd > div:nth-child(3)');
+	await page.keyboard.press('ArrowDown');  // lands on the first cell
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Shift+Enter');
+	expect((await samples(page))[0][1]).toEqual({ L2: [0, 1, 0, 0, 0] });
+	await expect(page.locator('#trow')).toContainText('Total');
+	await expect(page.locator('#trow > div').nth(2)).toHaveText('1');
+	await page.click('[data-s="-1"]');
+	await page.click('button[aria-label^="Diorite, Sub-angular,"]', { button: 'right' });  // the opposite of -1
+	expect((await samples(page))[0][1]).toEqual({ L2: [0, 2, 0, 0, 0] });
+	await page.click('#sda');
+	await page.keyboard.press('Control+ArrowUp');
+	await expect(page.locator('#f-no')).toHaveValue('K-1');
+	await page.keyboard.press('Control+ArrowDown');
+	await expect(page.locator('#f-no')).toHaveValue('K-2');
+});
+
+test('several samples can be picked, deleted and brought back', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=setup]');
+	await page.click('#imp');
+	await page.fill('#it', 'M-1 to M-6');
+	await page.click('#ia');
+	await page.click('#home');
+	await page.click('.sr >> nth=1');
+	await page.click('.sr >> nth=3', { modifiers: ['Shift'] });
+	await page.click('.sr >> nth=5', { modifiers: ['Control'] });
+	await expect(page.locator('#sdb')).toContainText('4 selected');
+	await page.keyboard.press('Backspace');
+	await expect(page.locator('#dlg')).toContainText('Delete 4 samples?');
+	await page.click('#dy');
+	expect((await samples(page)).map(s => s[0])).toEqual(['M-1', 'M-5']);
+	await page.click('#toast button');
+	expect(await page.locator('.sr bdi').allInnerTexts()).toEqual(['M-1', 'M-2', 'M-3', 'M-4', 'M-5', 'M-6']);
+});
+
+test('each view has its own print layout', async ({ page }) => {
+	await page.addInitScript(() => { window.print = () => { window.printed = (window.printed || 0) + 1; }; });
+	await open(page);
+	await page.click('nav [data-v=samples]');
+	await page.click('[data-ex]');
+	await page.click('#ps');
+	await expect(page.locator('#print tbody tr')).toHaveCount(3);
+	await page.click('nav [data-v=summary]');
+	await page.click('#pv');
+	await expect(page.locator('#print #kf')).toContainText('300');
+	await page.click('#home');
+	await page.click('.sr >> nth=0');
+	await page.click('#pr');
+	await page.click('#p2');
+	await expect(page.locator('#print .ps')).toHaveCount(3);
+	expect(await page.evaluate(() => window.printed)).toBe(3);
+	await page.emulateMedia({ media: 'print' });
+	const pdf = await page.pdf({ preferCSSPageSize: true });
+	expect(pdf.toString('latin1').match(/\/Type \/Page\b/g).length).toBe(3);  // a page each
+});

@@ -82,7 +82,8 @@
 							<span id="sdn" class="dim"></span><button id="sda" class="b" title="New sample">New</button>
 						</div>
 						<input id="sdq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false" />
-						<div id="sdl"></div>
+						<div id="sdb" hidden><b></b><button id="sdp" class="b site">Print</button><button id="sdd" class="b">Delete</button></div>
+						<div id="sdl" tabindex="-1" aria-label="Sample list"></div>
 					</aside>
 					<div id="meta">
 						<label class="sn"
@@ -141,7 +142,9 @@
 							<div id="grid"></div>
 							<div id="end">
 								<label>Sample remarks<textarea id="f-remarks" rows="2"></textarea></label>
-								<div class="row" style="margin-top: 12px"><button id="next" class="b p">Finish and go to next sample</button></div>
+								<div class="row" style="margin-top: 12px">
+									<button id="next" class="b p">Finish and go to next sample</button><button id="pr" class="b site">Print</button>
+								</div>
 							</div>
 						</section>
 						<aside id="rp">
@@ -154,16 +157,22 @@
 								<dd>Same lithology again</dd>
 								<dt>Shift 3</dt>
 								<dd>Take one away</dd>
-								<dt>Shift click</dt>
-								<dd>The opposite of −1 or +1</dd>
+								<dt>← ↑ ↓ →</dt>
+								<dd>Move around the table</dd>
+								<dt>Enter</dt>
+								<dd>Do the chosen −1 or +1</dd>
+								<dt>Shift Enter</dt>
+								<dd>Do the opposite</dd>
 								<dt>Right-click</dt>
-								<dd>Take one from a cell</dd>
-								<dt>← →</dt>
+								<dd>The opposite, so does Shift click</dd>
+								<dt>Ctrl ↑ ↓</dt>
 								<dd>Change sample</dd>
 								<dt>Ctrl Enter</dt>
 								<dd>Finish and go to next</dd>
 								<dt>Ctrl Z</dt>
 								<dd>Undo</dd>
+								<dt>Delete</dt>
+								<dd>Delete the samples picked in the list</dd>
 							</dl>
 						</aside>
 					</div>
@@ -173,13 +182,16 @@
 			<main id="v-samples" class="w" hidden>
 				<div id="sh">
 					<h2>Samples</h2>
-					<button id="add" class="b p">New sample</button>
+					<button id="ps" class="b site">Print</button><button id="add" class="b p">New sample</button>
 				</div>
 				<div id="slist"></div>
 			</main>
 
 			<main id="v-summary" class="w" hidden>
-				<h2>Summary</h2>
+				<div class="row" style="justify-content: space-between">
+					<h2>Summary</h2>
+					<button id="pv" class="b site">Print</button>
+				</div>
 				<div id="sumv"></div>
 			</main>
 
@@ -229,6 +241,7 @@
 		</div>
 
 		<div id="bot0"></div>
+		<div id="print" aria-hidden="true"></div>
 		<dialog id="dlg"></dialog>
 		<div id="toast" role="status" hidden></div>
 		<input id="lf" type="file" accept=".xlsx,.csv,.txt,.tsv,text/plain,text/csv" hidden aria-label="Choose a list of sample numbers" />
