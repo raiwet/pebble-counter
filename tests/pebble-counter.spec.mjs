@@ -4,7 +4,7 @@ import { test, expect, sheet } from './.site/tests/kit/common.mjs';
 const KEY = 'pebble-counter-v1';
 const samples = page => page.evaluate(k => (JSON.parse(localStorage.getItem(k)) ?? { samples: [] }).samples.filter(s => s.no).map(s => [s.no, s.c, s.n]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), KEY);
 const open = async (page, hash = '') => { await page.goto('./' + hash); await page.waitForSelector('.lr'); };
-const tap = (page, lithology, shape) => page.click(`button[aria-label^="${lithology}, ${shape},"]`);
+const tap = (page, lithology, shape) => page.dblclick(`button[aria-label^="${lithology}, ${shape},"]`);
 const link = key => `#connect=test.${key}`;
 async function connect(page, key) {
 	await page.goto('./' + link(key));
@@ -300,14 +300,16 @@ test('on a computer the tabs stay put, centred, above the scroll bar', async ({ 
 test('Shift-click does the opposite, and opening what needs attention highlights it', async ({ page }) => {
 	await open(page);
 	const cell = page.locator('button[aria-label^="Sandstone, Rounded,"]');
-	await cell.click();
-	await cell.click();
+	await cell.click();  // a click only selects
+	await expect(page.locator('#tot')).toContainText('0');
+	await expect(cell).toBeFocused();
+	await cell.dblclick();
+	await cell.dblclick();
 	await cell.click({ modifiers: ['Shift'] });
 	await expect(page.locator('#tot')).toContainText('1');
 	await page.click('[data-s="-1"]');
 	await cell.click({ modifiers: ['Shift'] });
 	await expect(page.locator('#tot')).toContainText('2');
-	expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 	await page.click('nav [data-v=summary]');
 	await page.click('[data-fix]');
 	for (const s of ['#f-no', '#tot', '.lr[data-l=L21]']) await expect(page.locator(s)).toHaveClass(/att/);  // no number, too few, no colour noted
@@ -374,5 +376,17 @@ test('each view has its own print layout', async ({ page }) => {
 	expect(await page.evaluate(() => window.printed)).toBe(3);
 	await page.emulateMedia({ media: 'print' });
 	const pdf = await page.pdf({ preferCSSPageSize: true });
+	await expect(page.locator('#print')).not.toContainText('Limestone');  // comments stay on screen
 	expect(pdf.toString('latin1').match(/\/Type \/Page\b/g).length).toBe(3);  // a page each
+});
+
+test('on a phone one tap still counts', async ({ browser }) => {
+	const c = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+	const page = await c.newPage();
+	await open(page);
+	const cell = page.locator('button[aria-label^="Diorite, Rounded,"]');
+	await cell.tap();
+	await cell.tap();
+	await expect(page.locator('#tot')).toContainText('2');
+	await c.close();
 });

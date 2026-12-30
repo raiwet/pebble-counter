@@ -587,9 +587,10 @@ nav .al::after {
 	user-select: none;
 	-webkit-user-select: none;
 }
+.lr > button:focus,
 .lr > button:focus-visible {
-	outline: 3px solid var(--ink);
-	outline-offset: -3px;
+	outline: 2px solid var(--ink);
+	outline-offset: -2px;
 }
 /* what needs attention, for a few seconds after opening a sample from the Summary */
 .att,
@@ -745,8 +746,8 @@ input.att {
 	}
 }
 #trow {
-	border-top: 2px solid var(--ink);
-	border-bottom: 1px solid var(--ink);
+	border-top: 3px double var(--rule);
+	margin-top: -1px;
 	background: var(--bg);
 	font-weight: 700;
 	font-size: 18px;
@@ -1127,6 +1128,11 @@ input.att {
 #kb {
 	display: none;
 }
+@media (max-width: 899px) {
+	#sdb {
+		display: none;
+	}
+}
 @media (min-width: 900px) {
 	:root {
 		--hh: 53px;
@@ -1283,15 +1289,45 @@ input.att {
 		-webkit-user-select: none;
 	}
 	#sdb {
+		position: fixed;
+		left: 0;
+		bottom: 0;
+		width: 255px;
+		z-index: 2;
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		padding: 10px 12px 10px 16px;
-		border-top: 1px solid var(--rule);
+		padding: 12px 12px 12px 16px;
+		background: var(--bg);
+		border-top: 2px solid var(--ink);
+		transform: translateY(100%);
+		visibility: hidden;
+		transition:
+			transform 0.2s ease-out,
+			visibility 0s 0.2s;
+	}
+	#sdb.on {
+		transform: none;
+		visibility: visible;
+		transition: transform 0.2s ease-out;
+	}
+	#sdb.on + #sdl {
+		padding-bottom: 62px;
 	}
 	#sdb b {
 		flex: 1;
 		font-size: 15px;
+		white-space: nowrap;
+	}
+	#sdb .b {
+		padding: 4px 9px;
+		white-space: nowrap;
+		flex: none;
+	}
+	#sdb .pi {
+		width: 16px;
+		height: 16px;
+		margin-right: 5px;
 	}
 	#meta {
 		padding: 12px 20px 16px;
@@ -1636,6 +1672,33 @@ dialog::backdrop {
 }
 dialog .row {
 	margin-top: 14px;
+}
+.pi {
+	width: 18px;
+	height: 18px;
+	margin-right: 7px;
+	vertical-align: -3.5px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linejoin: round;
+}
+.po {
+	display: grid;
+	gap: 10px;
+	margin-top: 14px;
+}
+.po button {
+	display: block;
+	width: 100%;
+	text-align: left;
+	padding: 10px 14px;
+	height: auto;
+}
+.po small {
+	display: block;
+	font-weight: 400;
+	font-size: 14px;
 }
 .chip {
 	border: 1px solid var(--ink);
@@ -2080,7 +2143,7 @@ textarea.code {
 		font-weight: 400;
 	}
 	.pt .p {
-		width: 92pt;
+		width: 178pt;
 		padding-left: 8pt !important;
 	}
 	.pt .p i {
@@ -2089,11 +2152,6 @@ textarea.code {
 		background: var(--book);
 		margin-right: 4pt;
 		vertical-align: 0;
-	}
-	.pt .c {
-		width: 118pt;
-		font-size: 9pt;
-		overflow-wrap: anywhere;
 	}
 	#print tfoot {
 		display: table-row-group;

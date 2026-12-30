@@ -82,7 +82,14 @@
 							<span id="sdn" class="dim"></span><button id="sda" class="b" title="New sample">New</button>
 						</div>
 						<input id="sdq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false" />
-						<div id="sdb" hidden><b></b><button id="sdp" class="b site">Print</button><button id="sdd" class="b">Delete</button></div>
+						<div id="sdb">
+							<b></b
+							><button id="sdp" class="b site">
+								<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+									<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
+								>Print</button
+							><button id="sdd" class="b">Delete</button>
+						</div>
 						<div id="sdl" tabindex="-1" aria-label="Sample list"></div>
 					</aside>
 					<div id="meta">
@@ -143,7 +150,12 @@
 							<div id="end">
 								<label>Sample remarks<textarea id="f-remarks" rows="2"></textarea></label>
 								<div class="row" style="margin-top: 12px">
-									<button id="next" class="b p">Finish and go to next sample</button><button id="pr" class="b site">Print</button>
+									<button id="next" class="b p">Finish and go to next sample</button
+									><button id="pr" class="b site">
+										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+											<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
+										>Print
+									</button>
 								</div>
 							</div>
 						</section>
@@ -157,10 +169,12 @@
 								<dd>Same lithology again</dd>
 								<dt>Shift 3</dt>
 								<dd>Take one away</dd>
+								<dt>Double-click</dt>
+								<dd>Do the chosen −1 or +1</dd>
 								<dt>← ↑ ↓ →</dt>
 								<dd>Move around the table</dd>
 								<dt>Enter</dt>
-								<dd>Do the chosen −1 or +1</dd>
+								<dd>The same, on the selected cell</dd>
 								<dt>Shift Enter</dt>
 								<dd>Do the opposite</dd>
 								<dt>Right-click</dt>
@@ -182,7 +196,11 @@
 			<main id="v-samples" class="w" hidden>
 				<div id="sh">
 					<h2>Samples</h2>
-					<button id="ps" class="b site">Print</button><button id="add" class="b p">New sample</button>
+					<button id="ps" class="b site">
+						<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
+						>Print</button
+					><button id="add" class="b p">New sample</button>
 				</div>
 				<div id="slist"></div>
 			</main>
@@ -190,7 +208,11 @@
 			<main id="v-summary" class="w" hidden>
 				<div class="row" style="justify-content: space-between">
 					<h2>Summary</h2>
-					<button id="pv" class="b site">Print</button>
+					<button id="pv" class="b site">
+						<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
+						>Print
+					</button>
 				</div>
 				<div id="sumv"></div>
 			</main>

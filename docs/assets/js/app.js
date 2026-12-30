@@ -230,7 +230,7 @@
 			if (i) d.textContent = (i < 6 ? Object.values(s.c).reduce((x, a) => x + a[i - 1], 0) : t) || '';
 		});
 		$('tot').innerHTML = t + (S.target ? `<small> / ${S.target}</small>` : '');
-		$('prog').firstChild.style.width = (S.target ? Math.min(100, (t / S.target) * 100) : 0) + '%';
+		$('prog').firstElementChild.style.width = (S.target ? Math.min(100, (t / S.target) * 100) : 0) + '%';
 		$('undo').disabled = !hist.length;
 		bar2();
 		const bar = (n, v) =>
@@ -398,6 +398,8 @@
 			}
 		}
 	});
+	let byMouse = false;
+	$('grid').addEventListener('pointerdown', (e) => (byMouse = e.pointerType === 'mouse'), true);
 	$('grid').onclick = (e) => {
 		const b = e.target.closest('button');
 		if (!b) return;
@@ -419,8 +421,12 @@
 		}
 		if (b.dataset.n) return note(b.dataset.n);
 		const [l, k] = b.dataset.c.split('.');
+		if (byMouse && e.detail && !e.shiftKey) {
+			b.focus({ preventScroll: true });
+			if (e.detail % 2) return;
+		}
 		log(l, +k, e.shiftKey ? -step : step);
-		if (e.detail) b.blur();
+		if (!byMouse && e.detail) b.blur();
 		if ($('q').value) {
 			$('q').value = '';
 			filter();
@@ -576,8 +582,8 @@
 		$('sdn').textContent = S.samples.filter(used).length || '';
 		sel = new Set(a.filter((s) => sel.has(s.uid)).map((s) => s.uid));
 		if (sel.size < 2) sel = new Set([S.cur]);
-		$('sdb').hidden = sel.size < 2;
-		$('sdb').firstChild.textContent = sel.size + ' selected';
+		$('sdb').classList.toggle('on', sel.size > 1);
+		if (sel.size > 1) $('sdb').firstElementChild.textContent = sel.size + ' selected';
 		$('sdl').innerHTML =
 			a
 				.map((s) => {
@@ -669,7 +675,7 @@
 	// a long sample number shows its end, not its start, until you tap it
 	const fit = () => {
 		const e = $('f-no');
-		$('nov').firstChild.textContent = e.value;
+		$('nov').firstElementChild.textContent = e.value;
 		e.parentNode.classList.toggle('long', e.scrollWidth > e.clientWidth + 1);
 	};
 	addEventListener('resize', fit);
@@ -2561,15 +2567,15 @@
 			rows = S.lith.filter((l) => l.name && (!l.off || sum(s.c[l.id]))),
 			mx = Math.max(1, ...rows.map((l) => sum(s.c[l.id])));
 		return `<section class="ps">${PH('Pebble count', s.project || '')}<div class="pf"><div><span>Sample number</span><b>${esc(s.no || 'Not numbered')}</b></div><div><span>Date</span><b>${esc(s.date || '–')}</b></div><div><span>Logged by</span><b>${esc(s.by || '–')}</b></div><div><span>Pebbles</span><b>${t}</b></div></div>
-  <table class="pt"><thead><tr><th>Lithology</th>${SH.map((x) => `<th class="n">${x}</th>`).join('')}<th class="t">Total</th><th class="p">Share</th><th class="c">Comment</th></tr></thead><tbody>${rows
+  <table class="pt"><thead><tr><th>Lithology</th>${SH.map((x) => `<th class="n">${x}</th>`).join('')}<th class="t">Total</th><th class="p">Share</th></tr></thead><tbody>${rows
 		.map((l) => {
 			const a = s.c[l.id] || [],
 				n = sum(a);
-			return `<tr class="${n ? '' : 'z'}"><th>${esc(l.name)}</th>${SH.map((_, k) => `<td class="n ${a[k] ? 'on' : ''}">${a[k] || ''}</td>`).join('')}<td class="t">${n || ''}</td><td class="p">${n ? `<i style="width:${(n / mx) * 52}pt"></i>${pct(n, t)}` : ''}</td><td class="c">${esc(s.n[l.id])}</td></tr>`;
+			return `<tr class="${n ? '' : 'z'}"><th>${esc(l.name)}</th>${SH.map((_, k) => `<td class="n ${a[k] ? 'on' : ''}">${a[k] || ''}</td>`).join('')}<td class="t">${n || ''}</td><td class="p">${n ? `<i style="width:${(n / mx) * 130}pt"></i>${pct(n, t)}` : ''}</td></tr>`;
 		})
 		.join('')}</tbody>
-  <tfoot><tr><th>Total</th>${by.map((v) => `<td class="n">${v || ''}</td>`).join('')}<td class="t">${t}</td><td class="p"></td><td class="c"></td></tr><tr><td>Share of pebbles</td>${by.map((v) => `<td class="n">${v ? pct(v, t) : ''}</td>`).join('')}<td class="t"></td><td class="p"></td><td class="c"></td></tr></tfoot></table>
-  <div class="pr2"><div><h3>Remarks</h3>${s.remarks ? `<p>${esc(s.remarks).replace(/&#10;/g, '<br>').replace(/\n/g, '<br>')}</p>` : '<div class="pw"></div>'}</div></div></section>`;
+  <tfoot><tr><th>Total</th>${by.map((v) => `<td class="n">${v || ''}</td>`).join('')}<td class="t">${t}</td><td class="p"></td></tr><tr><td>Share of pebbles</td>${by.map((v) => `<td class="n">${v ? pct(v, t) : ''}</td>`).join('')}<td class="t"></td><td class="p"></td></tr></tfoot></table>
+  ${s.remarks ? `<div class="pr2"><h3>Remarks</h3><p>${esc(s.remarks).replace(/\n/g, '<br>')}</p></div>` : ''}</section>`;
 	}
 	function listOf() {
 		const a = S.samples.filter(used),
@@ -2632,30 +2638,37 @@
 					.map(sheetOf)
 					.join(''),
 			);
-		$('pr').onclick = () => {
+		const ask = () => {
 			const a = S.samples.filter((s) => total(s)),
-				s = cur();
-			if (a.length < 2 && (a[0] === s || !a.length)) return doPrint(sheetOf(s));
+				s = cur(),
+				k = S.samples.filter((x) => sel.has(x.uid)),
+				n = (x) => (x === 1 ? '1 page' : x + ' pages');
 			open(
-				`<h2>Print</h2><p>Each sample gets its own page.</p><div class="row"><button class="b p" id="p1">This sample</button><button class="b" id="p2">All ${a.length} counted samples</button><button class="b" id="p3">Cancel</button></div>`,
+				`<h2>Print</h2><div class="po"><button class="b p" id="p1">This sample<small>${esc(s.no || 'No sample number')}, 1 page</small></button>${k.length > 1 ? `<button class="b" id="p4">The ${k.length} samples you picked<small>${n(k.length)}, one for each</small></button>` : ''}<button class="b" id="p2" ${a.length ? '' : 'disabled'}>All samples<small>${a.length ? `${n(a.length)}, one for each sample with pebbles counted` : 'No samples have pebbles counted yet'}</small></button></div><div class="row"><button class="b" id="p3">Cancel</button></div>`,
 			);
-			$('p1').onclick = () => {
+			const go2 = (x) => () => {
 				shut();
-				doPrint(sheetOf(s));
+				doPrint(x.map(sheetOf).join(''));
 			};
-			$('p2').onclick = () => {
-				shut();
-				doPrint(a.map(sheetOf).join(''));
-			};
+			$('p1').onclick = go2([s]);
+			$('p2').onclick = go2(a);
 			$('p3').onclick = shut;
+			if ($('p4')) $('p4').onclick = go2(k);
 		};
+		$('pr').onclick = ask;
+		addEventListener('keydown', (e) => {
+			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && view === 'count' && !D.open) {
+				e.preventDefault();
+				ask();
+			}
+		});
 	}
 	/* ---------- guide ---------- */
 	const GD = () => [
 		[
 			'count',
 			'Counting',
-			`<ul class="hl"><li>Tap the cell where the lithology and the shape meet. Each tap adds one pebble.</li><li>Made a mistake? Tap Undo, or choose −1 and tap the cell. Choose +1 again to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>`,
+			`<ul class="hl"><li>Find the cell where the lithology and the shape meet. <b>On a phone,</b> each tap adds one pebble. <b>With a mouse,</b> a click selects the cell and a double-click adds one.</li><li>Made a mistake? Use Undo, or choose −1 and do the same again. Choose +1 to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>`,
 		],
 		['shape', 'Shapes', `<ul class="hl">${SH.map((x, i) => `<li><b>${x}</b> ${SN[i].toLowerCase()}</li>`).join('')}</ul>`],
 		[
@@ -2680,7 +2693,7 @@
 					[
 						'print',
 						'Printing',
-						`<ul class="hl"><li><b>Count:</b> prints this sample, or every counted sample with a page each. To print only some, pick them in the list on the left.</li><li><b>Samples and Summary:</b> print the list or the statistics.</li></ul><p>To save a PDF, choose Save as PDF in the print window.</p>`,
+						`<ul class="hl"><li><b>Count:</b> asks what to print each time. <b>This sample</b> is one page. <b>All samples</b> is one page for each sample that has pebbles counted, in the order of the list. On a computer, pick several in the list on the left to print only those.</li><li><b>Samples and Summary:</b> print the list or the statistics.</li></ul><p>To save a PDF, choose Save as PDF in the print window.</p>`,
 					],
 				]),
 		...(art
