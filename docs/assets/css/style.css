@@ -445,15 +445,30 @@ header .w h1 {
 #v-setup .dim {
 	max-width: none;
 }
+.kbs.one {
+	display: block !important;
+	columns: auto !important;
+}
+.kbs.one .kb {
+	grid-template-columns: minmax(130px, 34%) 1fr;
+}
+.pe .pr1 b,
+.pjr b {
+	margin-right: 4px;
+}
 .act {
 	display: inline-block;
-	width: 12px;
-	height: 12px;
-	border-radius: 50%;
-	background: var(--book);
-	border: 2px solid var(--ink);
-	margin-left: 8px;
-	vertical-align: -1px;
+	padding: 0 9px;
+	border: 1px solid light-dark(#8a6d00, #c9a93a);
+	border-radius: 99px;
+	background: var(--tint);
+	color: light-dark(#6b5300, #f0d47a);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 20px;
+	vertical-align: 1px;
+	white-space: nowrap;
+	text-decoration: none;
 }
 .pjr .pen {
 	min-height: 44px;
@@ -1304,9 +1319,31 @@ table.vs th:not(:first-child) {
 		display: none !important;
 	}
 }
-.hd,
-.hdt {
+.ksv {
 	display: none;
+}
+.vr {
+	margin: 0;
+	gap: 12px;
+	align-items: center;
+}
+#ver {
+	color: var(--dim);
+	font-size: 14px;
+	padding: 10px 0;
+}
+.hd {
+	display: none;
+}
+@media (min-width: 900px) {
+	.ksv {
+		display: block;
+	}
+	.ksv .pi {
+		margin: 0;
+		width: 20px;
+		height: 20px;
+	}
 }
 @media (min-width: 900px) and (pointer: fine) {
 	.ls {
@@ -1361,9 +1398,6 @@ table.vs th:not(:first-child) {
 	}
 	.ls.lsel {
 		background: var(--soft);
-	}
-	.hdt {
-		display: block;
 	}
 }
 #llist {

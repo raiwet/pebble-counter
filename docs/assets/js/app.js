@@ -6,6 +6,7 @@
 		SN = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
 	const KEY = 'pebble-counter-v1',
 		uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+	const VERSION = '0.10'; // shown in Setup; CHANGELOG.md says what each one changed
 	const today = () => {
 		const d = new Date();
 		return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -59,6 +60,11 @@
 			const w = a.find((l) => l.id === 'L24' && l.name === 'Weathered');
 			if (w) w.name = 'Weathered/rotten';
 		}
+		a = a.filter(
+			(l) =>
+				!(l.id === 'L31' && l.name === 'Rusted' && l.code === 'RUS') &&
+				!(l.id === 'L28' && l.name === 'Mafic volcanic' && !ss.some((s) => s.c[l.id]?.some(Boolean) || s.n[l.id])),
+		); // first names for these; Oxidized takes Rusted's place and keeps its counts
 		LITH.forEach((l, i) => {
 			if (+l.id.slice(1) < 25 || a.some((x) => x.id === l.id || (x.name || '').trim().toLowerCase() === l.name.toLowerCase())) return;
 			const k = a.findIndex((x) => x.id === LITH[i - 1].id);
@@ -700,11 +706,13 @@
 		MOD = MAC ? 'Cmd' : 'Ctrl',
 		kb = (...k) => k.map((x) => (x === ' ' ? ' ' : `<kbd class="k">${x}</kbd>`)).join('');
 	// says what each shortcut does right now, with −1 or +1 chosen
-	const keys = () => {
+	const keys = (v) => {
 		const a = pm(step),
-			b = pm(-step);
+			b = pm(-step),
+			pr = art ? [] : [[kb(MOD, 'P'), 'Print']];
 		return [
 			[
+				'count',
 				'Counting',
 				[
 					[kb('g', 'r', 'a', ' ', '3'), a + ' by name or code, then shape'],
@@ -716,6 +724,7 @@
 				],
 			],
 			[
+				'count',
 				'Mouse',
 				[
 					['Double-click', a + ' to a cell'],
@@ -724,6 +733,7 @@
 				],
 			],
 			[
+				'count',
 				'Moving around',
 				[
 					[kb('←', '↑', '↓', '→'), 'Move around the table'],
@@ -733,26 +743,46 @@
 				],
 			],
 			[
+				'count',
 				'Sample list',
 				[
 					[kb('Shift') + ' or ' + kb(MOD) + ' click', 'Pick several samples'],
 					[kb(MOD, 'A'), 'Pick them all'],
 					[kb('Delete'), 'Delete the ones picked'],
-					...(art ? [] : [[kb(MOD, 'P'), 'Print']]),
 				],
 			],
+			[
+				'setup',
+				v ? 'Lithology order' : 'Lithology order, in Setup',
+				[
+					['Drag a handle', 'Move that lithology, or all the picked ones'],
+					[kb(MOD) + ' click', 'Pick several. They drop in the order you picked them'],
+					[kb('Shift') + ' click', 'Pick everything in between'],
+					[kb('↑') + ' or ' + kb('↓'), 'Move it with the keyboard, from its handle'],
+					[kb('Space'), 'Pick it with the keyboard, from its handle'],
+					[kb('Esc'), 'Let go of the picked ones, or cancel a drag'],
+				],
+			],
+			[
+				'',
+				v ? 'On every tab' : 'Everywhere',
+				[['Drop a file', 'Import samples from it'], ...pr, [kb('?'), 'Show shortcuts for the tab you’re on']],
+			],
 		]
+			.filter((x) => !v || !x[0] || x[0] === v)
 			.map(
-				([t, x]) => `<div class="ks1"><h4>${t}</h4><dl class="kb">${x.map((y) => `<dt>${y[0]}</dt><dd>${y[1]}</dd>`).join('')}</dl></div>`,
+				([, t, x]) =>
+					`<div class="ks1"><h4>${t}</h4><dl class="kb">${x.map((y) => `<dt>${y[0]}</dt><dd>${y[1]}</dd>`).join('')}</dl></div>`,
 			)
 			.join('');
 	};
+	const VN = { count: 'Count', samples: 'Samples', summary: 'Summary', setup: 'Setup' };
 	const shortcuts = () => {
 		open(
-			`<div class="dh"><div><h2>Shortcuts</h2></div><button id="kx" aria-label="Close">×</button></div><div class="db kbs" tabindex="-1">${keys()}</div><div class="df"><button class="b" id="kg">Open the Guide</button><button class="b p" id="kc">Done</button></div>`,
+			`<div class="dh"><div><h2>Shortcuts</h2><p class="dim" style="margin:0">${VN[view]}</p></div><button id="kx" aria-label="Close">×</button></div><div class="db kbs ${view === 'count' ? '' : 'one'}" tabindex="-1">${keys(view)}</div><div class="df"><button class="b" id="kg">See them all</button><button class="b p" id="kc">Done</button></div>`,
 			1,
 		);
-		D.classList.add('wd');
+		D.classList.toggle('wd', view === 'count');
 		D.querySelector('.db').focus();
 		$('kx').onclick = $('kc').onclick = shut;
 		$('kg').onclick = () => guide('keys');
@@ -772,7 +802,7 @@
 		document.querySelectorAll('#step button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.s === n));
 		$('grid').classList.toggle('rm', n < 0);
 	};
-	$('ks').onclick = shortcuts;
+	document.querySelectorAll('.ksb').forEach((b) => (b.onclick = shortcuts));
 	$('step').onclick = (e) => e.target.dataset.s && setStep(+e.target.dataset.s);
 	$('undo').onclick = undo;
 	/* date: typed as yyyy-mm-dd, or picked from the calendar */
@@ -1918,8 +1948,9 @@
 			n = a.reduce((x, s) => x + total(s), 0);
 		return a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet';
 	};
-	const actDot = '<span class="act" role="img" aria-label="Active" title="Active project"></span>',
-		isAct = (q) => S.sc?.length === 1 && S.sc[0] === q.name;
+	const isAct = (q) => shown().includes(q),
+		isSole = (q) => S.sc?.length === 1 && S.sc[0] === q.name,
+		pill = (q) => (isAct(q) ? ' <span class="act">Active</span>' : '');
 	const PENC =
 		'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19zM14 6.500l3.500 3.500"/></svg>';
 	const fields = (q) =>
@@ -1929,7 +1960,7 @@
 			on = (q) => shown().includes(q);
 		const row = (q) => {
 			const x = q.name === E;
-			return `<div class="pe ${x ? 'ed' : ''}"><div class="pr1"><div><b>${esc(q.name)}</b>${isAct(q) ? actDot : ''}<span class="dim">${cnt(q)}</span></div>${isAct(q) ? '' : `<button class="b" data-po="${esc(q.name)}">Open</button>`}<button class="b" data-pe="${esc(q.name)}" aria-expanded="${x}">${x ? 'Close' : 'Edit'}</button></div>${x ? fields(q) : ''}</div>`;
+			return `<div class="pe ${x ? 'ed' : ''}"><div class="pr1"><div><b>${esc(q.name)}</b>${pill(q)}<span class="dim">${cnt(q)}</span></div>${isSole(q) ? '' : `<button class="b" data-po="${esc(q.name)}">Open</button>`}<button class="b" data-pe="${esc(q.name)}" aria-expanded="${x}">${x ? 'Close' : 'Edit'}</button></div>${x ? fields(q) : ''}</div>`;
 		};
 		const live = az().filter((q) => !q.archived),
 			old = az().filter((q) => q.archived);
@@ -1951,6 +1982,7 @@
 		plist();
 		[...document.querySelectorAll('[data-pe]')].find((x) => x.dataset.pe === n)?.focus();
 	};
+	$('ver').textContent = 'Version ' + VERSION;
 	function setup() {
 		plist();
 		saveUI();
@@ -2514,8 +2546,8 @@
 		const row = (q) => {
 			const a = inP(q.name).filter(used),
 				n = a.reduce((x, s) => x + total(s), 0),
-				on = isAct(q);
-			return `<div class="pjr ${on ? 'on' : ''}"><input type="checkbox" data-t="${esc(q.name)}" aria-label="Tick ${esc(q.name)} to compare" ${S.sc?.length > 1 && S.sc.includes(q.name) ? 'checked' : ''}><button data-p="${esc(q.name)}" ${on ? 'aria-current="true"' : ''}><b>${esc(q.name)}</b>${on ? actDot : ''}<span class="dim">${a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet'}</span></button><button class="pen" data-e="${esc(q.name)}" aria-label="Edit ${esc(q.name)}" title="Edit project">${PENC}</button></div>`;
+				on = isSole(q);
+			return `<div class="pjr ${on ? 'on' : ''}"><input type="checkbox" data-t="${esc(q.name)}" aria-label="Tick ${esc(q.name)} to compare" ${S.sc?.length > 1 && S.sc.includes(q.name) ? 'checked' : ''}><button data-p="${esc(q.name)}" ${on ? 'aria-current="true"' : ''}><b>${esc(q.name)}</b>${pill(q)}<span class="dim">${a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet'}</span></button><button class="pen" data-e="${esc(q.name)}" aria-label="Edit ${esc(q.name)}" title="Edit project">${PENC}</button></div>`;
 		};
 		const live = az().filter((q) => !q.archived),
 			old = az().filter((q) => q.archived);
@@ -2757,7 +2789,7 @@
 					if (n > 1 && n < li.length + 3) c.alignment = { horizontal: 'right' };
 				});
 		});
-		head(ll, ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Lab notes'], [14, 9, 32, 26, 9, 60]);
+		head(ll, ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Notes'], [14, 9, 32, 26, 9, 60]);
 		S.lith.filter((l) => l.name).forEach((l) => ll.addRow([l.id, l.code, l.name, l.ask, l.off ? 'yes' : '', l.tip || '']));
 		// Form: the paper sheet, filled for whichever sample is picked in C3
 		const s = ss.find((x) => x.uid === S.cur) || ss.at(-1),
@@ -2883,7 +2915,7 @@
 				const l = L(id);
 				if (l) {
 					if (!l.name) Object.assign(l, { name, code: String(g('Code')), ask: String(g('Comment reminder')) });
-					if (!l.tip) l.tip = String(g('Lab notes'));
+					if (!l.tip) l.tip = String(g('Notes') || g('Lab notes'));
 				} else if (!S.lith.some((x) => x.name.toLowerCase() === name.toLowerCase()))
 					S.lith.push({
 						id: id || 'X' + uid(),
@@ -2891,7 +2923,7 @@
 						name,
 						ask: String(g('Comment reminder')),
 						off: g('Hidden') === 'yes',
-						tip: String(g('Lab notes')),
+						tip: String(g('Notes') || g('Lab notes')),
 					});
 			});
 		const inn = [];
@@ -3112,12 +3144,12 @@
 			'Coordinate system',
 		],
 		HC = ['Sample ID', 'Sample no.', 'Lithology', ...SH, 'Total', 'Comments', 'Lithology ID', 'Project'],
-		HL = ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Lab notes'];
+		HL = ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Notes'];
 	let gbusy = false,
 		gerr = '',
 		gt,
 		gagain = false;
-	const OLD = { 'Logged by': 'Done by', 'Comment reminder': 'Note to ask for' }; // earlier column names
+	const OLD = { Notes: 'Lab notes', 'Logged by': 'Done by', 'Comment reminder': 'Note to ask for' }; // earlier column names
 	const grid = (v) => {
 		const [h = [], ...o] = v || [];
 		return o.filter((x) => x.some((y) => y !== '')).map((x) => (k) => x[h.indexOf(h.includes(k) ? k : OLD[k])] ?? '');
@@ -3259,14 +3291,7 @@
 				rows = tidyL(
 					grid(R.Lithologies).map((x) => {
 						const id = x('ID') || 'X' + uid();
-						return {
-							id,
-							code: x('Code'),
-							name: x('Lithology'),
-							ask: x('Comment reminder'),
-							off: x('Hidden') === 'yes',
-							tip: x('Lab notes'),
-						};
+						return { id, code: x('Code'), name: x('Lithology'), ask: x('Comment reminder'), off: x('Hidden') === 'yes', tip: x('Notes') };
 					}),
 					S.samples,
 				);
@@ -4003,7 +4028,7 @@
 		[
 			'keys',
 			'Shortcuts',
-			`<p>These are for a computer. Press ${kb('?')} at any time to see them, or use the keyboard button under Finish and go to next sample.</p>${keys()}`,
+			`<p>These are for a computer. Press ${kb('?')} on any tab to see the ones for it, or use the keyboard button.</p>${keys()}`,
 		],
 		[
 			'tips',

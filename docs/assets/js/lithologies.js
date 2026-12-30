@@ -16,8 +16,8 @@ const LITH = [
 	['L11', 'LEU', 'Leucogranite'],
 	['L12', 'MGN', 'Mafic gneiss'],
 	['L13', 'MIN', 'Mafic intrusive'],
-	['L28', 'MVO', 'Mafic volcanic'],
 	['L14', 'MYL', 'Mylonite'],
+	['L31', 'OXI', 'Oxidized'],
 	['L16', 'PEL', 'Pelite (>25 % mafic)'],
 	['L17', 'PSA', 'Psammite (<10 % mafic)'],
 	['L18', 'PSP', 'Psammopelite (10-25% mafic)'],
@@ -25,7 +25,6 @@ const LITH = [
 	['L29', 'QSY', 'Quartz syenite'],
 	['L30', 'QVN', 'Quartz vein'],
 	['L20', 'QTZ', 'Quartzite'],
-	['L31', 'RUS', 'Rusted'],
 	['L21', 'SST', 'Sandstone', 'Colour / grain size'],
 	['L32', 'SCH', 'Schist'],
 	['L22', 'SLT', 'Siltstone', 'Colour'],
@@ -37,12 +36,12 @@ const LITH = [
 // Field guide: look, colour, minerals, how to tell it apart, colour chips, feature chips. n=1: no grain-size chips
 const GUIDE = {
 	L1: {
-		k: 'Dark and dense, with grains too fine to pick out, even with a hand lens. The cracked face is dull and even. It could be volcanic, a fine-grained dyke or a metamorphosed version of either.',
+		k: 'Dark and dense, with grains too fine to pick out, even with a hand lens. The cracked face is dull and even. Mafic volcanic rocks such as basalt go here, along with fine-grained dykes and metamorphosed versions of either.',
 		c: 'Black, dark grey or dark green',
 		m: 'Amphibole or pyroxene with plagioclase. Chlorite and epidote turn it green. Some contain magnetite.',
-		t: 'If you can see separate dark and light grains, consider gabbro or mafic intrusive. If you can see pillows, gas bubbles or flow features, use mafic volcanic. If it has light and dark bands, consider mafic gneiss.',
+		t: 'If you can see separate dark and light grains, consider gabbro or mafic intrusive. Intermediate volcanic is paler, usually medium grey or green. If it has light and dark bands, consider mafic gneiss.',
 		C: 'Black|Dark grey|Dark green',
-		F: 'Magnetic|Foliated|Veined|Porphyritic|Sulphides',
+		F: 'Volcanic|Gas bubbles|Pillow edge|Magnetic|Foliated|Veined|Porphyritic|Sulphides',
 		n: 1,
 	},
 	L2: {
@@ -238,18 +237,9 @@ const GUIDE = {
 		k: 'Fine-grained volcanic rock, between felsic and mafic in colour. Pale feldspar crystals often stand out in a darker groundmass. Andesite is typical.',
 		c: 'Medium grey, greenish grey or purplish grey',
 		m: 'Plagioclase with hornblende, biotite or pyroxene. Chlorite and epidote are common after alteration.',
-		t: 'Mafic volcanic is darker and heavier. Felsic volcanic is paler and may show quartz crystals. Colour is only a guide, because alteration can change it.',
+		t: 'Dark fine-grained mafic is darker and heavier. Felsic volcanic is paler and may show quartz crystals. Colour is only a guide, because alteration can change it.',
 		C: 'Medium grey|Greenish grey|Purplish grey',
 		F: 'Feldspar crystals|Hornblende|Fragmental|Gas bubbles|Foliated|Epidote',
-		n: 1,
-	},
-	L28: {
-		k: 'Dark, fine-grained rock with signs that it erupted, such as pillow edges, filled gas bubbles or broken fragments. Basalt is typical.',
-		c: 'Black, dark grey or dark green',
-		m: 'Plagioclase with pyroxene or amphibole. Chlorite, epidote and carbonate are common after alteration.',
-		t: 'Without volcanic features it can look the same as dark fine-grained mafic, so use that row if you are not sure. Mafic intrusive has grains you can see.',
-		C: 'Black|Dark grey|Dark green',
-		F: 'Gas bubbles|Pillow edge|Feldspar crystals|Fragmental|Foliated|Magnetic|Epidote',
 		n: 1,
 	},
 	L29: {
@@ -270,7 +260,7 @@ const GUIDE = {
 		n: 1,
 	},
 	L31: {
-		k: 'Heavily rust-stained on the cracked face too, so that the original rock is hard to name.',
+		k: 'Iron staining goes right through to the cracked face, so the original rock is hard to name.',
 		c: 'Rusty orange, red-brown or yellow-brown',
 		m: 'Iron oxides coating or replacing the original minerals, often from weathered sulphides.',
 		t: 'If only the outside is rusty, record the rock itself. If it is soft or crumbles, use weathered/rotten. Iron formation is heavy, and often banded or magnetic.',

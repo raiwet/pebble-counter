@@ -859,6 +859,11 @@ test('projects are listed A to Z, and can be edited from the popup', async ({ pa
 	await page.click('#pj');
 	await expect(page.locator('#pjl .pjr b')).toHaveText(['Alder', 'Recon Till Sampling Proj.', 'zinc 9', 'Zinc 10', 'All projects']);
 	await expect(page.locator('#pjl .pjr:has(.act) b')).toHaveText('Alder');
+	await page.click('#pjl [data-all]');
+	await page.click('#pj');
+	await expect(page.locator('#pjl .act')).toHaveText(['Active', 'Active', 'Active', 'Active']);  // one for each that's showing
+	await page.click('[data-p="Alder"]');
+	await page.click('#pj');
 	await page.click('[data-e="zinc 9"]');
 	await page.fill('#dlg #target', '75');
 	await page.fill('#dlg #dp', 'Beta');
@@ -900,4 +905,42 @@ test('new default lithologies reach lists saved before them, on the device and f
 	await connect(other, key);
 	expect((await state(other)).lith.map(l => l.name)).toEqual(names);
 	expect((await samples(other))[0][1].L24[3]).toBe(1);
+});
+
+test('shortcuts are the ones for the open tab, and the version matches the change list', async ({ page }) => {
+	const { readFile } = await import('node:fs/promises');
+	await open(page);
+	const heads = () => page.locator('.kbs h4').allInnerTexts();
+	await page.click('#ks');
+	expect(await heads()).toEqual(['Counting', 'Mouse', 'Moving around', 'Sample list', 'On every tab']);
+	await page.click('#kc');
+	await page.click('nav [data-v=setup]');
+	await page.keyboard.press('?');
+	expect(await heads()).toEqual(['Lithology order', 'On every tab']);
+	await expect(page.locator('#dlg')).toContainText('in the order you picked them');
+	await page.click('#kc');
+	const top = (await readFile(new URL('../CHANGELOG.md', import.meta.url), 'utf8')).match(/^## (\S+)/m)[1];
+	await expect(page.locator('#ver')).toHaveText('Version ' + top);
+	expect(await page.locator('#ver').getAttribute('target')).toBe('_blank');
+	for (const v of ['samples', 'summary']) { await page.click(`nav [data-v=${v}]`); await page.locator('.ksb:visible').click(); expect(await heads()).toEqual(['On every tab']); await page.click('#kc'); }
+});
+
+test('Rusted becomes Oxidized with its counts, and an unused Mafic volcanic goes', async ({ page }) => {
+	await open(page);
+	await page.fill('#f-no', 'x');
+	const old = await state(page);
+	old.lith.find(l => l.id === 'L31').name = 'Rusted';
+	old.lith.find(l => l.id === 'L31').code = 'RUS';
+	old.lith.push({ id: 'L28', code: 'MVO', name: 'Mafic volcanic', ask: '', off: false });
+	old.samples[0].c.L31 = [0, 2, 0, 0, 0];
+	old.t = Date.now() + 1e6;
+	await page.addInitScript(([k, v]) => { if (!sessionStorage.old) { sessionStorage.old = 1; localStorage.setItem(k, v); } }, [KEY, JSON.stringify(old)]);
+	await page.reload();
+	await page.waitForSelector('.lr');
+	await expect(page.locator('[data-c="L31.1"]')).toHaveText('2');
+	await page.fill('#f-remarks', 'x');
+	const names = (await state(page)).lith.map(l => l.name);
+	expect(names.slice(names.indexOf('Mylonite'), names.indexOf('Mylonite') + 2)).toEqual(['Mylonite', 'Oxidized']);
+	expect(names).not.toContain('Mafic volcanic');
+	expect(names).not.toContain('Rusted');
 });

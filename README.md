@@ -2,11 +2,11 @@
 
 Count cracked pebbles in till samples by lithology and shape, in place of a paper tally sheet. Saves on the device first, then to its own Google Sheet or an Excel file, whichever is connected. Any projects can be exported to Excel.
 
-Live at **[raiwet.ca/pebble-counter](https://raiwet.ca/pebble-counter/)**, served by GitHub Pages from `docs/`.
+Live at **[raiwet.ca/pebble-counter](https://raiwet.ca/pebble-counter/)**, served by GitHub Pages from `docs/`. What's changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Before relying on it
 
-- **The lithology descriptions are general geology, not a lab manual.** The pelite, psammopelite and psammite limits come from the paper form. Check the rest against your own criteria.
+- **The lithology descriptions are general geology, not your program's own procedure.** The pelite, psammopelite and psammite limits come from the paper form. Check the rest against your own criteria.
 - **What's only on the device can be lost.** An iPhone's or iPad's browser can erase it after about a week without a visit, unless the tool's on the Home Screen, which keeps a separate copy of its own. Connect a Sheet, or download the Excel file.
 - **If two devices change the same sample before syncing, the newest version of that sample is kept.** Changes to different samples are all kept.
 - **Anyone with the Sheet's address and key, or its connection link, can read and change what's in it.** Treat them like a password.
@@ -40,6 +40,10 @@ Coordinates are in three columns of "Samples": easting or longitude, northing or
 One Sheet holds every project. Each sample has a Project column, and the tool shows the projects picked at the top of the page. To finish with one, archive it in Setup. Its rows move to "Archived samples" and "Archived counts", and move back if you bring it back.
 
 The archived tabs are only read when something in them has changed, so finished projects don't slow syncing. "Sync" keeps a fingerprint of them for this. An edit made by hand in an archived tab isn't noticed, so bring the project back before changing it in the Sheet. "Percent" leaves archived projects out.
+
+## Versions
+
+The version number is `VERSION` near the top of `docs/assets/js/app.js`, and Setup shows it with a link to CHANGELOG.md. For an important change, raise it and add what changed to the top of CHANGELOG.md. A test checks that the two match.
 
 ## Tests
 

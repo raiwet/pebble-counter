@@ -1,0 +1,57 @@
+# What's changed
+
+The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
+
+## 0.10 (2026-12-30)
+
+- Shortcuts now show only the ones for the tab you're on. The keyboard button is on every tab.
+- Projects you're working in have an Active label, one for each if several are showing.
+- Nine lithologies from the 2025 program were added, then Mafic volcanic was grouped with Dark fine-grained mafic and Rusted became Oxidized. That leaves eight new ones: Felsic volcanic, Gneiss, Intermediate volcanic, Oxidized, Quartz syenite, Quartz vein, Schist and Tonalite.
+- Weathered is now Weathered/rotten.
+- The version number is in Setup and links here.
+
+## 0.9 (2026-12-30)
+
+- Lithologies are reordered by dragging handles on a computer, several at once.
+- Projects can be edited from the project list, and are sorted A to Z.
+- The two rows that couldn't be read on the paper form were removed.
+
+## 0.8 (2026-12-30)
+
+- Setup lists every project, to edit, archive or delete.
+- Samples can have coordinates, typed in or imported, as UTM or latitude and longitude.
+- One Import takes lists, tables and workbooks. One Export takes any projects, in one file or a file each.
+- Samples save to a Google Sheet or an Excel file, one or the other.
+
+## 0.7 (2026-12-30)
+
+- Projects: each has its own samples, prefix and target. They can be switched, compared and archived.
+- Archived projects have their own tabs in the Google Sheet, so they don't slow syncing.
+
+## 0.6 (2026-12-30)
+
+- The counting table is a heat map.
+- A shortcuts pop-up, and tips in the Guide.
+
+## 0.5 (2026-12-30)
+
+- Print layouts for a sample, the sample list and the summary.
+- Arrow keys work in the table, and several samples can be picked and deleted.
+
+## 0.4 (2026-12-29)
+
+- A layout for computers, with the sample list on the left and the breakdown on the right.
+
+## 0.3 (2026-12-29)
+
+- Saving moved to Setup, and samples save by themselves.
+- Comment reminders, for lithologies that need one.
+
+## 0.2 (2026-12-29)
+
+- A Summary of all samples, and a Guide.
+
+## 0.1 (2026-12-29)
+
+- Counting by lithology and shape, on a phone or a computer, with or without a connection.
+- Syncing through a Google Sheet, and Excel files.

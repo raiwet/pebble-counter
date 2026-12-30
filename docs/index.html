@@ -155,7 +155,7 @@
 								<label>Sample remarks<textarea id="f-remarks" rows="2"></textarea></label>
 								<div class="row" style="margin-top: 12px">
 									<button id="next" class="b p">Finish and go to next sample</button
-									><button id="ks" class="b" aria-label="Shortcuts" title="Shortcuts (press ?)">
+									><button id="ks" class="b ksb" aria-label="Shortcuts" title="Shortcuts (press ?)">
 										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
 											<path d="M2.500 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.500 14.200h9" stroke-linecap="round" />
 										</svg></button
@@ -188,6 +188,10 @@
 						<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
 							<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
 						>Print</button
+					><button class="b ksb ksv" aria-label="Shortcuts" title="Shortcuts (press ?)">
+						<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M2.500 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.500 14.200h9" stroke-linecap="round" />
+						</svg></button
 					><button id="add" class="b p">New sample</button>
 				</div>
 				<div id="slist"></div>
@@ -196,17 +200,37 @@
 			<main id="v-summary" class="w" hidden>
 				<div class="row" style="justify-content: space-between">
 					<h2>Summary</h2>
-					<button id="pv" class="b site">
-						<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
-							<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
-						>Print
-					</button>
+					<span class="row vr"
+						><button id="pv" class="b site">
+							<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+								<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
+							>Print</button
+						><button class="b ksb ksv" aria-label="Shortcuts" title="Shortcuts (press ?)">
+							<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+								<path d="M2.500 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.500 14.200h9" stroke-linecap="round" />
+							</svg></button
+					></span>
 				</div>
 				<div id="sumv"></div>
 			</main>
 
 			<main id="v-setup" class="w" hidden>
-				<h2>Setup</h2>
+				<div class="row" style="justify-content: space-between">
+					<h2>Setup</h2>
+					<span class="row vr"
+						><a
+							id="ver"
+							href="https://github.com/raiwet/pebble-counter/blob/main/CHANGELOG.md"
+							target="_blank"
+							rel="noopener"
+							title="See what’s changed"
+						></a
+						><button class="b ksb ksv" aria-label="Shortcuts" title="Shortcuts (press ?)">
+							<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+								<path d="M2.500 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.500 14.200h9" stroke-linecap="round" />
+							</svg></button
+					></span>
+				</div>
 				<p id="xls" role="status"></p>
 				<section id="pset">
 					<h3>Projects</h3>
@@ -233,9 +257,6 @@
 						<b>Comment reminder</b> is what should be written down for that lithology, such as colour for siltstone. If you count one
 						without a comment, the reminder shows in red under its name. Leave it blank for no reminder. Hidden rows keep any counts they
 						already have.
-					</p>
-					<p class="dim hdt">
-						Drag a handle to reorder. Ctrl-click or Shift-click picks several, and they drop in the order you picked them.
 					</p>
 					<div id="llist"></div>
 				</section>
