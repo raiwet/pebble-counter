@@ -431,3 +431,15 @@ test('counting never moves the page, and says so only when you cannot see it', a
 	await expect(page.locator('#toast')).toHaveText('Undid Weathered, sub-rounded.');
 	expect(await y()).toBe(was);
 });
+
+test('the table is a heat map', async ({ page }) => {
+	await open(page);
+	const heat = name => page.locator(`button[aria-label^="${name}, Rounded,"]`).evaluate(b => b.style.getPropertyValue('--h'));
+	await tap(page, 'Diorite', 'Rounded');
+	expect(await heat('Diorite')).toBe('14%');
+	await page.click('#hd > div:nth-child(3)');
+	await page.keyboard.type('gra' + '4'.repeat(12));
+	expect(await heat('Granite')).toBe('75%');  // the fullest cell
+	expect(await heat('Diorite')).toBe('14%');
+	expect(await heat('Gabbro')).toBe('');
+});

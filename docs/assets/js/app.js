@@ -146,6 +146,11 @@
 
 	/* ---------- counting ---------- */
 	// on screen, the cell flashes; a short message is only for a change you couldn't see, and for Undo
+	// the fullest cell in the sample sets the top of the scale, but not until it holds 8, so the first few pebbles stay faint
+	const heat = (s) => {
+		const m = Math.max(8, ...Object.values(s.c).flat());
+		return (v) => (v ? Math.round(14 + (61 * (v - 1)) / (m - 1)) + '%' : '');
+	};
 	const inView = (b) => {
 		if (!b || b.closest('.lr').hidden) return false;
 		const y = b.getBoundingClientRect(),
@@ -228,7 +233,8 @@
 	}
 	function cells() {
 		const s = cur(),
-			t = total(s);
+			t = total(s),
+			ht = heat(s);
 		document.querySelectorAll('.lr').forEach((r) => {
 			const l = L(r.dataset.l),
 				a = s.c[l.id] || [],
@@ -242,6 +248,7 @@
 					v = a[k] || 0;
 				b.textContent = v || '';
 				b.classList.toggle('on', v > 0);
+				b.style.setProperty('--h', ht(v));
 				b.setAttribute('aria-label', `${l.name}, ${SN[k]}, ${v}`);
 			}
 			r.children[6].textContent = sum(a) || '';
@@ -1457,7 +1464,7 @@
   <div class="two"><div><h3>Lithology, all samples together</h3>${li.map((x) => bar(x.l.name, x.n, N, ss.length > 1 ? `In ${x.in} of ${ss.length} samples. Highest in ${esc(x.hi[0].no || 'unnumbered')}, ${f(x.hi[1])}` : '')).join('')}</div>
   <div><h3>Shape, all samples together</h3>${sh.map((v, k) => (v ? bar(SN[k], v, N) : '')).join('')}
   <h3>Compare samples</h3><label>Lithology<select id="cl" style="width:100%;min-height:44px;border:1px solid var(--dim);border-radius:4px;background:var(--bg);padding:0 8px">${li.map((x) => `<option value="${esc(x.l.id)}" ${x.l.id === pickL ? 'selected' : ''}>${esc(x.l.name)}</option>`).join('')}</select></label><p class="dim" style="margin:8px 0 4px">The longest bar is the highest share. Tap a sample to open it.</p><div id="cmp"></div></div></div>
-  <h3>Shape by lithology</h3><p class="dim" style="margin-top:0">Share of each lithology’s pebbles. Small totals can swing a lot.</p><table id="shp"><thead><tr><th>Lithology</th>${SH.map((x, k) => `<th title="${SN[k]}">${x}</th>`).join('')}<th>Total</th></tr></thead><tbody>${li.map((x) => `<tr><th scope="row">${esc(x.l.name)}</th>${x.sh.map((v) => `<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(12 + (v / x.n) * 48)}%,var(--bg))` : ''}">${v ? Math.round(pc(v, x.n)) + '%' : ''}</td>`).join('')}<td>${x.n}</td></tr>`).join('')}</tbody></table>
+  <h3>Shape by lithology</h3><p class="dim" style="margin-top:0">Share of each lithology’s pebbles. Small totals can swing a lot.</p><table id="shp"><thead><tr><th>Lithology</th>${SH.map((x, k) => `<th title="${SN[k]}">${x}</th>`).join('')}<th>Total</th></tr></thead><tbody>${li.map((x) => `<tr><th scope="row">${esc(x.l.name)}</th>${x.sh.map((v) => `<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(14 + (v / x.n) * 61)}%,var(--bg))` : ''}">${v ? Math.round(pc(v, x.n)) + '%' : ''}</td>`).join('')}<td>${x.n}</td></tr>`).join('')}</tbody></table>
   ${todo.length ? `<h3>Needs attention</h3><p class="dim" style="margin-top:0">Open a sample and what needs fixing is highlighted for a few seconds.</p>${todo.map(([s, w]) => `<div class="fx"><span><b>${esc(s.no || 'No number')}</b><br><span class="dim">${esc(w.join(', '))}</span></span><button class="b" data-o="${esc(s.uid)}" data-fix="1">Open</button></div>`).join('')}` : ''}`;
 		const cmp = () => {
 			const v = ss.map((s) => [s, sum(s.c[pickL]), total(s)]),
@@ -2660,25 +2667,24 @@
 	const pct = (v, t) => (t ? Math.round((v / t) * 100) + '%' : '');
 	function sheetOf(s) {
 		const t = total(s),
+			ht = heat(s),
 			by = SH.map((_, k) => Object.values(s.c).reduce((x, a) => x + a[k], 0)),
 			rows = S.lith.filter((l) => l.name && (!l.off || sum(s.c[l.id]))),
 			mx = Math.max(1, ...rows.map((l) => sum(s.c[l.id])));
-		return `<section class="ps">${PH('Pebble count', s.project || '')}<div class="pf"><div><span>Sample number</span><b>${esc(s.no || 'Not numbered')}</b></div><div><span>Date</span><b>${esc(s.date || '–')}</b></div><div><span>Logged by</span><b>${esc(s.by || '–')}</b></div><div><span>Pebbles</span><b>${t}</b></div></div>
-  <table class="pt"><thead><tr><th>Lithology</th>${SH.map((x) => `<th class="n">${x}</th>`).join('')}<th class="t">Total</th><th class="p">Share</th></tr></thead><tbody>${rows
-		.map((l) => {
-			const a = s.c[l.id] || [],
-				n = sum(a);
-			return `<tr class="${n ? '' : 'z'}"><th>${esc(l.name)}</th>${SH.map((_, k) => `<td class="n ${a[k] ? 'on' : ''}">${a[k] || ''}</td>`).join('')}<td class="t">${n || ''}</td><td class="p">${n ? `<i style="width:${(n / mx) * 130}pt"></i>${pct(n, t)}` : ''}</td></tr>`;
-		})
-		.join('')}</tbody>
-  <tfoot><tr><th>Total</th>${by.map((v) => `<td class="n">${v || ''}</td>`).join('')}<td class="t">${t}</td><td class="p"></td></tr><tr><td>Share of pebbles</td>${by.map((v) => `<td class="n">${v ? pct(v, t) : ''}</td>`).join('')}<td class="t"></td><td class="p"></td></tr></tfoot></table>
-  ${s.remarks ? `<div class="pr2"><h3>Remarks</h3><p>${esc(s.remarks).replace(/\n/g, '<br>')}</p></div>` : ''}</section>`;
+		return `<section class="ps"><table class="pt"><thead><tr class="hh"><td colspan="8">${PH('Pebble count', s.project || '')}<div class="pf"><div><span>Sample number</span><b>${esc(s.no || 'Not numbered')}</b></div><div><span>Date</span><b>${esc(s.date || '–')}</b></div><div><span>Logged by</span><b>${esc(s.by || '–')}</b></div><div><span>Pebbles</span><b>${t}</b></div></div></td></tr><tr><th>Lithology</th>${SH.map((x) => `<th class="n">${x}</th>`).join('')}<th class="t">Total</th><th class="p">Share</th></tr></thead><tbody>${rows
+			.map((l) => {
+				const a = s.c[l.id] || [],
+					n = sum(a);
+				return `<tr class="${n ? '' : 'z'}"><th>${esc(l.name)}</th>${SH.map((_, k) => `<td class="n ${a[k] ? 'on' : ''}" style="--h:${ht(a[k]) || '0%'}">${a[k] || ''}</td>`).join('')}<td class="t">${n || ''}</td><td class="p">${n ? `<i style="width:${(n / mx) * 130}pt"></i>${pct(n, t)}` : ''}</td></tr>`;
+			})
+			.join('')}</tbody>
+  <tfoot><tr><th>Total</th>${by.map((v) => `<td class="n">${v || ''}</td>`).join('')}<td class="t">${t}</td><td class="p"></td></tr><tr><td>Share of pebbles</td>${by.map((v) => `<td class="n">${v ? pct(v, t) : ''}</td>`).join('')}<td class="t"></td><td class="p"></td></tr>${s.remarks ? `<tr class="rm2"><td colspan="8"><div class="pr2"><h3>Remarks</h3><p>${esc(s.remarks).replace(/\n/g, '<br>')}</p></div></td></tr>` : ''}</tfoot></table></section>`;
 	}
 	function listOf() {
 		const a = S.samples.filter(used),
 			n = a.reduce((x, s) => x + total(s), 0),
 			pj = [...new Set(a.map((s) => s.project).filter(Boolean))];
-		return `<section class="ps">${PH('Samples', pj.length === 1 ? pj[0] : '')}<p>${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles</p><table class="psl"><thead><tr><th>Sample number</th><th>Date</th><th>Logged by</th><th class="r">Pebbles</th><th>Most common</th></tr></thead><tbody>${a
+		return `<section class="ps"><table class="psl"><thead><tr class="hh"><td colspan="5">${PH('Samples', pj.length === 1 ? pj[0] : '')}<p>${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles</p></td></tr><tr><th>Sample number</th><th>Date</th><th>Logged by</th><th class="r">Pebbles</th><th>Most common</th></tr></thead><tbody>${a
 			.map((s) => {
 				const t = total(s);
 				return `<tr><th><b>${esc(s.no || 'Not numbered')}</b></th><td>${esc(s.date)}</td><td>${esc(s.by)}</td><td class="r">${t}${S.target ? ' / ' + S.target : ''}</td><td>${
@@ -2709,7 +2715,7 @@
 					.filter(Boolean),
 			),
 		];
-		return `<section class="ps">${PH('Summary', pj.length === 1 ? pj[0] : '')}${v.outerHTML}</section>`;
+		return `<section class="ps"><table class="pw1"><thead><tr class="hh"><td>${PH('Summary', pj.length === 1 ? pj[0] : '')}</td></tr></thead><tbody><tr><td>${v.outerHTML}</td></tr></tbody></table></section>`;
 	}
 	let set = false;
 	const fillPrint = (h) => {

@@ -665,7 +665,7 @@ input.att {
 	color: var(--red);
 }
 .lr > button.on {
-	background: var(--tint);
+	background: color-mix(in srgb, var(--book) var(--h), var(--bg));
 }
 @media (hover: hover) {
 	.lr > button:not(.nm):hover {
@@ -2212,13 +2212,45 @@ textarea.code {
 	#print tr {
 		break-inside: avoid;
 	}
+	#print .hh td {
+		border: 0 !important;
+		padding: 0 !important;
+		text-align: left;
+		font-weight: 400;
+	}
+	#print .pw1 > thead td {
+		padding-bottom: 9pt !important;
+	}
+	#print .pw1 #kf {
+		margin-top: 3pt;
+	}
+	#print .pw1 > tbody > tr {
+		break-inside: auto;
+	}
+	#print .pw1 > tbody > tr > td {
+		border: 0;
+		padding: 0;
+	}
+	#print .rm2 td {
+		border: 0 !important;
+		padding: 0 !important;
+		color: var(--ink) !important;
+		font-weight: 400 !important;
+	}
+	#print #shp tr {
+		break-inside: avoid;
+	}
+	#print #shp thead {
+		break-inside: avoid;
+		break-after: avoid;
+	}
 	.pt .n {
 		text-align: center;
 		width: 29pt;
 		border-left: 0.5pt solid var(--rule);
 	}
 	.pt .on {
-		background: var(--tint);
+		background: color-mix(in srgb, var(--book) var(--h), #fff);
 		font-weight: 600;
 	}
 	.pt .t {
@@ -2249,7 +2281,7 @@ textarea.code {
 		border-top: 1.5pt solid var(--ink);
 		font-weight: 700;
 	}
-	#print tfoot tr:last-child > * {
+	#print tfoot tr:nth-child(2) > * {
 		border-bottom: 0;
 		color: var(--dim);
 	}
