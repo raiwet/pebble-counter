@@ -821,7 +821,7 @@ test('samples save to a Sheet or an Excel file, and connecting one replaces the 
 	await page.click('#g-j');
 	await expect(page.locator('#xls')).toHaveText('Synced to Google.', { timeout: 15000 });
 	await page.reload();  // and the file stays let go
-	await page.waitForSelector('.lr');
+	await expect(page.locator('#v-setup')).toBeVisible();
 	await page.click('nav [data-v=setup]');
 	await page.click('[data-pn=x]');
 	await expect(page.locator('#x-n')).toBeVisible();
@@ -1603,4 +1603,34 @@ test('on a phone the pages line up, and the sample pop-up looks like the list be
 	await page.tap('#pn');
 	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-16');
 	await c.close();
+});
+
+test('a reload comes back to where you were', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=samples]');
+	await page.click('[data-ex]');
+	await page.click('#bz');
+	const top = () => page.evaluate(() => Math.round(document.getElementById('scr').scrollTop));
+	for (const v of ['samples', 'summary', 'setup', 'count']) {
+		await page.click(`nav [data-v=${v}]`);
+		if (v === 'count') await page.click('.sr:has-text("EXAMPLE-12")');
+		await page.evaluate(() => { document.getElementById('scr').scrollTop = 240; });
+		const was = await top();
+		expect(was).toBeGreaterThan(100);
+		await page.reload();
+		await expect(page.locator('#v-' + v)).toBeVisible();
+		await expect.poll(top).toBe(was);
+	}
+	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-12');
+	await page.click('nav [data-v=setup]');  // a project's settings that were open or closed stay so
+	await page.dblclick('.pe[data-pe="Recon Till Sampling Proj."] .dim');
+	await page.reload();
+	await expect(page.locator('.pe[data-pe="Recon Till Sampling Proj."] #dp')).toBeVisible();
+	const later = await page.context().newPage();  // opened again within the day
+	await later.goto(page.url());
+	await expect(later.locator('#v-setup')).toBeVisible();
+	const next = await page.context().newPage();  // the next day starts on Count
+	await next.addInitScript(() => { for (const s of [localStorage, sessionStorage]) s.setItem('pebble-place', JSON.stringify({ v: 'setup', y: 0, t: Date.now() - 864e5 })); });
+	await next.goto(page.url());
+	await expect(next.locator('#v-count')).toBeVisible();
 });

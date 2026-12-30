@@ -5525,9 +5525,7 @@
 			try {
 				const t = await code();
 				if (was && t !== was) {
-					try {
-						sessionStorage.setItem('pebble-view', view);
-					} catch {}
+					keepPlace();
 					return location.reload();
 				}
 				was = t;
@@ -5537,6 +5535,57 @@
 		status();
 		toast(S.sh ? (gerr ? gerr + '.' : 'Synced with Google.') : 'Up to date.');
 	}
+	// where you were: the tab, how far down, and what was open. This tab's own memory comes first. The device's covers a phone
+	// closing the app in the background, and is let go after half a day so a new day starts on Count.
+	const PLACE = 'pebble-place',
+		keepPlace = () => {
+			if (!S) return;
+			const t = JSON.stringify({
+				v: view,
+				y: $('scr').scrollTop,
+				l: $('sdl').scrollTop,
+				ed,
+				pk: pickL,
+				mo: $('meta').classList.contains('open'),
+				t: Date.now(),
+			});
+			for (const s of [() => sessionStorage, () => localStorage])
+				try {
+					s().setItem(PLACE, t);
+				} catch {}
+		};
+	function toPlace() {
+		let p;
+		for (const s of [() => sessionStorage, () => localStorage])
+			try {
+				p ||= JSON.parse(s().getItem(PLACE));
+			} catch {}
+		if (!p || Date.now() - p.t > 432e5 || !VN[p.v]) return;
+		if (p.ed === null || PJ(p.ed)) ed = p.ed;
+		if (L(p.pk)) pickL = p.pk;
+		$('meta').classList.toggle('open', !!p.mo);
+		go(p.v);
+		const C = $('scr'),
+			put = () => {
+				C.scrollTop = p.y;
+				$('sdl').scrollTop = p.l;
+			};
+		put();
+		const at = C.scrollTop;
+		if (document.readyState !== 'complete')
+			addEventListener(
+				'load',
+				() =>
+					requestAnimationFrame(() => {
+						if (view === p.v && C.scrollTop === at) put();
+					}),
+				{ once: true },
+			);
+	} // once fonts and the map are in, unless you've moved
+	addEventListener('pagehide', keepPlace);
+	document.addEventListener('visibilitychange', () => {
+		if (document.hidden) keepPlace();
+	});
 	async function boot(d) {
 		let a = read(),
 			b = null;
@@ -5560,11 +5609,7 @@
 					if (perm && dirty()) saveNow();
 				})
 				.catch(() => {});
-		try {
-			const v = sessionStorage.getItem('pebble-view');
-			sessionStorage.removeItem('pebble-view');
-			if (/^(samples|summary|setup)$/.test(v)) go(v);
-		} catch {}
+		toPlace();
 		const F = document.fonts;
 		await Promise.race([
 			F
