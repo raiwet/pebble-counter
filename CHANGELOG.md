@@ -2,6 +2,13 @@
 
 The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
 
+## 0.15 (2026-12-30)
+
+- Each sample has a date collected, usually from an import, and a date logged, which fills in when counting starts. Both can be edited, and both are in the Google Sheet, Excel, CSV and printouts. An imported column called Date is now read as the date collected.
+- The filter takes several people at once and any two dates, by either date.
+- Samples can be hidden from the lists, Summary and printouts without deleting them. Double-click a sample to open it, or tap it on a phone.
+- Printouts leave out the header and footer the browser adds.
+
 ## 0.14 (2026-12-30)
 
 - Samples can be filtered by who logged them, and by year or month. Count, Summary, printing and CSV downloads follow the filter, and each shows that it's on with a button to clear it.

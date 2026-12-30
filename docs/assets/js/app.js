@@ -6,7 +6,7 @@
 		SN = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
 	const KEY = 'pebble-counter-v1',
 		uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-	const VERSION = '0.14'; // shown in Setup; CHANGELOG.md says what each one changed
+	const VERSION = '0.15'; // shown in Setup; CHANGELOG.md says what each one changed
 	const today = () => {
 		const d = new Date();
 		return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -17,6 +17,7 @@
 		no: '',
 		project: S ? S.cp : PROJ,
 		date: '',
+		coll: '',
 		by: S ? P().by : '',
 		remarks: '',
 		c: {},
@@ -174,32 +175,56 @@
 			const q = proj(s.project);
 			return S.sc ? S.sc.includes(q.name) : !q.archived;
 		};
-	// S.f narrows everything in view: by is a name in lower case, d a year or a month. '' means it was left blank.
-	const allv = () => shown().flatMap((q) => ord(q.name)),
-		fits = (s) => {
+	// S.f narrows everything in view: by lists names in lower case ('' is no name), k is which date to go by, from a to b. S.hid lists samples hidden by hand.
+	const low = (s) => (s.by || '').trim().toLowerCase(),
+		hidn = (s) => !!S.hid?.includes(s.uid),
+		fits1 = (s) => {
 			const f = S.f;
+			if (!f) return true;
+			if (f.by && !f.by.includes(low(s))) return false;
+			const v = s[f.k] || '';
+			return !(f.a || f.b) || (!!v && (!f.a || v >= f.a) && (!f.b || v <= f.b));
+		};
+	const allv = () => shown().flatMap((q) => ord(q.name)),
+		fits = (s) => !used(s) || (!hidn(s) && (!S.f || (!!s.auto && !total(s)) || fits1(s)));
+	const vis = () => (S.f || S.hid?.length ? allv().filter((s) => fits(s) || s.uid === S.cur) : allv()),
+		got = () => allv().filter((s) => used(s) && fits(s)),
+		nhid = () => (S.hid?.length ? allv().filter((s) => used(s) && hidn(s)).length : 0); // the sample that is open stays in the Count list
+	const mend = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10),
+		dtxt = (d) => new Date(d + '-01T00:00:00Z').toLocaleDateString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+		btxt = (b) => (!b ? 'No name' : S.samples.find((s) => low(s) === b)?.by.trim() || b);
+	const span2 = (a, b) =>
+		a && b
+			? a === b
+				? a
+				: a.endsWith('-01-01') && b === a.slice(0, 4) + '-12-31'
+					? a.slice(0, 4)
+					: a.endsWith('-01') && b === mend(a)
+						? dtxt(a.slice(0, 7))
+						: `${a} to ${b}`
+			: a
+				? 'from ' + a
+				: b
+					? 'up to ' + b
+					: '';
+	const ftxt = () => {
+		const f = S.f;
+		if (!f) return '';
+		const n = (f.by || []).map(btxt),
+			d = span2(f.a, f.b);
+		return [n.length > 3 ? n.length + ' people' : n.join(', '), d && (f.k === 'coll' ? 'collected ' : 'logged ') + d]
+			.filter(Boolean)
+			.join(', ');
+	};
+	const htxt = (n) => `${n} sample${n === 1 ? '' : 's'} hidden`,
+		frow = () => {
+			const n = nhid();
 			return (
-				!f ||
-				!used(s) ||
-				(!!s.auto && !total(s)) ||
-				((f.by === undefined || (s.by || '').trim().toLowerCase() === f.by) &&
-					(f.d === undefined || (f.d ? (s.date || '').startsWith(f.d) : !s.date)))
+				(S.f ? `<div class="frw"><span>Filtered: ${esc(ftxt())}</span><button class="b" data-cf="1">Clear filter</button></div>` : '') +
+				(n ? `<div class="frw hd2"><span>${htxt(n)}</span><button class="b" data-uh="1">Show</button></div>` : '')
 			);
 		};
-	const vis = () => (S.f ? allv().filter((s) => fits(s) || s.uid === S.cur) : allv()),
-		got = () => allv().filter((s) => used(s) && fits(s)); // the sample that is open stays in the Count list
-	const dtxt = (d) =>
-			!d
-				? 'No date'
-				: d.length < 5
-					? d
-					: new Date(d + '-01T00:00:00Z').toLocaleDateString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
-		btxt = (b) => (!b ? 'No name' : S.samples.find((s) => (s.by || '').trim().toLowerCase() === b)?.by.trim() || b);
-	const ftxt = () => (S.f ? [S.f.by !== undefined && btxt(S.f.by), S.f.d !== undefined && dtxt(S.f.d)].filter(Boolean).join(', ') : ''),
-		frow = () =>
-			S.f ? `<div class="frw"><span>Filtered: ${esc(ftxt())}</span><button class="b" data-cf="1">Clear filter</button></div>` : '';
-	function setFilter(f) {
-		S.f = f && (f.by !== undefined || f.d !== undefined) ? f : null;
+	const renew = () => {
 		if (!fits(cur())) {
 			const g = got()[0];
 			if (g) S.cur = g.uid;
@@ -209,11 +234,43 @@
 		anc = S.cur;
 		persist();
 		go(view);
+	};
+	const which = () => (S.f ? 'All filtered samples' : nhid() ? 'All samples that aren’t hidden' : 'All samples');
+	let peek = false; // Samples is listing the hidden ones too
+	function setFilter(f) {
+		S.f = f && (f.by || f.a || f.b) ? f : null;
+		renew();
+	}
+	function hide(ids, on = true) {
+		const was = S.hid || [];
+		S.hid = on ? [...new Set([...was, ...ids])] : was.filter((u) => !ids.includes(u));
+		if (!S.hid.length) {
+			delete S.hid;
+			peek = false;
+		}
+		renew();
+		if (on)
+			toast(
+				`${ids.length === 1 ? S.samples.find((s) => s.uid === ids[0])?.no || 'The sample' : ids.length + ' samples'} hidden. The counts are kept.`,
+				'Undo',
+				() => {
+					S.hid = was;
+					renew();
+				},
+			);
 	}
 	document.addEventListener('click', (e) => {
 		if (e.target.closest?.('[data-cf]')) {
 			if (D.open) shut();
 			setFilter(null);
+		} else if (e.target.closest?.('[data-uh]')) {
+			if (D.open) shut();
+			hide(
+				allv()
+					.filter(hidn)
+					.map((s) => s.uid),
+				false,
+			);
 		}
 	});
 	// q.sort is how a project's samples are listed, and q.order the order they were dragged into
@@ -221,28 +278,32 @@
 			added: 'Order added',
 			no: 'Sample number, A to Z',
 			za: 'Sample number, Z to A',
-			new: 'Date, newest first',
-			old: 'Date, oldest first',
+			cn: 'Date collected, newest first',
+			co: 'Date collected, oldest first',
+			new: 'Date logged, newest first',
+			old: 'Date logged, oldest first',
 			mine: 'My order',
 		},
 		CO = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-	const ord = (n) => {
-		const a = inP(n),
-			q = PJ(n),
-			k = q?.sort;
-		if (!k || k === 'added' || a.length < 2) return a;
-		const end = (x, y, v) => (v(y) ? 1 : 0) - (v(x) ? 1 : 0),
-			by =
-				k === 'mine'
-					? (
-							(m) => (x, y) =>
-								(m.get(x.uid) ?? 1e9) - (m.get(y.uid) ?? 1e9)
-						)(new Map((q.order || []).map((u, i) => [u, i])))
-					: k === 'new' || k === 'old'
-						? (x, y) => end(x, y, (s) => s.date) || (k === 'new' ? -1 : 1) * x.date.localeCompare(y.date)
-						: (x, y) => end(x, y, (s) => s.no) || (k === 'za' ? -1 : 1) * CO.compare(x.no, y.no);
-		return [...a].sort((x, y) => end(x, y, used) || by(x, y));
-	};
+	const DK = { new: 'date', old: 'date', cn: 'coll', co: 'coll' },
+		ord = (n) => {
+			const a = inP(n),
+				q = PJ(n),
+				k = q?.sort;
+			if (!k || k === 'added' || a.length < 2) return a;
+			const end = (x, y, v) => (v(y) ? 1 : 0) - (v(x) ? 1 : 0),
+				by =
+					k === 'mine'
+						? (
+								(m) => (x, y) =>
+									(m.get(x.uid) ?? 1e9) - (m.get(y.uid) ?? 1e9)
+							)(new Map((q.order || []).map((u, i) => [u, i])))
+						: DK[k]
+							? (x, y) =>
+									end(x, y, (s) => s[DK[k]]) || (k === 'new' || k === 'cn' ? -1 : 1) * (x[DK[k]] || '').localeCompare(y[DK[k]] || '')
+							: (x, y) => end(x, y, (s) => s.no) || (k === 'za' ? -1 : 1) * CO.compare(x.no, y.no);
+			return [...a].sort((x, y) => end(x, y, used) || by(x, y));
+		};
 	const inP = (n) => S.samples.filter((s) => s.project === n);
 	const scopeName = () => {
 		const q = shown();
@@ -268,6 +329,11 @@
 		if (S.sc && !S.sc.length) S.sc = [S.cp];
 		if (S.sc && !S.sc.includes(S.cp)) S.cp = S.sc[0];
 		if (!S.sc && P().archived) S.cp = (shown()[0] || P()).name;
+		if (S.f && (typeof S.f.by === 'string' || S.f.d !== undefined)) S.f = null;
+		if (S.hid) {
+			S.hid = S.hid.filter((u) => S.samples.some((s) => s.uid === u));
+			if (!S.hid.length) delete S.hid;
+		}
 		let v = vis();
 		if (!v.length && S.f) {
 			S.f = null;
@@ -286,6 +352,7 @@
 	function setScope(names, v = view) {
 		ed = undefined;
 		S.f = null;
+		peek = false;
 		S.sc = names;
 		if (names?.length === 1) S.cp = names[0];
 		settle();
@@ -559,7 +626,7 @@
 			.filter((q) => !q.archived || q.name === s.project)
 			.map((q) => `<option>${esc(q.name)}</option>`)
 			.join('');
-		for (const f of ['no', 'project', 'date', 'by', 'remarks']) $('f-' + f).value = s[f] || '';
+		for (const f of ['no', 'project', 'coll', 'date', 'by', 'remarks']) $('f-' + f).value = s[f] || '';
 		$('hd').innerHTML =
 			`<div><button id="srt" aria-label="Sort lithologies, now ${SRT[S.sort]}">Lithology<small>${SRT[S.sort]}</small></button></div>` +
 			SH.map((h, i) => `<div title="${SN[i]}"><kbd>${i + 1}</kbd>${h}</div>`).join('') +
@@ -947,39 +1014,45 @@
 	/* date: typed as yyyy-mm-dd, or picked from the calendar */
 	const okDate = (v) =>
 		/^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
-	const setDate = (v) => {
+	const setDate = (k, v) => {
 		const s = cur();
-		if (s.date !== v) {
-			s.date = v;
+		if (s[k] !== v) {
+			s[k] = v;
 			touch(s);
 			bar2();
 		}
 	};
-	$('f-date').oninput = (e) => {
-		const x = e.target;
-		if (x.selectionStart === x.value.length && !/^delete/.test(e.inputType || '')) {
-			const d = x.value.replace(/\D/g, '').slice(0, 8);
-			x.value = d.length > 6 ? d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6) : d.length > 4 ? d.slice(0, 4) + '-' + d.slice(4) : d;
-		}
-		if (!x.value || okDate(x.value)) setDate(x.value);
-	};
-	$('f-date').onblur = (e) => {
-		if (e.target.value && !okDate(e.target.value)) {
-			toast('The date should look like 2026-07-12.');
-			e.target.value = cur().date;
-		}
-	};
-	$('f-dp').onclick = () => {
-		$('f-dp').value = cur().date;
-		try {
-			$('f-dp').showPicker();
-		} catch {}
-	};
-	$('f-dp').onchange = (e) => {
-		if (e.target.value) {
-			$('f-date').value = e.target.value;
-			setDate(e.target.value);
-		}
+	// a box that takes a typed date, or opens the calendar (a mouse) or the phone's own picker
+	const dateBox = (x, get, set) => {
+		const w = x.parentNode,
+			p = w.querySelector('.fdp');
+		x.oninput = (e) => {
+			if (x.selectionStart === x.value.length && !/^delete/.test(e.inputType || '')) {
+				const d = x.value.replace(/\D/g, '').slice(0, 8);
+				x.value =
+					d.length > 6 ? d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6) : d.length > 4 ? d.slice(0, 4) + '-' + d.slice(4) : d;
+			}
+			if (!x.value || okDate(x.value)) set(x.value);
+		};
+		x.onblur = () => {
+			if (x.value && !okDate(x.value)) {
+				toast('The date should look like 2026-07-12.');
+				x.value = get();
+			}
+		};
+		p.onclick = () => {
+			p.value = get();
+			try {
+				p.showPicker();
+			} catch {}
+		};
+		p.onchange = () => {
+			if (p.value) {
+				x.value = p.value;
+				set(p.value);
+			}
+		};
+		w.querySelector('.fcal').onclick = () => calendar(w, x, get, set);
 	};
 	$('f-project').onchange = (e) => {
 		const s = cur(),
@@ -1010,9 +1083,16 @@
 	};
 	const dup = (s) => s.no && S.samples.some((o) => o !== s && o.project === s.project && o.no.toLowerCase() === s.no.toLowerCase());
 
-	/* calendar for a mouse and keyboard; phones use their own */
+	/* calendar for a mouse and keyboard; phones use their own. There is one, and it moves to the box that opened it. */
+	let calendar;
 	{
-		const C = $('cal'),
+		const C = document.createElement('span');
+		C.id = 'cal';
+		C.hidden = true;
+		C.setAttribute('role', 'dialog');
+		C.setAttribute('aria-label', 'Choose a date');
+		let Fw, Fx, Fget, Fset;
+		const FB = () => Fw.querySelector('.fcal'),
 			Z = (v) => new Date(v + 'T00:00:00Z'),
 			I = (d) => d.toISOString().slice(0, 10),
 			add = (v, n) => {
@@ -1032,19 +1112,19 @@
 		const close = (f) => {
 				if (C.hidden) return;
 				C.hidden = true;
-				$('f-cal').setAttribute('aria-expanded', false);
-				if (f) $('f-cal').focus();
+				FB().setAttribute('aria-expanded', false);
+				if (f) FB().focus();
 			},
 			choose = (v) => {
-				$('f-date').value = v;
-				setDate(v);
+				Fx.value = v;
+				Fset(v);
 				close(1);
 			};
 		const draw = () => {
 			const m = at.slice(0, 7),
 				f = Z(m + '-01'),
 				s = add(m + '-01', -f.getUTCDay()),
-				sel = cur().date,
+				sel = Fget(),
 				t = today();
 			C.innerHTML = `<header><button data-m="-1" aria-label="Previous month">‹</button><b>${f.toLocaleDateString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b><button data-m="1" aria-label="Next month">›</button></header><div class="cg">${['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((x) => `<span>${x}</span>`).join('')}${Array.from(
 				{ length: 42 },
@@ -1057,13 +1137,28 @@
 				.join('')}</div><footer><button data-v="${t}">Today</button><button data-v="">Clear</button></footer>`;
 			C.querySelector(`.cg [data-v="${at}"]`).focus();
 		};
-		$('f-cal').onclick = () => {
-			if (!C.hidden) return close(1);
-			at = cur().date || today();
+		calendar = (w, x, get, set) => {
+			if (!C.hidden) {
+				const same = w === Fw && C.isConnected;
+				close(same);
+				if (same) return;
+			}
+			Fw = w;
+			Fx = x;
+			Fget = get;
+			Fset = set;
+			w.append(C);
+			at = get() || today();
 			C.hidden = false;
-			$('f-cal').setAttribute('aria-expanded', true);
+			FB().setAttribute('aria-expanded', true);
 			draw();
 		};
+		for (const k of ['coll', 'date'])
+			dateBox(
+				$('f-' + k),
+				() => cur()[k] || '',
+				(v) => setDate(k, v),
+			);
 		C.onclick = (e) => {
 			const b = e.target.closest('button');
 			if (!b) return;
@@ -1078,14 +1173,17 @@
 			if (n) at = add(at, n);
 			else if (e.key === 'PageUp' || e.key === 'PageDown') at = mon(at, e.key === 'PageUp' ? -1 : 1);
 			else {
-				if (e.key === 'Escape') close(1);
+				if (e.key === 'Escape') {
+					e.preventDefault();
+					close(1);
+				}
 				return;
 			}
 			e.preventDefault();
 			draw();
 		};
 		document.addEventListener('pointerdown', (e) => {
-			if (!e.target.closest('#cal,#f-cal')) close();
+			if (!e.target.closest('#cal,.fcal')) close();
 		});
 	}
 	/* ---------- moving between samples ---------- */
@@ -1095,7 +1193,7 @@
 			all = vis(),
 			many = shown().length > 1,
 			a = all.filter((s) => s.no.toLowerCase().includes(q));
-		$('sdn').textContent = S.f ? `${got().length} of ${allv().filter(used).length}` : all.filter(used).length || '';
+		$('sdn').textContent = S.f || nhid() ? `${got().length} of ${allv().filter(used).length}` : all.filter(used).length || '';
 		$('sdf').innerHTML = frow();
 		sel = new Set(a.filter((s) => sel.has(s.uid)).map((s) => s.uid));
 		if (sel.size < 2) sel = new Set([S.cur]);
@@ -1278,14 +1376,14 @@
 			end = i === n - 1;
 		$('pjn').textContent = scopeName();
 		$('pick').innerHTML =
-			`<b><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></b><span>${total(s)}${tg(s) ? ' / ' + tg(s) : ''} pebbles, ${S.f ? '' : 'sample '}${i + 1} of ${n}${S.f ? ', filtered' : ''}</span>`;
+			`<b><bdi dir="ltr">${esc(s.no || 'No sample number')}</bdi></b><span>${total(s)}${tg(s) ? ' / ' + tg(s) : ''} pebbles, ${S.f ? '' : 'sample '}${i + 1} of ${n}${S.f ? ', filtered' : nhid() ? ', some hidden' : ''}</span>`;
 		$('prev').disabled = !i;
 		const f = $('fwd');
 		f.disabled = end && !used(s);
 		f.innerHTML = ic(end ? 'M12 4v16M4 12h16' : 'M9 4l8 8-8 8');
 		f.setAttribute('aria-label', end ? 'Start next sample' : 'Next sample');
 		f.title = end ? 'Start next sample' : 'Next sample';
-		$('mrt').textContent = [s.by, s.date].filter(Boolean).join(', ') || 'Add';
+		$('mrt').textContent = [s.by, s.date || s.coll].filter(Boolean).join(', ') || 'Add';
 		$('geo2').textContent = s.geo ? geotxt(s.geo) : 'Add coordinates';
 		$('geo').classList.toggle('has', !!s.geo);
 		$('geo').title = s.geo ? 'Coordinates: ' + geotxt(s.geo) : 'Add coordinates';
@@ -1324,7 +1422,7 @@
 		const V = vis(),
 			many = shown().length > 1;
 		open(
-			`<h2>Go to sample</h2>${frow()}${V.length > 8 ? '<input id="pq" placeholder="Find a sample number" aria-label="Find a sample number" autocomplete="off" style="margin-top:12px">' : ''}<div id="pl"></div><div class="row"><button class="b p" id="pn" ${canNew() ? 'disabled' : ''}>New sample</button><button class="b" id="pc">Close</button></div>`,
+			`<h2>Go to sample</h2>${frow()}${V.length > 8 ? '<input id="pq" placeholder="Find a sample number" aria-label="Find a sample number" autocomplete="off" style="margin-top:12px">' : ''}<div id="pl"></div><div class="row"><button class="b p" id="pn" ${canNew() ? 'disabled' : ''}>New sample</button></div>`,
 		);
 		const draw = () => {
 			const q = ($('pq')?.value || '').toLowerCase();
@@ -1346,7 +1444,6 @@
 				show(b.dataset.u);
 			}
 		};
-		$('pc').onclick = shut;
 		$('pn').onclick = () => {
 			shut();
 			start();
@@ -1356,7 +1453,13 @@
 	/* ---------- dialogs ---------- */
 	const D = $('dlg'),
 		open = (h, lg) => {
-			D.innerHTML = h;
+			D.innerHTML = h + (h.includes('class="dh"') ? '' : '<button class="dx" aria-label="Close" title="Close">×</button>');
+			const X = D.querySelector('.dx');
+			if (X)
+				X.onclick = () => {
+					const b = $('nok') || $('ez');
+					b ? b.click() : shut();
+				};
 			D.onclick = D.onchange = null;
 			D.className = lg ? 'lg' : '';
 			const f = [...D.querySelectorAll('input,textarea,select')].filter((x) => !x.disabled);
@@ -1501,7 +1604,7 @@
 	function start() {
 		const p = cur(),
 			no = nextNo();
-		if (S.f && !fits({ no: 'x', by: P().by || p.by, date: today(), remarks: '', c: {}, n: {} })) {
+		if (S.f && !fits1({ by: P().by || p.by, date: today(), coll: '' })) {
 			S.f = null;
 			toast('Filter cleared, because the new sample doesn’t match it.');
 		}
@@ -1589,74 +1692,185 @@
 	};
 
 	/* ---------- samples and setup ---------- */
+	const rowsOf = () => allv().filter((s) => used(s) && (fits(s) || (peek && hidn(s) && fits1(s))));
+	const TRASH =
+			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 7h15M9.500 7V4h5v3M6.500 7l.8 13h9.400l.8-13M10.300 11v5.500M13.700 11v5.500" stroke-linecap="round"/></svg>',
+		HIDEI =
+			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M9.500 5.800A9 9 0 0 1 12 5.500c5 0 8 4 9 6.500a12 12 0 0 1-2.500 3.700M6.300 7.600A12 12 0 0 0 3 12c1 2.500 4 6.500 9 6.500a9 9 0 0 0 4-1M10 10.200a2.800 2.800 0 0 0 3.900 3.900" stroke-linecap="round"/></svg>',
+		SHOWI =
+			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12c1-2.500 4-6.500 9-6.500s8 4 9 6.500c-1 2.500-4 6.500-9 6.500S4 14.500 3 12zM12 14.800a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600z" stroke-linecap="round"/></svg>',
+		ARCHI =
+			'<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 4.500h17V9h-17zM5 9v10.500h14V9M10 13h4" stroke-linecap="round"/></svg>',
+		lab = (t) => `<span class="lb">${t}</span>`;
 	function samples() {
+		if (!nhid()) peek = false;
 		const every = allv().filter(used),
-			a = S.f ? every.filter(fits) : every,
+			a = rowsOf(),
+			n = got().length,
+			nh = every.filter((s) => hidn(s) && fits1(s)).length,
 			many = shown().length > 1,
 			k = [...new Set(shown().map((q) => q.sort || 'added'))],
 			k1 = k.length > 1 ? '' : k[0];
 		const by = (n, up, dn, c = '') =>
 				`<span class="${c}"><button data-st="${k1 === up ? dn : up}" title="${SO[k1 === up ? dn : up]}">${n}<i aria-hidden="true">${k1 === up ? '↑' : k1 === dn ? '↓' : ''}</i></button></span>`,
-			hd = (n, c = '') => `<span class="${c}">${n}</span>`;
+			hd = (n, c = '') => `<span class="${c}">${n}</span>`,
+			tap = matchMedia('(pointer:coarse)').matches;
 		$('slist').innerHTML = a.length
-			? `<div class="smh"><span></span>${by('Sample', 'no', 'za')}${by('Date', 'old', 'new', 'to')}${hd('Pebbles', 'pn')}${hd('Most common', 'tp')}<span class="ac"></span></div>` +
+			? `<div class="smh"><span></span>${by('Sample', 'no', 'za')}${by('Collected', 'co', 'cn', 'to')}${by('Logged', 'old', 'new', 'to')}${hd('Pebbles', 'pn')}${hd('Most common', 'tp')}<span class="ac"></span></div>` +
 				a
 					.map((s) => {
 						const t = total(s),
-							w = [many ? s.project : '', s.by].filter(Boolean).join(', ');
-						return `<div class="sm" data-u="${esc(s.uid)}">${HDB(s.no || 'this sample')}<div><b>${esc(s.no || 'No number')}</b><div class="dim so">${esc(w)}${w && s.date ? '<span class="sd">,&nbsp;</span>' : ''}${s.date ? `<span class="sd">${esc(s.date)}</span>` : ''}</div>${dup(s) ? '<b class="du">Duplicate number</b>' : ''}</div><div class="to">${esc(s.date)}</div><div class="big n">${t}${isShort(s) ? `<small> / ${tg(s)}</small>` : ''}</div><div class="tp">${
+							w = [many ? s.project : '', s.by].filter(Boolean).join(', '),
+							d = s.coll || s.date,
+							h = hidn(s),
+							nm = esc(s.no || 'this sample');
+						return `<div class="sm ${h ? 'hdn' : ''}" data-u="${esc(s.uid)}" title="${tap ? '' : 'Double-click to open'}">${HDB(s.no || 'this sample')}<div><b class="sno" tabindex="0" role="link" aria-label="Open ${nm}">${esc(s.no || 'No number')}</b><div class="dim so">${esc(w)}${w && d ? '<span class="sd">,&nbsp;</span>' : ''}${d ? `<span class="sd">${esc(d)}</span>` : ''}</div>${dup(s) ? '<b class="du">Duplicate number</b>' : ''}</div><div class="to">${esc(s.coll)}</div><div class="to">${esc(s.date)}</div><div class="big n">${t}${isShort(s) ? `<small> / ${tg(s)}</small>` : ''}</div><div class="tp">${
 							top(s)
 								.slice(0, 3)
 								.map(([l, v]) => esc(l.name) + ' ' + Math.round((v / t) * 100) + '%')
 								.join(', ') || '<span class="dim">Not started</span>'
-						}</div><div class="row ac"><button class="b" data-o="${esc(s.uid)}">Open</button><button class="b" data-d="${esc(s.uid)}">Delete</button></div></div>`;
+						}</div><div class="row ac"><button class="b ib" data-h="${esc(s.uid)}" aria-label="${h ? 'Show' : 'Hide'} ${nm}" title="${h ? 'Show again' : 'Hide from the lists'}">${h ? SHOWI + lab('Show') : HIDEI + lab('Hide')}</button><button class="b ib" data-d="${esc(s.uid)}" aria-label="Delete ${nm}" title="Delete">${TRASH}${lab('Delete')}</button></div></div>`;
 					})
 					.join('')
-			: S.f
-				? '<p>No samples match this filter.</p>'
+			: every.length
+				? `<p>${S.f ? 'No samples match this filter.' : 'Every sample is hidden.'}</p>`
 				: `<p>Samples you count are listed here. To see a finished workbook first, load 15 made-up samples.</p><button class="b" data-ex="1">Load example samples</button>`;
-		$('srow').hidden = every.length < 2 && !S.f;
+		$('srow').hidden = every.length < 2 && !S.f && !nh;
 		$('ssel').innerHTML =
 			(k.length > 1 ? '<option value="">Different in each project</option>' : '') +
 			Object.entries(SO)
 				.map(([v, n]) => `<option value="${v}">${n}</option>`)
 				.join('');
 		$('ssel').value = k.length > 1 ? '' : k[0];
-		const f = S.f || {},
-			opt = (v, n) => `<option value="${esc(v)}">${esc(n)}</option>`,
-			pp = new Map(every.map((s) => [(s.by || '').trim().toLowerCase(), (s.by || '').trim()])),
-			mo = new Set(every.map((s) => (s.date || '').slice(0, 7)));
-		if (f.by !== undefined && !pp.has(f.by)) pp.set(f.by, btxt(f.by));
-		if (f.d?.length === 7 || f.d === '') mo.add(f.d);
-		const yr = new Set([...mo].map((m) => m.slice(0, 4)).filter(Boolean));
-		if (f.d?.length === 4) yr.add(f.d);
-		const dn = (x) => [...x].filter(Boolean).sort().reverse();
-		$('fby').innerHTML =
-			opt('*', 'Everyone') +
-			[...pp]
-				.filter((x) => x[0])
-				.sort((x, y) => CO.compare(x[1], y[1]))
-				.map((x) => opt(...x))
-				.join('') +
-			(pp.has('') ? opt('', 'No name') : '');
-		$('fby').value = f.by ?? '*';
-		$('fdt').innerHTML =
-			opt('*', 'Any date') +
-			`<optgroup label="Year">${dn(yr)
-				.map((y) => opt(y, y))
-				.join('')}</optgroup><optgroup label="Month">${dn(mo)
-				.map((m) => opt(m, dtxt(m)))
-				.join('')}</optgroup>` +
-			(mo.has('') ? opt('', 'No date') : '');
-		$('fdt').value = f.d ?? '*';
-		$('fby').classList.toggle('fon', f.by !== undefined);
-		$('fdt').classList.toggle('fon', f.d !== undefined);
-		$('fs').innerHTML = S.f ? `<span>${a.length} of ${every.length} samples</span><button class="b" data-cf="1">Clear filter</button>` : '';
+		$('fbt').classList.toggle('fon', !!S.f);
+		$('fs').innerHTML =
+			(S.f ? `<span>${esc(ftxt())}: ${n} of ${every.length}</span><button class="b" data-cf="1">Clear filter</button>` : '') +
+			(nh
+				? `<button class="b" id="fpk" aria-pressed="${peek}">${peek ? `Hide ${nh === 1 ? 'it' : 'them'} again` : `See ${nh} hidden`}</button>`
+				: '');
+		if (nh)
+			$('fpk').onclick = () => {
+				peek = !peek;
+				samples();
+			};
 		smark();
 	}
-	$('fby').onchange = $('fdt').onchange = () => {
-		const v = (x) => ($(x).value === '*' ? undefined : $(x).value);
-		setFilter({ by: v('fby'), d: v('fdt') });
+	const openS = (u) => {
+		S.cur = u;
+		persist();
+		go('count');
+		$('scr').scrollTop = 0;
+	};
+	$('slist').ondblclick = (e) => {
+		const x = e.target.closest('.sm[data-u]');
+		if (x && !e.target.closest('button')) openS(x.dataset.u);
+	};
+	$('slist').onkeydown = (e) => {
+		if (e.key === 'Enter' && e.target.classList.contains('sno')) {
+			e.preventDefault();
+			openS(e.target.closest('.sm').dataset.u);
+		}
+	};
+	/* the filter pop-up */
+	$('fbt').onclick = () => {
+		const every = allv().filter(used),
+			pp = new Map(every.map((s) => [low(s), (s.by || '').trim()])),
+			f = { k: every.some((s) => s.coll) ? 'coll' : 'date', ...S.f };
+		for (const b of f.by || []) if (!pp.has(b)) pp.set(b, btxt(b));
+		let by = new Set(f.by || []);
+		const box = (id, t) =>
+			`<div class="dt"><label for="${id}">${t}</label><span class="cutl"><input id="${id}" class="fdt" inputmode="numeric" maxlength="10" placeholder="yyyy-mm-dd" autocomplete="off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4"/></svg><button type="button" class="fcal" aria-label="${t}: open calendar" aria-haspopup="dialog" aria-expanded="false"></button><input type="date" class="fdp" tabindex="-1" aria-label="${t}: pick a date"></span></div>`;
+		open(`<h2>Filter samples</h2><div class="sg" role="group" aria-label="Which date"><button data-fk="coll">Date collected</button><button data-fk="date">Date logged</button></div><div class="fd3"><label>Month or year<select id="fq"></select></label>${box('fa', 'From')}${box('fb', 'To')}</div>
+  <h3 class="fh3">Logged by</h3><div id="fpl">${[...pp]
+		.sort((x, y) => (x[0] ? 0 : 1) - (y[0] ? 0 : 1) || CO.compare(x[1], y[1]))
+		.map(
+			([v, n]) =>
+				`<label class="ck"><input type="checkbox" value="${esc(v)}" ${by.has(v) ? 'checked' : ''}><span>${esc(n || 'No name')}</span></label>`,
+		)
+		.join(
+			'',
+		)}</div><p class="dim">Tick nobody to include everyone.</p><p id="fn" role="status"></p><div class="row"><button class="b p" id="fok"></button>${S.f ? '<button class="b" data-cf="1">Clear filter</button>' : ''}</div>`);
+		D.classList.add('fdlg');
+		const quick = () => {
+			const m = [...new Set(every.map((s) => (s[f.k] || '').slice(0, 7)).filter(Boolean))].sort().reverse(),
+				y = [...new Set(m.map((x) => x.slice(0, 4)))],
+				o = (v, n) => `<option value="${v}">${n}</option>`;
+			$('fq').innerHTML =
+				o('', 'Any date') +
+				(m.length
+					? `<optgroup label="Year">${y.map((v) => o(v, v)).join('')}</optgroup><optgroup label="Month">${m.map((v) => o(v, dtxt(v))).join('')}</optgroup>`
+					: '') +
+				'<option value="*" hidden>Custom dates</option>';
+		};
+		const upd = () => {
+			D.querySelectorAll('[data-fk]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.fk === f.k));
+			f.by = by.size ? [...by] : undefined;
+			const q =
+				!f.a && !f.b
+					? ''
+					: [...$('fq').options]
+							.map((o) => o.value)
+							.find(
+								(v) =>
+									v && v !== '*' && f.a === (v.length < 5 ? v + '-01-01' : v + '-01') && f.b === (v.length < 5 ? v + '-12-31' : mend(v)),
+							);
+			$('fq').value = q ?? '*';
+			if ($('fa') !== document.activeElement) $('fa').value = f.a || '';
+			if ($('fb') !== document.activeElement) $('fb').value = f.b || '';
+			const was = S.f;
+			S.f = f;
+			const n = every.filter((s) => !hidn(s) && fits1(s)).length;
+			S.f = was;
+			const un = f.a || f.b ? every.filter((s) => !s[f.k]).length : 0,
+				odd = f.a && f.b && f.a > f.b;
+			$('fok').textContent = `Show ${n} sample${n === 1 ? '' : 's'}`;
+			$('fok').disabled = !n;
+			$('fn').textContent = odd
+				? 'The From date is after the To date.'
+				: un
+					? `${un} ha${un === 1 ? 's' : 've'} no ${f.k === 'coll' ? 'collected' : 'logged'} date, so ${un === 1 ? 'it isn’t' : 'they aren’t'} included.`
+					: '';
+		};
+		quick();
+		upd();
+		D.querySelectorAll('[data-fk]').forEach(
+			(b) =>
+				(b.onclick = () => {
+					f.k = b.dataset.fk;
+					quick();
+					upd();
+				}),
+		);
+		dateBox(
+			$('fa'),
+			() => f.a || '',
+			(v) => {
+				f.a = v;
+				upd();
+			},
+		);
+		dateBox(
+			$('fb'),
+			() => f.b || '',
+			(v) => {
+				f.b = v;
+				upd();
+			},
+		);
+		$('fq').onchange = () => {
+			const v = $('fq').value;
+			f.a = v && (v.length < 5 ? v + '-01-01' : v + '-01');
+			f.b = v && (v.length < 5 ? v + '-12-31' : mend(v));
+			upd();
+		};
+		$('fpl').onchange = (e) => {
+			e.target.checked ? by.add(e.target.value) : by.delete(e.target.value);
+			upd();
+		};
+		$('fok').onclick = () => {
+			shut();
+			setFilter({ ...f });
+		};
 	};
 	$('ssel').onchange = (e) => setSort(e.target.value);
 	function setSort(v) {
@@ -1673,22 +1887,22 @@
 	}
 	$('slist').onclick = (e) => {
 		const b = e.target.closest('button');
-		if (!b) return;
+		if (!b) {
+			const x = e.target.closest('.sm[data-u]');
+			if (x && matchMedia('(pointer:coarse)').matches) openS(x.dataset.u);
+			return;
+		}
 		if (b.dataset.st) {
 			const v = b.dataset.st;
 			setSort(v);
 			return $('slist')
-				.querySelector(`[data-st=${{ no: 'za', za: 'no', old: 'new', new: 'old' }[v]}]`)
+				.querySelector(`[data-st=${{ no: 'za', za: 'no', old: 'new', new: 'old', co: 'cn', cn: 'co' }[v]}]`)
 				?.focus();
 		}
 		if (b.classList.contains('hd')) return;
 		if (b.dataset.ex) return example();
-		if (b.dataset.o) {
-			S.cur = b.dataset.o;
-			persist();
-			return go('count');
-		}
-		remove([S.samples.find((x) => x.uid === b.dataset.d)]);
+		if (b.dataset.h) return hide([b.dataset.h], !hidn({ uid: b.dataset.h }));
+		if (b.dataset.d) remove([S.samples.find((x) => x.uid === b.dataset.d)]);
 	};
 	// asks, deletes one or many, then offers Undo
 	function remove(a) {
@@ -1794,14 +2008,15 @@
 	};
 	/* What each column of an imported table means, by its heading */
 	const COLS = [
-		['no', 'Sample number', /sample|station|site|^(no\.?|number|id|name)$/i],
+		['no', 'Sample number', /^(?!.*(date|collected|sampled)).*(sample|station|site)|^(no\.?|number|id|name)$/i],
 		['x', 'Easting', /east|^(utm)?[ _]?x$|^utm[ _]?e$/i],
 		['y', 'Northing', /north|^(utm)?[ _]?y$|^utm[ _]?n$/i],
 		['z', 'Zone', /zone/i],
 		['lat', 'Latitude', /^lat/i],
 		['lon', 'Longitude', /^(lon|lng)/i],
 		['d', 'Datum', /datum/i],
-		['date', 'Date', /date/i],
+		['date', 'Date logged', /date.*(log|count)|(log|count).*date/i],
+		['coll', 'Date collected', /date|^(collected|sampled)( on)?$/i],
 		['by', 'Logged by', /logged|geologist|sampler|^by$/i],
 		['project', 'Project', /project|program/i],
 		['remarks', 'Remarks', /remark|comment|note/i],
@@ -1924,7 +2139,10 @@
 				}
 				if (seen.has(k)) {
 					const s = seen.get(k);
-					if (s && geo && JSON.stringify(s.geo) !== JSON.stringify(geo)) up.push([s, geo]);
+					const cd = isoDate(at(x || [], 'coll')),
+						g2 = s && geo && JSON.stringify(s.geo) !== JSON.stringify(geo),
+						c2 = s && cd && cd !== s.coll;
+					if (g2 || c2) up.push([s, g2 ? geo : s.geo, c2 ? cd : s.coll || '', g2, c2]);
 					else dupe++;
 					continue;
 				}
@@ -1933,6 +2151,7 @@
 					no,
 					project: p,
 					geo,
+					coll: x ? isoDate(at(x, 'coll')) : '',
 					date: x ? isoDate(at(x, 'date')) : '',
 					by: x ? String(at(x, 'by')).trim() : '',
 					remarks: x ? String(at(x, 'remarks')).trim() : '',
@@ -1940,6 +2159,7 @@
 			}
 			return { o, up, dupe, bad, zone, datum, noz, spare, both, east };
 		};
+		const what = (u) => [u.some((x) => x[3]) && 'coordinates', u.some((x) => x[4]) && 'collected dates'].filter(Boolean).join(' and ');
 		const upd = () => {
 			const { o, up, dupe, bad, zone, datum, noz, both, east } = plan(),
 				c = (n) => n + ' sample' + (n === 1 ? '' : 's'),
@@ -1961,7 +2181,7 @@
 						: '';
 			}
 			if (o.length) t.push(c(o.length) + ' to add' + (rows ? '' : ': ' + o[0].no + (o.length > 1 ? ' to ' + o.at(-1).no : '')));
-			if (up.length) t.push(`coordinates for ${c(up.length)} already here`);
+			if (up.length) t.push(`${what(up)} for ${c(up.length)} already here`);
 			if (dupe) t.push(`${dupe} already in the list`);
 			if (both[0]) t.push('This file has both kinds of coordinates, so latitude and longitude are used');
 			else if (both[1])
@@ -1971,7 +2191,7 @@
 			if (bad) t.push(`${bad} with coordinates that don’t look right, which will be left out`);
 			$('in').textContent = t.length ? t.join('. ').replace(/(^|\. )([a-z])/g, (m, a, b) => a + b.toUpperCase()) + '.' : '';
 			$('ia').disabled = !o.length && !up.length;
-			$('ia').textContent = o.length ? `Add ${c(o.length)}` : up.length ? 'Add coordinates' : 'Import';
+			$('ia').textContent = o.length ? `Add ${c(o.length)}` : up.length ? 'Add ' + what(up) : 'Import';
 		};
 		upd();
 		if (rows) {
@@ -2012,14 +2232,15 @@
 		$('ia').onclick = () => {
 			const { o, up, spare } = plan(),
 				t = Date.now(),
-				was = up.map(([s]) => [s, s.geo]),
+				was = up.map(([s]) => [s, s.geo, s.coll || '']),
 				p = cur();
 			const add = o.map(({ geo, ...v }) => {
 				const q = proj(v.project);
 				return blank({ ...v, project: q.name, by: v.by || q.by || (p.project === q.name ? p.by : ''), u: t, ...(geo ? { geo } : {}) });
 			});
-			up.forEach(([s, g]) => {
-				s.geo = g;
+			up.forEach(([s, g, d]) => {
+				if (g) s.geo = g;
+				s.coll = d;
 				s.u = Math.max(t, s.u + 1);
 			});
 			if (add.length) {
@@ -2047,15 +2268,16 @@
 			toast(
 				[
 					add.length && `${add.length} sample${add.length > 1 ? 's' : ''} added.`,
-					up.length && `Coordinates added to ${up.length} sample${up.length > 1 ? 's' : ''}.`,
+					up.length && `${what(up).replace(/^c/, 'C')} added to ${up.length} sample${up.length > 1 ? 's' : ''}.`,
 				]
 					.filter(Boolean)
 					.join(' '),
 				'Undo',
 				() => {
-					was.forEach(([s, g]) => {
+					was.forEach(([s, g, d]) => {
 						if (g) s.geo = g;
 						else delete s.geo;
+						s.coll = d;
 						s.u = Math.max(Date.now(), s.u + 1);
 					});
 					drop(add.filter((s) => S.samples.includes(s) && !total(s)));
@@ -2087,7 +2309,8 @@
 			['Latitude', '', '', 'Decimal degrees with at least 4 decimals, such as 55.12345. Degrees, minutes and seconds also work.', 12],
 			['Longitude', '', '', 'West is negative, such as -105.12345.', 12],
 			['Datum', 'NAD83', '', 'NAD83, WGS84 or NAD27. The tool asks if it’s blank. A zone here, such as 13V, is read as the zone.', 10],
-			['Date', '2026-10-01', '', 'yyyy-mm-dd. When it was logged.', 12],
+			['Date collected', '2026-07-12', '', 'yyyy-mm-dd. When it was collected in the field.', 14],
+			['Date logged', '', '', 'Leave this blank. It fills in by itself when counting starts.', 13],
 			['Logged by', '', '', 'Blank uses the project’s own.', 16],
 			['Project', '', '', 'Blank uses the project you choose when importing.', 28],
 			['Remarks', '', '', '', 40],
@@ -2095,7 +2318,7 @@
 		a.columns = c.map((x) => ({ width: x[4] }));
 		a.addRow(c.map((x) => x[0]));
 		a.getColumn(1).numFmt = '@';
-		a.getColumn(8).numFmt = 'yyyy-mm-dd';
+		a.getColumn(8).numFmt = a.getColumn(9).numFmt = 'yyyy-mm-dd';
 		a.views = [{ state: 'frozen', ySplit: 1 }];
 		b.columns = [18, 16, 14, 70].map((width) => ({ width }));
 		b.addRow(['Column', 'Example', 'Needed', 'What goes in it']);
@@ -2248,6 +2471,7 @@
 	const EXP = 'Example project';
 	function example() {
 		S.back = S.cp;
+		delete S.exd;
 		if (!PJ(EXP)) S.projects.push(newP(EXP, { u: Date.now() }));
 		delete S.del['p:' + EXP.toLowerCase()];
 		let r = 7;
@@ -2258,10 +2482,13 @@
 				line = Math.floor(i / 5),
 				day = new Date(today() + 'T00:00:00Z');
 			day.setUTCDate(day.getUTCDate() - 2 + line);
+			const out = new Date(day);
+			out.setUTCDate(out.getUTCDate() - 40);
 			const s = blank({
 				no: 'EXAMPLE-' + String(i + 1).padStart(2, '0'),
 				project: EXP,
-				by: 'Example',
+				by: ['Alex', 'Sam', 'Jo'][line],
+				coll: out.toISOString().slice(0, 10),
 				date: day.toISOString().slice(0, 10),
 				u: Date.now(),
 				geo: {
@@ -2308,12 +2535,18 @@
 	}
 	const exs = () => S.samples.filter((s) => /^EXAMPLE-\d/.test(s.no));
 	function banner() {
-		const ex = exs(),
+		const ex = S.exd ? [] : exs(),
 			b = $('ban');
 		b.hidden = !ex.length;
 		b.innerHTML = ex.length
-			? '<div class="w row"><p>Example samples are made up.</p><button class="b" id="bx">Remove examples</button></div>'
+			? '<div class="w row"><p>Example samples are for demonstration purposes.</p><button class="b" id="bx">Remove examples</button><button class="b" id="bz">Dismiss</button></div>'
 			: '';
+		if (ex.length)
+			$('bz').onclick = () => {
+				S.exd = 1;
+				persist();
+				banner();
+			};
 		if (ex.length)
 			$('bx').onclick = () => {
 				drop(exs());
@@ -2570,7 +2803,7 @@
 		view: 'samples',
 		row: '.sm[data-u]',
 		id: (x) => x.dataset.u,
-		ids: () => got().map((s) => s.uid),
+		ids: () => rowsOf().map((s) => s.uid),
 		name: (id) => S.samples.find((s) => s.uid === id)?.no || '1 sample',
 		many: 'samples',
 		move(at, p, say) {
@@ -2992,9 +3225,10 @@
 			pc = (v, t) => (v / t) * 100,
 			f = (x) => (x < 10 && x % 1 ? x.toFixed(1) : Math.round(x)) + '%';
 		if (!N) {
-			V.innerHTML = S.f
-				? frow() + '<p>No samples with pebbles counted match this filter.</p>'
-				: '<p>Totals for all your samples appear here once you have counted some pebbles.</p>';
+			V.innerHTML =
+				S.f || nhid()
+					? frow() + '<p>None of the samples showing have pebbles counted.</p>'
+					: '<p>Totals for all your samples appear here once you have counted some pebbles.</p>';
 			return;
 		}
 		const li = S.lith
@@ -3373,7 +3607,7 @@
 		const live = az().filter((q) => !q.archived),
 			old = az().filter((q) => q.archived);
 		open(
-			`<h2>Projects</h2><p class="dim">Choose one to work in. Tick some to compare, archive or delete them.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b" id="pja">Archive</button><button class="b" id="pjd">Delete</button><button class="b" id="pjx">Close</button></div>`,
+			`<h2>Projects</h2><p class="dim">Choose one to work in. Tick some to compare, archive or delete them.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b ib" id="pja"></button><button class="b ib" id="pjd"></button></div>`,
 		);
 		const ticks = () => [...D.querySelectorAll('[data-t]:checked')].map((x) => x.dataset.t),
 			upd = () => {
@@ -3381,8 +3615,13 @@
 				$('pjs').hidden = n < 2;
 				$('pjs').textContent = `Show these ${n} together`;
 				const t = ticks().map(PJ);
-				$('pja').textContent = (n && t.every((q) => q.archived) ? 'Bring back' : 'Archive') + (n ? ' ' + n : '');
-				$('pjd').textContent = 'Delete' + (n ? ' ' + n : '');
+				const ib = (b, i, w) => {
+					b.innerHTML = i + lab(w) + (n ? ` <span class="ct">${n}</span>` : '');
+					b.title = w;
+					b.setAttribute('aria-label', w + (n ? ' ' + n : ''));
+				};
+				ib($('pja'), ARCHI, n && t.every((q) => q.archived) ? 'Bring back' : 'Archive');
+				ib($('pjd'), TRASH, 'Delete');
 			};
 		upd();
 		$('pjl').onchange = upd;
@@ -3410,7 +3649,6 @@
 			const t = ticks().map(PJ);
 			deleteAsk(t.length ? t : null);
 		};
-		$('pjx').onclick = shut;
 	}
 	function editProject(q) {
 		if (view === 'setup') {
@@ -3534,7 +3772,7 @@
 			[
 				'Sample no.',
 				'Project',
-				'Date',
+				'Date logged',
 				'Logged by',
 				'Total pebbles',
 				...SH,
@@ -3549,8 +3787,9 @@
 				'Longitude',
 				'Datum',
 				'All counted',
+				'Date collected',
 			],
-			[16, 28, 12, 16, 10, 8, 8, 8, 8, 8, 44, 8, 8, 8, 12, 12, 10, 12, 12, 10, 12],
+			[16, 28, 12, 16, 10, 8, 8, 8, 8, 8, 44, 8, 8, 8, 12, 12, 10, 12, 12, 10, 12, 12],
 		);
 		// numbers can repeat between projects, so everything is matched on the hidden ID
 		const multi = new Set(ss.map((s) => s.project)).size > 1,
@@ -3574,8 +3813,9 @@
 						: [null, null, null, +s.geo.y, +s.geo.x, s.geo.d]
 					: [, , , , , ,].fill(null)),
 				s.all ? 'yes' : null,
+				s.coll ? new Date(s.coll + 'T00:00:00Z') : null,
 			]);
-			sm.getCell('C' + r).numFmt = 'yyyy-mm-dd';
+			sm.getCell('C' + r).numFmt = sm.getCell('V' + r).numFmt = 'yyyy-mm-dd';
 			sm.getCell('K' + r).alignment = { wrapText: true, vertical: 'top' };
 		});
 		head(
@@ -3778,20 +4018,13 @@
 			const no = String(g('Sample no.')).trim(),
 				id = String(g('ID'));
 			if (!no && !id) return;
-			const d = g('Date');
 			inn.push(
 				blank({
 					uid: id || uid(),
 					no,
 					project: String(g('Project')),
-					date:
-						d instanceof Date
-							? d.toISOString().slice(0, 10)
-							: /^\d{4}-\d\d-\d\d/.test(d)
-								? d.slice(0, 10)
-								: d && !isNaN(new Date(d))
-									? new Date(new Date(d) + ' UTC').toISOString().slice(0, 10)
-									: '',
+					coll: isoDate(g('Date collected')),
+					date: isoDate(g('Date logged') || g('Date')),
 					by: String(g('Logged by')),
 					remarks: String(g('Remarks')),
 					u: +g('Last edited') || 1,
@@ -3977,8 +4210,8 @@
 		else toast(err);
 	}
 	/* ---------- Google Sheet: read, merge newest edit of each sample, write back only if something differs ---------- */
-	const TABS = { Samples: 'P5000', Counts: 'N20000', Lithologies: 'J300', Sync: 'D2000' },
-		ARCH = { 'Archived counts': 'N20000', 'Archived samples': 'P5000' },
+	const TABS = { Samples: 'Q5000', Counts: 'N20000', Lithologies: 'J300', Sync: 'D2000' },
+		ARCH = { 'Archived counts': 'N20000', 'Archived samples': 'Q5000' },
 		art = !!window.claude?.use,
 		HS = [
 			'ID',
@@ -3993,6 +4226,7 @@
 			'Easting or longitude',
 			'Northing or latitude',
 			'Coordinate system',
+			'Date collected',
 		],
 		HC = ['Sample ID', 'Sample no.', 'Lithology', ...SH, 'Total', 'Comments', 'Lithology ID', 'Project'],
 		HL = ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Notes'];
@@ -4034,6 +4268,7 @@
 					s.geo?.x || '',
 					s.geo?.y || '',
 					gsys(s.geo),
+					s.coll || '',
 				]),
 			];
 		return {
@@ -4275,7 +4510,7 @@
 							properties: {
 								title,
 								sheetId: 7711 + i,
-								gridProperties: { rowCount: i ? 5000 : 20000, columnCount: i ? 16 : 14, frozenRowCount: 1 },
+								gridProperties: { rowCount: i ? 5000 : 20000, columnCount: i ? 17 : 14, frozenRowCount: 1 },
 							},
 						},
 					})),
@@ -4295,19 +4530,36 @@
 				const all = Array.from({ length: n }, (_, i) =>
 					Array.from({ length: w }, (_, j) => {
 						const v = o[t][i]?.[j] ?? '';
-						return typeof v === 'string' && v && !(t === 'Samples' && j === 3 && i) ? "'" + v : v;
+						return typeof v === 'string' && v && !(t === 'Samples' && (j === 3 || j === 16) && i) ? "'" + v : v;
 					}),
 				);
-				for (let i = 0; i < n; i += 1500)
-					await tool(GS, 'update_values', {
+				const put = () =>
+					tool(GS, 'update_values', {
 						spreadsheetId: S.sh.id,
-						range: `'${t}'!A${i + 1}:${col(w)}${Math.min(n, i + 1500)}`,
-						values: all.slice(i, i + 1500),
+						range: `'${t}'!A${at + 1}:${col(w)}${Math.min(n, at + 1500)}`,
+						values: all.slice(at, at + 1500),
 					});
+				let at = 0;
+				for (; at < n; at += 1500)
+					try {
+						await put();
+					} catch (e) {
+						const sheetId = { Samples: 7701, 'Archived samples': 7712 }[t];
+						if (at || !sheetId) throw e; // a sheet this tool made before there was a collected date is a column short
+						try {
+							await tool(GS, 'update_spreadsheet', {
+								spreadsheetId: S.sh.id,
+								requests: [{ appendDimension: { sheetId, dimension: 'COLUMNS', length: 1 } }],
+							});
+						} catch {
+							throw e;
+						}
+						await put();
+					}
 			}
 		},
 		tabs(id, fresh) {
-			const sz = { Samples: [5000, 16], Counts: [20000, 14], Percent: [5000, 80], Lithologies: [300, 10], Sync: [2000, 4] },
+			const sz = { Samples: [5000, 17], Counts: [20000, 14], Percent: [5000, 80], Lithologies: [300, 10], Sync: [2000, 4] },
 				fmt = (i, f, x, o = {}) => ({
 					repeatCell: { range: { sheetId: i, ...o }, cell: { userEnteredFormat: x }, fields: 'userEnteredFormat.' + f },
 				});
@@ -4360,7 +4612,13 @@
 				cuts = [],
 				fm = (t) =>
 					o[t][0].map((k, i) =>
-						k === 'Date' ? 'yyyy-mm-dd' : t === 'Percent' && i > 1 ? '0.0%' : [...SH, 'Total', 'Total pebbles'].includes(k) ? '0' : '@',
+						k === 'Date' || k === 'Date collected'
+							? 'yyyy-mm-dd'
+							: t === 'Percent' && i > 1
+								? '0.0%'
+								: [...SH, 'Total', 'Total pebbles'].includes(k)
+									? '0'
+									: '@',
 					);
 			const by = (v) => {
 				const m = new Map();
@@ -4578,7 +4836,8 @@
 				[
 					'Sample number',
 					'Project',
-					'Date',
+					'Date collected',
+					'Date logged',
 					'Logged by',
 					'Lithology code',
 					'Lithology',
@@ -4606,6 +4865,7 @@
 					o.push([
 						s.no,
 						s.project,
+						s.coll,
 						s.date,
 						s.by,
 						l.code,
@@ -4631,7 +4891,7 @@
 				return `${n.toLocaleString('en-CA')} pebble${n === 1 ? '' : 's'}`;
 			};
 		open(
-			`<h2>Download CSV</h2><p class="dim">One row for each lithology in a sample. It opens in Excel or Google Sheets.</p><div class="po"><button class="b p" id="p1" ${total(s) ? '' : 'disabled'}>This sample<small>${esc(s.no || 'No sample number')}, ${total(s) ? pb([s]) : 'no pebbles counted yet'}</small></button>${k.length > 1 ? `<button class="b" id="p4">The ${k.length} samples you picked<small>${pb(k)}</small></button>` : ''}<button class="b" id="p2" ${a.length ? '' : 'disabled'}>${S.f ? 'All filtered samples' : 'All samples'}<small>${a.length ? `${S.f ? esc(ftxt()) + ': ' : ''}${a.length} sample${a.length === 1 ? '' : 's'}, ${pb(a)}` : 'No samples have pebbles counted yet'}</small></button></div><div class="row"><button class="b" id="p3">Cancel</button></div>`,
+			`<h2>Download CSV</h2><p class="dim">One row for each lithology in a sample. It opens in Excel or Google Sheets.</p><div class="po"><button class="b p" id="p1" ${total(s) ? '' : 'disabled'}>This sample<small>${esc(s.no || 'No sample number')}, ${total(s) ? pb([s]) : 'no pebbles counted yet'}</small></button>${k.length > 1 ? `<button class="b" id="p4">The ${k.length} samples you picked<small>${pb(k)}</small></button>` : ''}<button class="b" id="p2" ${a.length ? '' : 'disabled'}>${which()}<small>${a.length ? `${S.f ? esc(ftxt()) + ': ' : ''}${a.length} sample${a.length === 1 ? '' : 's'}, ${pb(a)}` : 'No samples have pebbles counted yet'}</small></button></div><div class="row"><button class="b" id="p3">Cancel</button></div>`,
 		);
 		const to = (x, n) => () => {
 			shut();
@@ -4840,7 +5100,7 @@
 			by = SH.map((_, k) => Object.values(s.c).reduce((x, a) => x + a[k], 0)),
 			rows = S.lith.filter((l) => l.name && (!l.off || sum(s.c[l.id]))),
 			mx = Math.max(1, ...rows.map((l) => sum(s.c[l.id])));
-		return `<section class="ps"><table class="pt ${rows.length > 25 ? 'tight' : ''}"><thead><tr class="hh"><td colspan="8">${PH('Pebble count', s.project || '')}<div class="pf"><div><span>Sample number</span><b>${esc(s.no || 'Not numbered')}</b></div><div><span>Date</span><b>${esc(s.date || '–')}</b></div><div><span>Logged by</span><b>${esc(s.by || '–')}</b></div><div><span>Pebbles</span><b>${t}</b></div></div>${s.geo ? `<p style="margin:6pt 0 0">Coordinates: ${esc(geotxt(s.geo))}</p>` : ''}</td></tr><tr><th>Lithology</th>${SH.map((x) => `<th class="n">${x}</th>`).join('')}<th class="t">Total</th><th class="p">Share</th></tr></thead><tbody>${rows
+		return `<section class="ps"><table class="pt ${rows.length > 25 ? 'tight' : ''}"><thead><tr class="hh"><td colspan="8">${PH('Pebble count', s.project || '')}<div class="pf"><div><span>Sample number</span><b>${esc(s.no || 'Not numbered')}</b></div><div><span>Date collected</span><b>${esc(s.coll || '–')}</b></div><div><span>Date logged</span><b>${esc(s.date || '–')}</b></div><div><span>Logged by</span><b>${esc(s.by || '–')}</b></div><div><span>Pebbles</span><b>${t}</b></div></div>${s.geo ? `<p style="margin:6pt 0 0">Coordinates: ${esc(geotxt(s.geo))}</p>` : ''}</td></tr><tr><th>Lithology</th>${SH.map((x) => `<th class="n">${x}</th>`).join('')}<th class="t">Total</th><th class="p">Share</th></tr></thead><tbody>${rows
 			.map((l) => {
 				const a = s.c[l.id] || [],
 					n = sum(a);
@@ -4853,10 +5113,10 @@
 		const a = got(),
 			n = a.reduce((x, s) => x + total(s), 0),
 			many = shown().length > 1;
-		return `<section class="ps"><table class="psl"><thead><tr class="hh"><td colspan="5">${PH('Samples', scopeName() + (S.f ? ', ' + ftxt() : ''))}<p>${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles</p></td></tr><tr><th>Sample number</th><th>Date</th><th>Logged by</th><th class="r">Pebbles</th><th>Most common</th></tr></thead><tbody>${a
+		return `<section class="ps"><table class="psl"><thead><tr class="hh"><td colspan="6">${PH('Samples', scopeName() + (S.f ? ', ' + ftxt() : ''))}<p>${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles</p></td></tr><tr><th>Sample number</th><th>Collected</th><th>Logged</th><th>Logged by</th><th class="r">Pebbles</th><th>Most common</th></tr></thead><tbody>${a
 			.map((s) => {
 				const t = total(s);
-				return `<tr><th><b>${esc(s.no || 'Not numbered')}</b>${many ? `<br><span style="font-weight:400">${esc(s.project)}</span>` : ''}</th><td>${esc(s.date)}</td><td>${esc(s.by)}</td><td class="r">${t}${tg(s) ? ' / ' + tg(s) : ''}</td><td>${
+				return `<tr><th><b>${esc(s.no || 'Not numbered')}</b>${many ? `<br><span style="font-weight:400">${esc(s.project)}</span>` : ''}</th><td>${esc(s.coll)}</td><td>${esc(s.date)}</td><td>${esc(s.by)}</td><td class="r">${t}${tg(s) ? ' / ' + tg(s) : ''}</td><td>${
 					top(s)
 						.slice(0, 3)
 						.map(([l, v]) => esc(l.name) + ' ' + pct(v, t))
@@ -4883,8 +5143,9 @@
 			c.closest('label').remove();
 			x.previousElementSibling.classList.add('np');
 		}
+		v.querySelectorAll('.frw').forEach((x) => x.remove());
 		v.querySelectorAll('p.dim').forEach((p) => /^Open a sample/.test(p.textContent) && p.remove());
-		return `<section class="ps"><table class="pw1"><thead><tr class="hh"><td>${PH('Summary', scopeName())}</td></tr></thead><tbody><tr><td>${v.outerHTML}</td></tr></tbody></table></section>`;
+		return `<section class="ps"><table class="pw1"><thead><tr class="hh"><td>${PH('Summary', scopeName() + (S.f ? ', ' + ftxt() : ''))}</td></tr></thead><tbody><tr><td>${v.outerHTML}</td></tr></tbody></table></section>`;
 	}
 	let set = false;
 	const fillPrint = (h) => {
@@ -4916,7 +5177,7 @@
 				k = S.samples.filter((x) => sel.has(x.uid)),
 				n = (x) => (x === 1 ? '1 page' : x + ' pages');
 			open(
-				`<h2>Print</h2><div class="po"><button class="b p" id="p1">This sample<small>${esc(s.no || 'No sample number')}, 1 page</small></button>${k.length > 1 ? `<button class="b" id="p4">The ${k.length} samples you picked<small>${n(k.length)}, one for each</small></button>` : ''}<button class="b" id="p2" ${a.length ? '' : 'disabled'}>${S.f ? 'All filtered samples' : 'All samples'}<small>${a.length ? `${S.f ? esc(ftxt()) + ': ' : ''}${n(a.length)}, one for each sample with pebbles counted` : 'No samples have pebbles counted yet'}</small></button></div><div class="row"><button class="b" id="p3">Cancel</button></div>`,
+				`<h2>Print</h2><div class="po"><button class="b p" id="p1">This sample<small>${esc(s.no || 'No sample number')}, 1 page</small></button>${k.length > 1 ? `<button class="b" id="p4">The ${k.length} samples you picked<small>${n(k.length)}, one for each</small></button>` : ''}<button class="b" id="p2" ${a.length ? '' : 'disabled'}>${which()}<small>${a.length ? `${S.f ? esc(ftxt()) + ': ' : ''}${n(a.length)}, one for each sample with pebbles counted` : 'No samples have pebbles counted yet'}</small></button></div><div class="row"><button class="b" id="p3">Cancel</button></div>`,
 			);
 			const go2 = (x) => () => {
 				shut();
@@ -4951,12 +5212,12 @@
 		[
 			'move',
 			'Moving between samples',
-			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or choose New at the top of it.</li><li><b>Order:</b> in Samples, sort the list or drag it into an order of your own. The list beside Count and the arrows follow it.</li><li><b>Filter:</b> in Samples, choose who logged them, a year or a month. Count, Summary, printing and CSV downloads then cover only those samples, until you choose Clear filter. Export to Excel, the Google Sheet and the workbook always have everything.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
+			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or choose New at the top of it.</li><li><b>Order:</b> in Samples, sort the list or drag it into an order of your own. The list beside Count and the arrows follow it.</li><li><b>Filter:</b> in Samples, choose Filter to pick one or more people, and a month, a year or any two dates. Count, Summary, printing and CSV downloads then cover only those samples, until you choose Clear filter.</li><li><b>Hide:</b> Hide in Samples takes one sample out of those same places without deleting it. Choose See hidden there to bring it back. Hiding stays on this device.</li><li>Export to Excel, the Google Sheet and the workbook always have everything, filtered and hidden samples included.</li><li><b>Open a sample from Samples:</b> double-click it, or tap it on a phone.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
 		],
 		[
 			'nos',
 			'New samples',
-			`<ul class="hl"><li>In Setup, enter who’s logging, and every new sample in the project starts with that name. Leave it blank to copy the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import samples, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li><li>An imported table can include coordinates, dates and more. Samples you already have keep their counts and only gain coordinates. Download sample file, in the same place, shows the columns.</li><li>To enter coordinates for one sample, ${DM.matches ? 'choose the pin beside the sample number on the Count page' : 'open Details on the Count page'}. UTM and latitude and longitude both work. Latitude and longitude are simpler if your samples cross zones.</li></ul>`,
+			`<ul class="hl"><li>In Setup, enter who’s logging, and every new sample in the project starts with that name. Leave it blank to copy the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import samples, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li><li>An imported table can include coordinates, dates and more. Samples you already have keep their counts and only gain coordinates and collected dates.</li><li><b>Two dates:</b> Date collected usually comes from an import, and a column just called Date is read as that. Date logged fills in when you start counting. You can change either one on the Count page. Download sample file, in the same place, shows the columns.</li><li>To enter coordinates for one sample, ${DM.matches ? 'choose the pin beside the sample number on the Count page' : 'open Details on the Count page'}. UTM and latitude and longitude both work. Latitude and longitude are simpler if your samples cross zones.</li></ul>`,
 		],
 		['sum', 'Summary', `<p>Totals across every sample, one lithology compared between samples, and which samples need attention.</p>`],
 		[

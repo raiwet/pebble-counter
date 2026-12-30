@@ -233,7 +233,7 @@ test('on a computer: the desktop list, shortcuts and calendar', async ({ page })
 	await page.click('.sr >> nth=0');
 	await expect(page.locator('#f-no')).toHaveValue('D-1');
 	await page.fill('#f-date', '2026-07-31');
-	await page.click('#f-cal');
+	await page.click('.d-date .fcal');
 	await page.keyboard.press('PageDown');
 	await page.keyboard.press('ArrowRight');
 	await page.keyboard.press('Enter');
@@ -549,7 +549,7 @@ test('projects can be compared, archived and renamed', async ({ page }) => {
 	await expect(page.locator('#pjn')).toHaveText('Recon Till Sampling Proj.');
 	await page.click('#pj');
 	await expect(page.locator('#pjl summary')).toHaveText('Archived (1)');
-	await page.click('#pjx');
+	await page.click('.dx');
 	expect((await samples(page)).length).toBe(2);
 });
 
@@ -1222,7 +1222,7 @@ test('the Samples table has headings that stay in view and sort', async ({ page 
 	await page.evaluate(() => { document.getElementById('scr').scrollTop = 600; });
 	const [head, top] = await at();
 	expect(head).toBe(top);
-	await expect(page.locator('.smh > span:visible')).toContainText(['Sample', 'Date', 'Pebbles', 'Most common']);
+	await expect(page.locator('.smh > span:visible')).toContainText(['Sample', 'Collected', 'Logged', 'Pebbles', 'Most common']);
 	const x = await page.evaluate(() => { const v = s => [...document.querySelector(s).children].filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().left)); return [v('.smh'), v('.sm')]; });
 	expect(x[0]).toEqual(x[1]);  // lined up with the rows
 	await page.click('[data-st=no]');
@@ -1310,19 +1310,31 @@ test('samples filter by who logged them and by date, everywhere they are listed'
 	const load = async text => { await page.setInputFiles('#lf', { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from(text) }); await page.click('#ia'); };
 	await load('Sample,Date,Logged by\nA-1,2026-07-01,Ann\nA-2,2026-07-02,Bo\nA-3,2026-08-03,Ann\nA-4,2025-07-04,ann\nA-5,2026-07-05,Ann\n');
 	const inList = () => page.locator('#slist .sm > div:nth-child(2) > b').allInnerTexts();
-	await page.selectOption('#fby', { label: 'Ann' });
+	const filter = async f => {
+		await page.click('#fbt');
+		for (const n of f.people || []) await page.locator('#fpl label', { hasText: n }).locator('input').check();
+		if (f.month) await page.selectOption('#fq', { label: f.month });
+		if (f.from) await page.fill('#fa', f.from);
+		if (f.to) await page.fill('#fb', f.to);
+		await page.click('#fok');
+	};
+	await filter({ people: ['Ann', 'Bo'], from: '2026-07-02', to: '2026-08-03' });  // several people, between two dates
+	expect(await inList()).toEqual(['A-2', 'A-3', 'A-5']);
+	await expect(page.locator('#fs')).toContainText('Ann, Bo, collected 2026-07-02 to 2026-08-03: 3 of 5');
+	await page.click('#fs [data-cf]');
+	await filter({ people: ['Ann'] });
 	expect(await inList()).toEqual(['A-1', 'A-3', 'A-4', 'A-5']);
-	await page.selectOption('#fdt', { label: '2026' });
+	await filter({ month: '2026' });
 	expect(await inList()).toEqual(['A-1', 'A-3', 'A-5']);
-	await page.selectOption('#fdt', { label: 'July 2026' });
-	await expect(page.locator('#fs')).toContainText('2 of 5 samples');
+	await filter({ month: 'July 2026' });
+	await expect(page.locator('#fs')).toContainText('2 of 5');
 	// dragging in a filtered list leaves the hidden samples where they are
 	await page.locator('.sm[data-u] .hd').nth(1).focus();
 	await page.keyboard.press('ArrowUp');
 	expect(await inList()).toEqual(['A-5', 'A-1']);
 	await page.click('nav [data-v=count]');
 	await expect(page.locator('.sr')).toHaveCount(2);
-	await expect(page.locator('#sdf')).toContainText('Filtered: Ann, July 2026');
+	await expect(page.locator('#sdf')).toContainText('Filtered: Ann, collected July 2026');
 	await page.click('.sr:has-text("A-1")');
 	await tap(page, 'Granite', 'Rounded');
 	await page.reload();
@@ -1342,7 +1354,7 @@ test('samples filter by who logged them and by date, everywhere they are listed'
 	await expect(page.locator('#sdf')).toBeEmpty();
 	await page.click('nav [data-v=samples]');
 	expect(await inList()).toEqual(['A-5', 'A-2', 'A-3', 'A-4', 'A-1']);
-	await page.selectOption('#fdt', { label: '2025' });
+	await filter({ month: '2025' });
 	await page.click('#add');  // a new sample is never hidden
 	await expect(page.locator('#toast')).toContainText('Filter cleared');
 	await expect(page.locator('.sr')).toHaveCount(6);
@@ -1354,7 +1366,9 @@ test('samples filter by who logged them and by date, everywhere they are listed'
 	expect(one.suggestedFilename()).toBe('Pebble counts - A-1.csv');
 	const rows = (await readFile(await one.path(), 'utf8')).trim().split('\r\n');
 	expect(rows).toHaveLength(2);
-	expect(rows[1]).toContain('A-1,Recon Till Sampling Proj.,2026-07-01,Cy,GRA,Granite,0,0,0,1,0,1,100,,1,');
+	const today = (await state(page)).samples.find(s => s.no === 'A-1').date;  // logged when counting began
+	expect(today).toMatch(/^\d{4}-\d\d-\d\d$/);
+	expect(rows[1]).toContain('A-1,Recon Till Sampling Proj.,2026-07-01,' + today + ',Cy,GRA,Granite,0,0,0,1,0,1,100,,1,');
 	expect(rows[1]).toContain('"Wet, ""sticky"""');
 });
 
@@ -1367,4 +1381,82 @@ test('only text worth copying can be selected', async ({ page }) => {
 	await page.click('.nm');
 	expect(await can('#dlg .db p')).toBe('text');
 	expect(await can('#dlg button')).toBe('none');
+});
+
+test('the date collected and the date logged are kept apart, through the Sheet, Excel and imports', async ({ page, device }) => {
+	const { readFile } = await import('node:fs/promises');
+	await sheet.reset();
+	const key = await sheet.key();
+	await connect(page, key);
+	const load = async (p, text) => { await p.setInputFiles('#lf', { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from(text) }); await expect(p.locator('#ia')).toBeEnabled(); };
+	await load(page, 'Sample,Date logged,Sample date\nT-1,2026-10-02,2026-07-01\nT-2,,2026-07-02\n');
+	await page.click('#ia');
+	await load(page, 'Sample,Date collected\nT-2,2026-07-09\n');  // already here: gains the date
+	await expect(page.locator('#in')).toContainText('Collected dates for 1 sample already here');
+	await page.click('#ia');
+	const dates = async p => (await state(p)).samples.filter(s => s.no).map(s => [s.no, s.coll, s.date]);
+	const want = [['T-1', '2026-07-01', '2026-10-02'], ['T-2', '2026-07-09', '']];
+	expect(await dates(page)).toEqual(want);
+	await syncNow(page);
+	const other = await device();
+	await connect(other, key);
+	expect(await dates(other)).toEqual(want);
+	await page.click('nav [data-v=setup]');
+	const [file] = await Promise.all([page.waitForEvent('download'), page.click('#x-d').then(() => page.click('#ek'))]);
+	const third = await device();
+	await open(third);
+	await third.setInputFiles('#lf', { name: 'x.xlsx', mimeType: '', buffer: await readFile(await file.path()) });
+	await expect.poll(() => dates(third)).toEqual(want);
+	await page.click('nav [data-v=count]');
+	await page.click('.sr:has-text("T-1")');
+	await page.click('.d-coll .fcal');
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('Enter');
+	expect((await dates(page))[0]).toEqual(['T-1', '2026-07-02', '2026-10-02']);
+});
+
+test('samples can be hidden and shown again, and open with a double-click', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=samples]');
+	await page.click('[data-ex]');
+	await expect(page.locator('#ban')).toContainText('for demonstration purposes');
+	await page.click('#bz');
+	await expect(page.locator('#ban')).toBeHidden();
+	await page.click('[aria-label="Hide EXAMPLE-02"]');
+	await expect(page.locator('#slist .sm')).toHaveCount(14);
+	await page.dblclick('.sm:has-text("EXAMPLE-04") .tp');
+	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-04');
+	await expect(page.locator('.sr')).toHaveCount(14);
+	await expect(page.locator('#sdf')).toContainText('1 sample hidden');
+	await page.click('nav [data-v=summary]');
+	await expect(page.locator('#kf')).toContainText('1,003');
+	await page.reload();
+	await expect(page.locator('#ban')).toBeHidden();
+	await page.click('nav [data-v=samples]');
+	await page.click('#fpk');
+	await expect(page.locator('#slist .sm')).toHaveCount(15);
+	await page.click('[aria-label="Show EXAMPLE-02"]');
+	await expect(page.locator('#fpk')).toBeHidden();
+	await expect(page.locator('#slist .sm')).toHaveCount(15);
+});
+
+test('printing leaves out the header and footer the browser adds', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=samples]');
+	await page.click('[data-ex]');
+	await page.evaluate(() => { window.print = () => {}; });
+	await page.click('#ps');
+	const size = async (o = {}) => (await page.pdf({ preferCSSPageSize: true, ...o })).length;
+	expect(Math.abs(await size({ displayHeaderFooter: true }) - await size())).toBeLessThan(200);  // asking for them adds nothing
+});
+
+test('every pop-up has an X in the corner', async ({ page }) => {
+	await open(page);
+	for (const b of ['#pj', '#geo', '#pr', '#dlc', '.nm', '#ks', '#help']) {
+		await page.locator(b).first().click();
+		const x = page.locator('#dlg [aria-label^=Close]');
+		await expect(x).toHaveCount(1);
+		await x.click();
+		await expect(page.locator('#dlg')).toBeHidden();
+	}
 });

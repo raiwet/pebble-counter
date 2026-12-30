@@ -92,7 +92,11 @@
 								<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
 									<path d="M7 8V3.500h10V8M7 17.500H3.500V8h17v9.500H17M7 14h10v6.500H7z" /></svg
 								>Print</button
-							><button id="sdd" class="b">Delete</button>
+							><button id="sdd" class="b" aria-label="Delete the selected samples" title="Delete">
+								<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+									<path d="M4.500 7h15M9.500 7V4h5v3M6.500 7l.8 13h9.400l.8-13M10.300 11v5.500M13.700 11v5.500" stroke-linecap="round" />
+								</svg>
+							</button>
 						</div>
 						<div id="sdl" tabindex="-1" aria-label="Sample list"></div>
 						<div
@@ -128,20 +132,43 @@
 							</button>
 						</div>
 						<label class="xt pj">Project<select id="f-project"></select></label>
-						<div class="xt dt">
-							<label for="f-date">Date</label
+						<div class="xt dt d-coll">
+							<label for="f-coll">Date collected</label
 							><span class="cutl"
-								><input id="f-date" inputmode="numeric" maxlength="10" placeholder="yyyy-mm-dd" autocomplete="off" /><svg
+								><input id="f-coll" class="fdt" inputmode="numeric" maxlength="10" placeholder="yyyy-mm-dd" autocomplete="off" /><svg
 									viewBox="0 0 24 24"
 									aria-hidden="true"
 								>
 									<path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4" /></svg
-								><button type="button" id="f-cal" aria-label="Open calendar" aria-haspopup="dialog" aria-expanded="false"></button
-								><span id="cal" role="dialog" aria-label="Choose a date" hidden></span
-								><input type="date" id="f-dp" tabindex="-1" aria-label="Pick a date"
+								><button
+									type="button"
+									class="fcal"
+									aria-label="Date collected: open calendar"
+									aria-haspopup="dialog"
+									aria-expanded="false"
+								></button
+								><input type="date" class="fdp" tabindex="-1" aria-label="Date collected: pick a date"
 							/></span>
 						</div>
-						<label class="xt">Logged by<input id="f-by" autocomplete="off" /></label>
+						<div class="xt dt d-date">
+							<label for="f-date">Date logged</label
+							><span class="cutl"
+								><input id="f-date" class="fdt" inputmode="numeric" maxlength="10" placeholder="yyyy-mm-dd" autocomplete="off" /><svg
+									viewBox="0 0 24 24"
+									aria-hidden="true"
+								>
+									<path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4" /></svg
+								><button
+									type="button"
+									class="fcal"
+									aria-label="Date logged: open calendar"
+									aria-haspopup="dialog"
+									aria-expanded="false"
+								></button
+								><input type="date" class="fdp" tabindex="-1" aria-label="Date logged: pick a date"
+							/></span>
+						</div>
+						<label class="xt lb-by">Logged by<input id="f-by" autocomplete="off" /></label>
 						<div class="xt gm"><span id="gml">Coordinates</span><button id="geo2" class="b" aria-labelledby="gml geo2"></button></div>
 					</div>
 					<div id="lay">
@@ -224,8 +251,12 @@
 					</button>
 				</div>
 				<div id="srow" hidden>
-					<label>Sort by<select id="ssel"></select></label><label>Logged by<select id="fby"></select></label
-					><label>Date<select id="fdt"></select></label>
+					<label>Sort by<select id="ssel"></select></label
+					><button class="b" id="fbt" aria-haspopup="dialog">
+						<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M4 5h16l-6.200 7.500V19l-3.600-2v-4.500z" stroke-linecap="round" /></svg
+						>Filter
+					</button>
 					<div id="fs"></div>
 				</div>
 				<div id="slist"></div>
@@ -269,8 +300,16 @@
 					<p class="dim">Open a project to work in it. Edit changes what its new samples start with.</p>
 					<div id="plist"></div>
 					<div class="row">
-						<button id="pnew" class="b">New project</button><button id="parc" class="b">Archive</button
-						><button id="pdel" class="b">Delete</button>
+						<button id="pnew" class="b">New project</button
+						><button id="parc" class="b ib">
+							<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+								<path d="M3.500 4.500h17V9h-17zM5 9v10.500h14V9M10 13h4" stroke-linecap="round" /></svg
+							>Archive</button
+						><button id="pdel" class="b ib">
+							<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+								<path d="M4.500 7h15M9.500 7V4h5v3M6.500 7l.8 13h9.400l.8-13M10.300 11v5.500M13.700 11v5.500" stroke-linecap="round" /></svg
+							>Delete
+						</button>
 					</div>
 				</section>
 				<section>
