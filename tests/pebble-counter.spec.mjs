@@ -1228,3 +1228,71 @@ test('the Samples table has headings that stay in view and sort', async ({ page 
 	expect(h2).toBe(t2);
 	await expect(page.locator('.smh > span:visible')).toHaveText(['Sample↓', 'Pebbles']);
 });
+
+// map backgrounds never come from the real servers in a test
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkmPn/PwAF9gKqFjWb2QAAAABJRU5ErkJggg==', 'base64');
+async function mapped(page, answer) {
+	const asked = [];
+	await page.route(/tile\.openstreetmap\.org|maps\.geogratis\.gc\.ca/, r => { asked.push(r.request()); return answer(r.request().url()) ? r.fulfill({ contentType: 'image/png', body: PNG }) : r.abort(); });
+	await open(page);
+	await page.click('nav [data-v=setup]');
+	await page.click('#imp');
+	await page.setInputFiles('#lf', { name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('Sample,Easting,Northing,Zone,Datum\nM-1,512345,6112345,13V,NAD83\nM-2,522345,6122345,13V,NAD83\nM-3,612345,6112345,12V,NAD83\nM-4,,,,\n') });
+	await page.click('#ia');
+	for (const [i, k] of [[0, 3], [1, 1]]) { await page.click('nav [data-v=count]'); await page.click(`.sr >> nth=${i}`); for (let n = 0; n < k; n++) await tap(page, 'Granite', 'Rounded'); await tap(page, 'Diorite', 'Rounded'); }
+	await page.click('.sr >> nth=2');
+	await tap(page, 'Diorite', 'Rounded');
+	await page.click('nav [data-v=summary]');
+	await expect(page.locator('#mc path.leaflet-interactive')).toHaveCount(3);
+	return asked;
+}
+
+test('the map shows samples by lithology, opens them, and prints', async ({ page }) => {
+	const asked = await mapped(page, () => true);
+	await expect.poll(() => asked.length).toBeGreaterThan(3);
+	expect(asked.every(q => q.url().startsWith('https://tile.openstreetmap.org/'))).toBe(true);
+	expect((await asked[0].allHeaders()).referer).toBeTruthy();  // their rules ask for it
+	await expect(page.locator('#mc .leaflet-control-attribution')).toContainText('OpenStreetMap');
+	await expect(page.locator('#map .miss')).toHaveText('1 sample has no coordinates: M-4.');
+	await page.selectOption('#ml', { label: 'Granite' });
+	await expect(page.locator('#map .mt')).toContainText('Granite');
+	await expect(page.locator('#cl')).toHaveValue('L8');  // the comparison below follows
+	const size = () => page.locator('#mc path.leaflet-interactive').evaluateAll(a => a.map(x => Math.round(x.getBBox().width)));
+	const s = await size();  // biggest share first
+	expect(s[0]).toBeGreaterThan(s[1]);
+	expect(s[1]).toBeGreaterThan(s[2]);
+	await page.locator('#mc path.leaflet-interactive').first().click();
+	const pop = page.locator('.leaflet-popup-content');
+	await expect(pop).toContainText('M-1');
+	await expect(pop).toContainText('75% (3 of 4)');
+	await expect(pop).toContainText('55.15759, -104.80625');  // checked against a survey library
+	await page.evaluate(() => { window.print = () => {}; });
+	await page.click('#pv');
+	await expect(page.locator('#print #mc path.leaflet-interactive')).toHaveCount(3);
+	await page.click('main #mf');
+	await expect(page.locator('body > #map.fs')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.locator('main #map')).toBeVisible();
+	await page.locator('main #mc path.leaflet-interactive').first().click();
+	await page.click('#sumv .leaflet-popup-content button');
+	await expect(page.locator('#f-no')).toHaveValue('M-1');
+});
+
+test('a background that will not load gives way to the next, then to a plain grid', async ({ page }) => {
+	const asked = await mapped(page, u => u.includes('openstreetmap'));
+	await page.selectOption('#mb', 'topo');
+	await expect(page.locator('#map .mn')).toContainText('so this is the street map');
+	expect(asked.some(q => q.url().includes('toporama'))).toBe(true);
+	await page.unroute(/tile\.openstreetmap\.org|maps\.geogratis\.gc\.ca/);
+	await page.route(/tile\.openstreetmap\.org/, r => r.abort());
+	await page.click('.leaflet-control-zoom-in');  // tiles it hasn't seen yet
+	await page.selectOption('#mb', 'grid');
+	await page.selectOption('#mb', 'osm');
+	await expect(page.locator('#map .mn')).toContainText('so this is a plain grid');
+	await expect(page.locator('#mc .gl').first()).toContainText('°');
+	await expect(page.locator('#mc path.leaflet-interactive')).toHaveCount(3);
+	await page.context().setOffline(true);
+	await page.selectOption('#mb', 'osm');
+	await expect(page.locator('#map .mn')).toContainText('no internet connection');
+	await page.context().setOffline(false);
+});

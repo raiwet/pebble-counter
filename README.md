@@ -20,6 +20,7 @@ Live at **[raiwet.ca/pebble-counter](https://raiwet.ca/pebble-counter/)**, serve
 | `docs/assets/js/lithologies.js` | The lithology list and what each one looks like |
 | `docs/assets/js/app.js` | Counting, samples, Excel and syncing |
 | `docs/assets/js/exceljs.min.js` | ExcelJS 4.4.0 (MIT licence), which reads and writes the workbooks |
+| `docs/assets/js/leaflet.js` | Leaflet 1.9.4 (BSD-2-Clause licence), which draws the map |
 | `docs/assets/fonts/` | Barlow (SIL Open Font License) |
 
 ## Shared files
@@ -40,6 +41,12 @@ Coordinates are in three columns of "Samples": easting or longitude, northing or
 One Sheet holds every project. Each sample has a Project column, and the tool shows the projects picked at the top of the page. To finish with one, archive it in Setup. Its rows move to "Archived samples" and "Archived counts", and move back if you bring it back.
 
 The archived tabs are only read when something in them has changed, so finished projects don't slow syncing. "Sync" keeps a fingerprint of them for this. An edit made by hand in an archived tab isn't noticed, so bring the project back before changing it in the Sheet. "Percent" leaves archived projects out.
+
+## The map
+
+The map in Summary loads its background straight from [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) or Natural Resources Canada's Toporama, so they can see which area is being looked at. The samples themselves aren't sent. OpenStreetMap's servers are for light use only: don't add a way to download areas for offline use, and keep the credit on the map. To use another service, change `BASES` in `docs/assets/js/app.js` and `img-src` in `docs/index.html`.
+
+Coordinates are drawn on WGS84. NAD83 is treated as the same, which is within a metre or two. NAD27 is shifted with Canada's average values, which is within about 20 m.
 
 ## Versions
 

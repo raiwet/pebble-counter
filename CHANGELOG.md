@@ -2,6 +2,11 @@
 
 The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
 
+## 0.13 (2026-12-30)
+
+- Summary has a map. Each sample with coordinates is a dot, sized and shaded by its share of the lithology you pick. The background is a street map, a topographic map or a plain grid, which also stands in when there's no internet.
+- The Samples table has headings that stay in view and sort, and an empty row always waits at the end of the lithology list.
+
 ## 0.12 (2026-12-30)
 
 - A sample with fewer pebbles than the target can be marked as all counted, with That's all or by finishing it. Its count is then its full number, and it isn't listed as unfinished.

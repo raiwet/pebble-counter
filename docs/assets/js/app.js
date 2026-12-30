@@ -6,7 +6,7 @@
 		SN = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
 	const KEY = 'pebble-counter-v1',
 		uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-	const VERSION = '0.12'; // shown in Setup; CHANGELOG.md says what each one changed
+	const VERSION = '0.13'; // shown in Setup; CHANGELOG.md says what each one changed
 	const today = () => {
 		const d = new Date();
 		return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -2523,6 +2523,351 @@
 		return `<h3>Compare projects</h3>${sizes.size > 1 ? `<p class="wn"><b>Different pebble sizes:</b> ${q.map((x) => esc(x.name) + ', ' + esc(x.size || 'not recorded')).join('; ')}. Lithology shares can change with size alone.</p>` : none.length ? `<p class="dim">Pebble size isn’t recorded for ${none.map((x) => esc(x.name)).join(', ')}. Add it in Setup, since shares can change with size alone.</p>` : ''}
   <div class="scroll"><table class="shp vs"><thead><tr><th>Share of pebbles</th>${d.map((y) => `<th>${esc(y.x.name)}<small>${y.a.length} sample${y.a.length === 1 ? '' : 's'}, ${y.n.toLocaleString('en-CA')} pebbles</small></th>`).join('')}</tr></thead><tbody>${li.map((y) => `<tr><th scope="row">${esc(y.l.name)}</th>${d.map((z) => cell(z.l[y.l.id], z.n, mx)).join('')}</tr>`).join('')}${SH.map((_, k) => `<tr class="${k ? '' : 'vb'}"><th scope="row">${SN[k]}</th>${d.map((z) => cell(z.k[k], z.n, ms)).join('')}</tr>`).join('')}</tbody></table></div>`;
 	}
+	/* where a sample is, as latitude and longitude on WGS84. UTM is worked back from its zone, and NAD27 is shifted with
+   Canada's average values, which is good to about 20 m. NAD83 and WGS84 are within a metre or two, so they're treated alike. */
+	function latlon(g) {
+		if (!g) return null;
+		const o27 = /27/.test(g.d),
+			a = o27 ? 6378206.4 : 6378137,
+			f = o27 ? 1 / 294.9786982 : 1 / 298.257222101,
+			e2 = f * (2 - f),
+			R = Math.PI / 180;
+		let la, lo;
+		if (g.z) {
+			const k0 = 0.9996,
+				x = (+g.x - 5e5) / k0,
+				y = (+g.y - (/S/.test(g.z) ? 1e7 : 0)) / k0,
+				ep = e2 / (1 - e2),
+				e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2)),
+				m = y / (a * (1 - e2 / 4 - (3 * e2 ** 2) / 64 - (5 * e2 ** 3) / 256));
+			const p =
+				m +
+				((3 * e1) / 2 - (27 * e1 ** 3) / 32) * Math.sin(2 * m) +
+				((21 * e1 ** 2) / 16 - (55 * e1 ** 4) / 32) * Math.sin(4 * m) +
+				((151 * e1 ** 3) / 96) * Math.sin(6 * m) +
+				((1097 * e1 ** 4) / 512) * Math.sin(8 * m);
+			const s = Math.sin(p),
+				c = Math.cos(p),
+				t = Math.tan(p) ** 2,
+				C = ep * c * c,
+				N = a / Math.sqrt(1 - e2 * s * s),
+				M = (a * (1 - e2)) / (1 - e2 * s * s) ** 1.5,
+				D = x / N;
+			la =
+				p -
+				((N * Math.tan(p)) / M) *
+					(D ** 2 / 2 -
+						((5 + 3 * t + 10 * C - 4 * C * C - 9 * ep) * D ** 4) / 24 +
+						((61 + 90 * t + 298 * C + 45 * t * t - 252 * ep - 3 * C * C) * D ** 6) / 720);
+			lo =
+				(parseInt(g.z) * 6 - 183) * R +
+				(D - ((1 + 2 * t + C) * D ** 3) / 6 + ((5 - 2 * C + 28 * t - 3 * C * C + 8 * ep + 24 * t * t) * D ** 5) / 120) / c;
+		} else {
+			la = g.y * R;
+			lo = g.x * R;
+		}
+		if (o27) {
+			const N = a / Math.sqrt(1 - e2 * Math.sin(la) ** 2),
+				X = N * Math.cos(la) * Math.cos(lo) - 10,
+				Y = N * Math.cos(la) * Math.sin(lo) + 158,
+				Z = N * (1 - e2) * Math.sin(la) + 187,
+				A = 6378137,
+				E = 0.00669437999;
+			const q = Math.hypot(X, Y);
+			la = Math.atan2(Z, q * (1 - E));
+			for (let i = 0; i < 5; i++) la = Math.atan2(Z + ((E * A) / Math.sqrt(1 - E * Math.sin(la) ** 2)) * Math.sin(la), q);
+			lo = Math.atan2(Y, X);
+		}
+		la /= R;
+		lo /= R;
+		return isFinite(la) && isFinite(lo) ? [la, lo] : null;
+	}
+
+	/* ---------- map: a dot for each sample, by its share of one lithology ---------- */
+	const BASES = {
+		osm: {
+			n: 'Street map',
+			u: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+			o: {
+				maxZoom: 19,
+				referrerPolicy: 'strict-origin-when-cross-origin',
+				attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+			},
+		},
+		topo: {
+			n: 'Topographic map',
+			wms: 1,
+			u: 'https://maps.geogratis.gc.ca/wms/toporama_en',
+			o: {
+				layers: 'WMS-Toporama',
+				format: 'image/png',
+				version: '1.3.0',
+				maxZoom: 18,
+				tileSize: 512,
+				attribution:
+					'Toporama, <a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">Natural Resources Canada</a>',
+			},
+		},
+		grid: { n: 'Plain grid' },
+	};
+	const FEW = 30,
+		MAP = { el: document.createElement('section'), m: null, base: '', seen: '' };
+	let onPick = () => {};
+	MAP.el.id = 'map';
+	MAP.el.innerHTML =
+		'<h3>Map</h3><div class="mh"><label>Lithology<select id="ml"></select></label><label>Background<select id="mb">' +
+		Object.entries(BASES)
+			.map(([k, v]) => `<option value="${k}">${v.n}</option>`)
+			.join('') +
+		'</select></label><button class="b" id="mf">Full screen</button></div><p class="mt"></p><div id="mc"></div><div class="lg"></div><p class="dim mn" role="status" hidden></p><p class="dim miss"></p>';
+	const mq = (s) => MAP.el.querySelector(s),
+		want = () => {
+			try {
+				const b = localStorage.getItem('pebble-map');
+				return BASES[b] ? b : 'osm';
+			} catch {
+				return 'osm';
+			}
+		};
+	// lines of latitude and longitude with their values, for when there's no background
+	function gridLines() {
+		const F = window.L,
+			m = MAP.m,
+			g = MAP.grid;
+		g.clearLayers();
+		if (MAP.base !== 'grid') return;
+		const b = m.getBounds(),
+			span = b.getNorth() - b.getSouth(),
+			st = [10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001].find((x) => span / x >= 3) || 0.001,
+			dp = Math.max(0, Math.ceil(-Math.log10(st))),
+			ln = { color: '#8a8577', weight: 1, opacity: 0.5, interactive: false },
+			lab = (p, t, a) =>
+				F.marker(p, {
+					interactive: false,
+					keyboard: false,
+					icon: F.divIcon({ className: 'gl', html: t, iconSize: [0, 0], iconAnchor: a }),
+				}).addTo(g);
+		for (let y = Math.ceil(b.getSouth() / st) * st; y < b.getNorth(); y += st) {
+			F.polyline(
+				[
+					[y, b.getWest() - 5],
+					[y, b.getEast() + 5],
+				],
+				ln,
+			).addTo(g);
+			lab([y, b.getWest()], Math.abs(y).toFixed(dp) + '° ' + (y < 0 ? 'S' : 'N'), [-6, 16]);
+		}
+		const sx = st * 2;
+		for (let x = Math.ceil(b.getWest() / sx) * sx; x < b.getEast(); x += sx) {
+			F.polyline(
+				[
+					[b.getSouth() - 5, x],
+					[b.getNorth() + 5, x],
+				],
+				ln,
+			).addTo(g);
+			lab([b.getNorth(), x], Math.abs(x).toFixed(dp) + '° ' + (x < 0 ? 'W' : 'E'), [-4, -4]);
+		}
+	}
+	// puts a background on. If it doesn't load, tries the street map, then the plain grid.
+	function setBase(k, say = '') {
+		const F = window.L,
+			m = MAP.m;
+		MAP.tiles?.remove();
+		MAP.tiles = null;
+		clearTimeout(MAP.wait);
+		if (k !== 'grid' && !navigator.onLine) {
+			k = 'grid';
+			say = 'There’s no internet connection, so this is a plain grid. The map comes back when you’re online.';
+		}
+		MAP.base = k;
+		mq('#mc').classList.toggle('gridm', k === 'grid');
+		const n = mq('.mn');
+		n.hidden = !say;
+		n.textContent = say;
+		gridLines();
+		if (k === 'grid') return;
+		const B = BASES[k],
+			t = (MAP.tiles = B.wms ? F.tileLayer.wms(B.u, B.o) : F.tileLayer(B.u, B.o));
+		let ok = 0,
+			bad = 0;
+		const fail = () => {
+			if (ok || MAP.tiles !== t) return;
+			k === 'osm'
+				? setBase('grid', 'The street map isn’t loading, so this is a plain grid.')
+				: setBase('osm', 'The topographic map isn’t loading, so this is the street map.');
+		};
+		t.on('tileload', () => {
+			ok++;
+			clearTimeout(MAP.wait);
+		});
+		t.on('tileerror', () => {
+			if (++bad >= 4) fail();
+		});
+		MAP.wait = setTimeout(fail, 15000);
+		t.addTo(m).bringToBack();
+	}
+	const dot = (p, few, mx) => {
+		const R = p ? 5 + 19 * Math.sqrt(p / mx) : 4;
+		return {
+			radius: R,
+			color: '#191a1c',
+			weight: p ? 1.5 : 1.2,
+			dashArray: few ? '3 3' : null,
+			fillColor: p ? `hsl(${46 - (26 * p) / mx} 100% ${62 - (24 * p) / mx}%)` : '#fff',
+			fillOpacity: p ? (few ? 0.45 : 0.88) : 0.75,
+		};
+	};
+	function drawMap(ss, li) {
+		const E = MAP.el,
+			all = vis().filter(used),
+			at = ss.map((s) => [s, latlon(s.geo)]).filter((x) => x[1]),
+			none = all.filter((s) => !latlon(s.geo)),
+			F = window.L;
+		MAP.args = [ss, li];
+		const show = at.length > 0;
+		for (const q of ['.mh', '.mt', '#mc', '.lg']) mq(q).hidden = !show;
+		mq('.mn').hidden = mq('.mn').hidden || !show;
+		mq('.miss').hidden = !none.length;
+		mq('.miss').textContent = !show
+			? `Samples with coordinates show here on a map. ${DM.matches ? 'Choose the pin on the Count page' : 'Open Details on the Count page'} to enter them, or import a list in Setup.`
+			: `${none.length} sample${none.length === 1 ? ' has' : 's have'} no coordinates: ${none
+					.slice(0, 12)
+					.map((s) => s.no || 'no number')
+					.join(', ')}${none.length > 12 ? ` and ${none.length - 12} more` : ''}.`;
+		if (!show) return;
+		if (!F) {
+			mq('.mt').textContent = 'The map is loading…';
+			if ((MAP.tries = (MAP.tries || 0) + 1) < 40)
+				setTimeout(() => {
+					if (view === 'summary' && MAP.args[0] === ss) drawMap(ss, li);
+				}, 300);
+			else mq('.mt').textContent = 'The map part did not load. Go online and reopen the tool.';
+			return;
+		}
+		if (!li.some((x) => x.l.id === pickL)) pickL = li[0].l.id;
+		mq('#ml').innerHTML = li
+			.map((x) => `<option value="${esc(x.l.id)}" ${x.l.id === pickL ? 'selected' : ''}>${esc(x.l.name)}</option>`)
+			.join('');
+		if (!MAP.m) {
+			const touch = matchMedia('(pointer:coarse)').matches,
+				m = (MAP.m = F.map(mq('#mc'), { scrollWheelZoom: false, dragging: !touch, zoomSnap: 0.5, worldCopyJump: true }));
+			MAP.touch = touch;
+			mq('#mc').classList.toggle('nodrag', touch);
+			m.attributionControl.setPrefix(false);
+			F.control.scale({ imperial: false }).addTo(m);
+			MAP.grid = F.layerGroup().addTo(m);
+			MAP.dots = F.layerGroup().addTo(m);
+			m.on('moveend', gridLines);
+			m.on('click', () => m.scrollWheelZoom.enable());
+			m.on('mouseout', () => {
+				if (!E.classList.contains('fs')) m.scrollWheelZoom.disable();
+			});
+			m.setView([55, -105], 5);
+			mq('#mb').value = want();
+		}
+		const m = MAP.m;
+		m.invalidateSize(false);
+		const sh = at
+				.map(([s, p]) => {
+					const t = total(s),
+						n = sum(s.c[pickL]);
+					return { s, p, t, n, v: (n / t) * 100 };
+				})
+				.sort((a, b) => b.v - a.v),
+			mx = Math.max(...sh.map((x) => x.v), 1),
+			f = (v) => (v < 10 && v % 1 ? v.toFixed(1) : Math.round(v)) + '%';
+		const key = sh
+			.map((x) => x.s.uid + x.p)
+			.sort()
+			.join();
+		if (key !== MAP.seen) {
+			MAP.seen = key;
+			m.fitBounds(F.latLngBounds(sh.map((x) => x.p)), { padding: [42, 42], maxZoom: 12, animate: false });
+		}
+		if (!MAP.base) setBase(want());
+		else gridLines();
+		mq('.mt').textContent = `${L(pickL).name}, as a share of each sample’s pebbles`;
+		MAP.dots.clearLayers();
+		const many = shown().length > 1;
+		for (const x of sh) {
+			const c = F.circleMarker(x.p, dot(x.v, x.t < FEW, mx)).addTo(MAP.dots);
+			c.bindTooltip(esc(x.s.no || 'No number') + ', ' + f(x.v), { direction: 'top', offset: [0, -c.options.radius] });
+			c.bindPopup(
+				() =>
+					`<b>${esc(x.s.no || 'No number')}</b>${many ? `<br>${esc(x.s.project)}` : ''}<p>${esc(L(pickL).name)}: <b>${f(x.v)}</b> (${x.n} of ${x.t})</p><p class="dim">${top(
+						x.s,
+					)
+						.slice(0, 3)
+						.map(([l, v]) => esc(l.name) + ' ' + Math.round((v / x.t) * 100) + '%')
+						.join(
+							', ',
+						)}</p><p class="dim">${x.p.map((v) => v.toFixed(5)).join(', ')}</p><button class="b" data-ms="${esc(x.s.uid)}">Open sample</button>`,
+			);
+		}
+		const ic = (p, few) => {
+			const o = dot(p, few, mx),
+				z = Math.ceil(o.radius * 2 + 4);
+			return `<svg width="${z}" height="${z}" aria-hidden="true"><circle cx="${z / 2}" cy="${z / 2}" r="${o.radius}" fill="${o.fillColor}" fill-opacity="${o.fillOpacity}" stroke="light-dark(#191a1c,#f0eee8)" stroke-width="${o.weight}" ${few ? 'stroke-dasharray="3 3"' : ''}/></svg>`;
+		};
+		const st = mx >= 20 ? [mx, mx / 2, mx / 8] : [mx, mx / 3];
+		mq('.lg').innerHTML =
+			st.map((v) => `<span>${ic(v)}${f(v)}</span>`).join('') +
+			(sh.some((x) => !x.n) ? `<span>${ic(0)}None found</span>` : '') +
+			(sh.some((x) => x.t < FEW) ? `<span>${ic(mx / 3, 1)}Fewer than ${FEW} pebbles, so less certain</span>` : '');
+	}
+	MAP.el.addEventListener('change', (e) => {
+		if (e.target.id === 'ml') {
+			pickL = e.target.value;
+			onPick();
+			drawMap(...MAP.args);
+		} else if (e.target.id === 'mb') {
+			try {
+				localStorage.setItem('pebble-map', e.target.value);
+			} catch {}
+			setBase(e.target.value);
+		}
+	});
+	const mfull = (on) => {
+		const E = MAP.el;
+		if (on) {
+			MAP.hold = document.createElement('div');
+			MAP.hold.style.height = E.offsetHeight + 'px';
+			E.replaceWith(MAP.hold);
+			document.body.append(E);
+		} else MAP.hold.replaceWith(E);
+		E.classList.toggle('fs', on);
+		mq('#mf').textContent = on ? 'Close' : 'Full screen';
+		const m = MAP.m;
+		mq('#mc').classList.toggle('nodrag', !on && MAP.touch);
+		if (MAP.touch) m.dragging[on ? 'enable' : 'disable']();
+		m.scrollWheelZoom[on ? 'enable' : 'disable']();
+		m.invalidateSize();
+		mq('#mf').focus();
+	};
+	MAP.el.addEventListener('click', (e) => {
+		if (e.target.id === 'mf') return mfull(!MAP.el.classList.contains('fs'));
+		const u = e.target.dataset?.ms;
+		if (!u) return;
+		if (MAP.el.classList.contains('fs')) mfull(false);
+		MAP.m.closePopup();
+		S.cur = u;
+		persist();
+		go('count');
+	});
+	addEventListener(
+		'keydown',
+		(e) => {
+			if (e.key === 'Escape' && MAP.el.classList.contains('fs')) {
+				e.stopPropagation();
+				mfull(false);
+			}
+		},
+		true,
+	);
+	addEventListener('online', () => {
+		if (MAP.m && MAP.base === 'grid' && want() !== 'grid') setBase(want());
+	});
 	function summary() {
 		const all = vis().filter(used),
 			many = shown().filter((q) => all.some((s) => s.project === q.name && total(s))),
@@ -2565,6 +2910,7 @@
 			if (w.length) todo.push([s, w]);
 		});
 		V.innerHTML = `<div id="kf"><div><b>${ss.length}${all.length > ss.length ? `<small style="font-size:20px"> of ${all.length}</small>` : ''}</b>samples counted</div><div><b>${N.toLocaleString('en-CA')}</b>pebbles</div><div><b>${Math.round(N / ss.length)}</b>pebbles per sample, on average</div><div><b>${li.length}</b>lithologies found</div></div>
+  <div id="mslot"></div>
   ${many.length > 1 ? versus(many, ss, li, f, pc) : ''}
   <div class="two"><div><h3>Lithology, all samples together</h3>${li.map((x) => bar(x.l.name, x.n, N, ss.length > 1 ? `In ${x.in} of ${ss.length} samples. Highest in ${esc(x.hi[0].no || 'unnumbered')}, ${f(x.hi[1])}` : '')).join('')}</div>
   <div><h3>Shape, all samples together</h3>${sh.map((v, k) => (v ? bar(SN[k], v, N) : '')).join('')}
@@ -2585,7 +2931,14 @@
 		$('cl').onchange = (e) => {
 			pickL = e.target.value;
 			cmp();
+			drawMap(ss, li);
 		};
+		onPick = () => {
+			$('cl').value = pickL;
+			cmp();
+		};
+		$('mslot').replaceWith(MAP.el.classList.contains('fs') ? MAP.hold : MAP.el);
+		drawMap(ss, li);
 	}
 	let at0;
 	function attend() {
@@ -4309,8 +4662,16 @@
 			.join('')}</tbody></table></section>`;
 	}
 	function sumOf() {
+		MAP.m?.closePopup();
 		const v = $('sumv').cloneNode(true),
-			c = v.querySelector('#cl');
+			mp = v.querySelector('#mc');
+		if (mp && !mp.hidden) {
+			const w = mq('#mc').clientWidth,
+				hh = mq('#mc').clientHeight,
+				z = 700 / w;
+			mp.style.cssText = `position:relative;overflow:hidden;width:${w}px;height:${hh}px;zoom:${z}`;
+		} else v.querySelector('#map')?.remove();
+		const c = v.querySelector('#cl');
 		if (c) {
 			const x = v.querySelector('#cmp'),
 				h3 = c.closest('label').previousElementSibling;
@@ -4394,6 +4755,11 @@
 			`<ul class="hl"><li>In Setup, enter who’s logging, and every new sample in the project starts with that name. Leave it blank to copy the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import samples, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li><li>An imported table can include coordinates, dates and more. Samples you already have keep their counts and only gain coordinates. Download sample file, in the same place, shows the columns.</li><li>To enter coordinates for one sample, ${DM.matches ? 'choose the pin beside Print on the Count page' : 'open Details on the Count page'}. UTM and latitude and longitude both work. Latitude and longitude are simpler if your samples cross zones.</li></ul>`,
 		],
 		['sum', 'Summary', `<p>Totals across every sample, one lithology compared between samples, and which samples need attention.</p>`],
+		[
+			'map',
+			'The map',
+			`<ul class="hl"><li>Summary has a map of the samples with coordinates. Pick a lithology, and the bigger and darker the dot, the more of it that sample has.</li><li>A dashed dot has fewer than 30 pebbles, so its share is less certain.</li><li>Tap a dot for its numbers, or to open the sample. On a phone, use Full screen to move around the map.</li><li>The background needs the internet. Without it, you get a plain grid with latitude and longitude. The street map comes from OpenStreetMap and the topographic one from Natural Resources Canada, and they can see which area you’re looking at. Choose Plain grid if that matters.</li></ul>`,
+		],
 		[
 			'save',
 			'Where samples are saved',
