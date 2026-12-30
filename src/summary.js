@@ -113,7 +113,7 @@ function highlightProblems() {
 	const s = currentSample(),
 		t = pebbleTotal(s),
 		a = []; // colour whatever is wrong with this sample
-	if (!s.no || isDuplicate(s)) a.push(...[$('f-no'), $('pick'), document.querySelector('.sr[aria-current]')].filter(Boolean));
+	if (!s.no || isDuplicate(s)) a.push(...[$('f-no'), document.querySelector('.sr[aria-current]')].filter(Boolean));
 	if (!t || (targetOf(s) && t < targetOf(s))) a.push($('tot'));
 	const rows = missingNotes(s)
 		.map((l) => document.querySelector(`.lr[data-l="${l.id}"]`))

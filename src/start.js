@@ -5,7 +5,6 @@ function showView(v) {
 	currentView = v;
 	if (v !== 'setup') $('sv').innerHTML = '';
 	for (const x of ['count', 'samples', 'summary', 'setup']) $('v-' + x).hidden = x !== v;
-	$('nav').hidden = v !== 'count';
 	document
 		.querySelectorAll('nav button')
 		.forEach((b) => (b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));

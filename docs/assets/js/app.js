@@ -6,7 +6,7 @@
 // else in src/. tools/make-standalone.mjs does that for you (see HANDOVER.md).
 
 // Shown in Setup. CHANGELOG.md says what each one changed, and a test checks that the two match.
-const VERSION = '1.1';
+const VERSION = '1.2';
 
 // Where the tool is, ending in a slash. Used in the connection link and the Guide.
 const TOOL_URL = 'https://raiwet.ca/pebble-counter/';
@@ -82,7 +82,6 @@ const KEYS_OR = ' <span class="kor">or</span> ';
 // a real date, written yyyy-mm-dd
 const isDate = (v) =>
 	/^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
-const iconSvg = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 const nextNumber = (n) => {
 	const m = n.match(/^(.*?)(\d+)(\D*)$/);
 	return m ? m[1] + String(+m[2] + 1).padStart(m[2].length, '0') + m[3] : '';
@@ -1919,7 +1918,7 @@ document.querySelectorAll('.ksb').forEach((b) => (b.onclick = openShortcuts));
 
 // ─── src/sample-bar.js ────────────────────────────────────────────────────────────────────────────────
 
-// Getting from sample to sample: the list on the left on a computer, and the bar at the bottom on a phone.
+// Getting from sample to sample: the list on the left on a computer, and the sample menu on a phone.
 
 const sampleRow = (s, before, many, on) => {
 	const t = pebbleTotal(s),
@@ -2116,20 +2115,8 @@ $('sdel').onclick = () => askDeleteSamples([currentSample()]);
 function renderSampleBar() {
 	$('sdel').disabled = !isUsed(currentSample());
 	renderSidebar();
-	const s = currentSample(),
-		v = countList(),
-		i = v.indexOf(s),
-		n = v.length,
-		end = i === n - 1;
+	const s = currentSample();
 	$('pjn').textContent = scopeName();
-	$('pick').innerHTML =
-		`<b><bdi dir="ltr">${escapeHtml(s.no || 'No sample number')}</bdi></b><span>${pebbleTotal(s)}${targetOf(s) ? ' / ' + targetOf(s) : ''} pebbles, ${state.f ? '' : 'sample '}${i + 1} of ${n}${state.f ? ', filtered' : hiddenCount() ? ', some hidden' : ''}</span>`;
-	$('prev').disabled = !i;
-	const f = $('fwd');
-	f.disabled = end && !isUsed(s);
-	f.innerHTML = iconSvg(end ? 'M12 4v16M4 12h16' : 'M9 4l8 8-8 8');
-	f.setAttribute('aria-label', end ? 'Start next sample' : 'Next sample');
-	f.title = end ? 'Start next sample' : 'Next sample';
 	$('mrt').textContent = [s.by, s.date || s.coll].filter(Boolean).join(', ') || 'Add';
 	$('geo2').textContent = s.geo ? coordinatesLabel(s.geo) : 'Add coordinates';
 	$('geo').classList.toggle('has', !!s.geo);
@@ -2149,34 +2136,43 @@ function openSample(id) {
 	document.querySelector('.sr[aria-current]')?.scrollIntoView({ block: 'nearest' });
 	if (state.ch > (state.sa || 0) || (linkedFile && filePermitted && hasUnsavedChanges())) queueSave();
 }
-function stepSample(d) {
-	const v = countList(),
-		i = v.indexOf(currentSample()) + d;
-	if (i < 0) return;
-	if (i < v.length) openSample(v[i].uid);
-	else if (isUsed(currentSample())) {
-		checkThenLeave(startSample);
-	}
-}
-$('prev').onclick = () => stepSample(-1);
-$('fwd').onclick = () => stepSample(1);
+// The sample menu. It opens with the current sample at the top, and its arrows go up and down the list
 $('pick').onclick = () => {
 	const V = countList(),
 		many = shownProjects().length > 1;
 	openDialog(
-		`<div class="dh"><h2>Samples</h2><span class="dim">${sampleCountLabel()}</span><button id="px" aria-label="Close" title="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div id="pf">${filterNotice()}<input id="pq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false"></div><div id="pl"></div><div id="pnf"><button class="b p" id="pn" ${hasBlankSample() ? 'disabled' : ''}>New sample</button></div>`,
+		`<div class="dh"><h2>Samples</h2><span class="dim">${sampleCountLabel()}</span><button id="px" aria-label="Close" title="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div id="pf">${filterNotice()}<input id="pq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false"></div><div id="pl"></div><div id="pnf"><button class="b ib" id="pu" aria-label="Previous sample" title="Previous sample"><svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4.500M5.500 11L12 4.500 18.500 11" stroke-linecap="round"/></svg></button><button class="b ib" id="pd" aria-label="Next sample" title="Next sample"><svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15.500M5.500 13l6.500 6.500 6.500-6.500" stroke-linecap="round"/></svg></button><button class="b p" id="pn" ${hasBlankSample() ? 'disabled' : ''}>New sample</button></div>`,
 		1,
 	);
 	dialog.classList.add('spk');
+	let listed;
 	const draw = () => {
-		const q = $('pq').value.trim().toLowerCase();
+		const q = $('pq').value.trim().toLowerCase(),
+			i = (listed = V.filter((s) => s.no.toLowerCase().includes(q))).indexOf(currentSample());
+		$('pu').disabled = i === 0 || !listed.length;
+		$('pd').disabled = i === listed.length - 1;
 		$('pl').innerHTML =
-			V.filter((s) => s.no.toLowerCase().includes(q))
-				.map((s, i, a) => sampleRow(s, a[i - 1], many, s.uid === state.cur))
-				.join('') || '<p class="dim" style="padding:0 16px">No sample matches.</p>';
+			listed.map((s, i, a) => sampleRow(s, a[i - 1], many, s.uid === state.cur)).join('') ||
+			'<p class="dim" style="padding:0 16px">No sample matches.</p>';
 	};
 	draw();
-	$('pl').querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
+	const showCurrent = (block) => {
+		const row = $('pl').querySelector('[aria-current]'),
+			heading = row?.previousElementSibling; // its project's name, when it's the first one under it
+		row?.scrollIntoView({ block });
+		if (heading?.matches('.sph')) heading.scrollIntoView({ block });
+	};
+	showCurrent('start');
+	// if a search has left the current sample out of the list, either arrow goes to the first one in it
+	const step = (d) => {
+		openSample(listed[Math.max(0, listed.indexOf(currentSample()) + d)].uid);
+		const at = $('pl').scrollTop;
+		draw();
+		$('pl').scrollTop = at;
+		showCurrent('nearest');
+	};
+	$('pu').onclick = () => step(-1);
+	$('pd').onclick = () => step(1);
 	$('pq').oninput = draw;
 	$('px').onclick = closeDialog;
 	$('pl').onclick = (e) => {
@@ -2188,7 +2184,7 @@ $('pick').onclick = () => {
 	};
 	$('pn').onclick = () => {
 		closeDialog();
-		startSample();
+		checkThenLeave(startSample);
 	};
 };
 
@@ -3859,7 +3855,7 @@ function highlightProblems() {
 	const s = currentSample(),
 		t = pebbleTotal(s),
 		a = []; // colour whatever is wrong with this sample
-	if (!s.no || isDuplicate(s)) a.push(...[$('f-no'), $('pick'), document.querySelector('.sr[aria-current]')].filter(Boolean));
+	if (!s.no || isDuplicate(s)) a.push(...[$('f-no'), document.querySelector('.sr[aria-current]')].filter(Boolean));
 	if (!t || (targetOf(s) && t < targetOf(s))) a.push($('tot'));
 	const rows = missingNotes(s)
 		.map((l) => document.querySelector(`.lr[data-l="${l.id}"]`))
@@ -5752,7 +5748,7 @@ const guideSections = () => [
 	[
 		'move',
 		'Moving between samples',
-		`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or choose New sample at the top of it.</li><li><b>Order:</b> in Samples, sort the list or drag it into an order of your own. The list beside Count and the arrows follow it.</li><li><b>Filter:</b> in Samples, choose Filter to pick one or more people, and a month, a year or any two dates. Count, Summary, printing and CSV downloads then cover only those samples, until you choose Clear filter.</li><li><b>Hide:</b> the eye in Samples takes a sample out of Count, Summary, printing and CSV downloads without deleting it. It stays in the Samples list, fainter, so you can bring it back the same way. Hiding only applies on this device.</li><li>Export to Excel, the Google Sheet and the workbook always have everything, filtered and hidden samples included.</li><li><b>Open a sample from Samples:</b> double-click it, or tap it on a phone.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
+		`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or choose New sample at the top of it.</li><li><b>Order:</b> in Samples, sort the list or drag it into an order of your own. The list beside Count, or the sample menu on a phone, follows it.</li><li><b>Filter:</b> in Samples, choose Filter to pick one or more people, and a month, a year or any two dates. Count, Summary, printing and CSV downloads then cover only those samples, until you choose Clear filter.</li><li><b>Hide:</b> the eye in Samples takes a sample out of Count, Summary, printing and CSV downloads without deleting it. It stays in the Samples list, fainter, so you can bring it back the same way. Hiding only applies on this device.</li><li>Export to Excel, the Google Sheet and the workbook always have everything, filtered and hidden samples included.</li><li><b>Open a sample from Samples:</b> double-click it, or tap it on a phone.</li><li><b>On a phone:</b> tap the menu button beside Undo. Pick a sample from the list, use the arrows below it to go up or down one, or tap New sample.</li></ul>`,
 	],
 	[
 		'nos',
@@ -5909,7 +5905,6 @@ function showView(v) {
 	currentView = v;
 	if (v !== 'setup') $('sv').innerHTML = '';
 	for (const x of ['count', 'samples', 'summary', 'setup']) $('v-' + x).hidden = x !== v;
-	$('nav').hidden = v !== 'count';
 	document
 		.querySelectorAll('nav button')
 		.forEach((b) => (b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));

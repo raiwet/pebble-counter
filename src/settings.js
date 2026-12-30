@@ -2,7 +2,7 @@
 // else in src/. tools/make-standalone.mjs does that for you (see HANDOVER.md).
 
 // Shown in Setup. CHANGELOG.md says what each one changed, and a test checks that the two match.
-const VERSION = '1.1';
+const VERSION = '1.2';
 
 // Where the tool is, ending in a slash. Used in the connection link and the Guide.
 const TOOL_URL = 'https://raiwet.ca/pebble-counter/';

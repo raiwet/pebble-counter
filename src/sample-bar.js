@@ -1,4 +1,4 @@
-// Getting from sample to sample: the list on the left on a computer, and the bar at the bottom on a phone.
+// Getting from sample to sample: the list on the left on a computer, and the sample menu on a phone.
 
 const sampleRow = (s, before, many, on) => {
 	const t = pebbleTotal(s),
@@ -195,20 +195,8 @@ $('sdel').onclick = () => askDeleteSamples([currentSample()]);
 function renderSampleBar() {
 	$('sdel').disabled = !isUsed(currentSample());
 	renderSidebar();
-	const s = currentSample(),
-		v = countList(),
-		i = v.indexOf(s),
-		n = v.length,
-		end = i === n - 1;
+	const s = currentSample();
 	$('pjn').textContent = scopeName();
-	$('pick').innerHTML =
-		`<b><bdi dir="ltr">${escapeHtml(s.no || 'No sample number')}</bdi></b><span>${pebbleTotal(s)}${targetOf(s) ? ' / ' + targetOf(s) : ''} pebbles, ${state.f ? '' : 'sample '}${i + 1} of ${n}${state.f ? ', filtered' : hiddenCount() ? ', some hidden' : ''}</span>`;
-	$('prev').disabled = !i;
-	const f = $('fwd');
-	f.disabled = end && !isUsed(s);
-	f.innerHTML = iconSvg(end ? 'M12 4v16M4 12h16' : 'M9 4l8 8-8 8');
-	f.setAttribute('aria-label', end ? 'Start next sample' : 'Next sample');
-	f.title = end ? 'Start next sample' : 'Next sample';
 	$('mrt').textContent = [s.by, s.date || s.coll].filter(Boolean).join(', ') || 'Add';
 	$('geo2').textContent = s.geo ? coordinatesLabel(s.geo) : 'Add coordinates';
 	$('geo').classList.toggle('has', !!s.geo);
@@ -228,34 +216,43 @@ function openSample(id) {
 	document.querySelector('.sr[aria-current]')?.scrollIntoView({ block: 'nearest' });
 	if (state.ch > (state.sa || 0) || (linkedFile && filePermitted && hasUnsavedChanges())) queueSave();
 }
-function stepSample(d) {
-	const v = countList(),
-		i = v.indexOf(currentSample()) + d;
-	if (i < 0) return;
-	if (i < v.length) openSample(v[i].uid);
-	else if (isUsed(currentSample())) {
-		checkThenLeave(startSample);
-	}
-}
-$('prev').onclick = () => stepSample(-1);
-$('fwd').onclick = () => stepSample(1);
+// The sample menu. It opens with the current sample at the top, and its arrows go up and down the list
 $('pick').onclick = () => {
 	const V = countList(),
 		many = shownProjects().length > 1;
 	openDialog(
-		`<div class="dh"><h2>Samples</h2><span class="dim">${sampleCountLabel()}</span><button id="px" aria-label="Close" title="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div id="pf">${filterNotice()}<input id="pq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false"></div><div id="pl"></div><div id="pnf"><button class="b p" id="pn" ${hasBlankSample() ? 'disabled' : ''}>New sample</button></div>`,
+		`<div class="dh"><h2>Samples</h2><span class="dim">${sampleCountLabel()}</span><button id="px" aria-label="Close" title="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div id="pf">${filterNotice()}<input id="pq" placeholder="Find a sample" aria-label="Find a sample" autocomplete="off" spellcheck="false"></div><div id="pl"></div><div id="pnf"><button class="b ib" id="pu" aria-label="Previous sample" title="Previous sample"><svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4.500M5.500 11L12 4.500 18.500 11" stroke-linecap="round"/></svg></button><button class="b ib" id="pd" aria-label="Next sample" title="Next sample"><svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15.500M5.500 13l6.500 6.500 6.500-6.500" stroke-linecap="round"/></svg></button><button class="b p" id="pn" ${hasBlankSample() ? 'disabled' : ''}>New sample</button></div>`,
 		1,
 	);
 	dialog.classList.add('spk');
+	let listed;
 	const draw = () => {
-		const q = $('pq').value.trim().toLowerCase();
+		const q = $('pq').value.trim().toLowerCase(),
+			i = (listed = V.filter((s) => s.no.toLowerCase().includes(q))).indexOf(currentSample());
+		$('pu').disabled = i === 0 || !listed.length;
+		$('pd').disabled = i === listed.length - 1;
 		$('pl').innerHTML =
-			V.filter((s) => s.no.toLowerCase().includes(q))
-				.map((s, i, a) => sampleRow(s, a[i - 1], many, s.uid === state.cur))
-				.join('') || '<p class="dim" style="padding:0 16px">No sample matches.</p>';
+			listed.map((s, i, a) => sampleRow(s, a[i - 1], many, s.uid === state.cur)).join('') ||
+			'<p class="dim" style="padding:0 16px">No sample matches.</p>';
 	};
 	draw();
-	$('pl').querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
+	const showCurrent = (block) => {
+		const row = $('pl').querySelector('[aria-current]'),
+			heading = row?.previousElementSibling; // its project's name, when it's the first one under it
+		row?.scrollIntoView({ block });
+		if (heading?.matches('.sph')) heading.scrollIntoView({ block });
+	};
+	showCurrent('start');
+	// if a search has left the current sample out of the list, either arrow goes to the first one in it
+	const step = (d) => {
+		openSample(listed[Math.max(0, listed.indexOf(currentSample()) + d)].uid);
+		const at = $('pl').scrollTop;
+		draw();
+		$('pl').scrollTop = at;
+		showCurrent('nearest');
+	};
+	$('pu').onclick = () => step(-1);
+	$('pd').onclick = () => step(1);
 	$('pq').oninput = draw;
 	$('px').onclick = closeDialog;
 	$('pl').onclick = (e) => {
@@ -267,6 +264,6 @@ $('pick').onclick = () => {
 	};
 	$('pn').onclick = () => {
 		closeDialog();
-		startSample();
+		checkThenLeave(startSample);
 	};
 };

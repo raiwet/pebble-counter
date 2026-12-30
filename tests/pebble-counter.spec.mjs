@@ -1642,10 +1642,25 @@ test('on a phone the pages line up, and the sample pop-up looks like the list be
 	await page.tap('#pl .sr');
 	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-07');
 	await page.tap('#pick');
+	const top = () => page.locator('#pl').evaluate(l => Math.round(l.querySelector('[aria-current]').getBoundingClientRect().top - l.getBoundingClientRect().top - l.clientTop));
+	expect(await top()).toBe(0);  // the current sample is the first one showing
+	await page.tap('#pd');
+	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-08');
+	await expect(page.locator('#pl [aria-current]')).toContainText('EXAMPLE-08');
+	expect(await top()).toBeGreaterThan(20);  // the list stays put
+	await page.tap('#pu');
+	await page.tap('#pu');
+	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-06');
+	expect(await top()).toBe(0);
+	await page.fill('#pq', '-15');  // a search that leaves the current one out
+	await page.tap('#pd');
+	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-15');
+	await expect(page.locator('#pd')).toBeDisabled();
 	const [button, box] = [await page.locator('#pn').boundingBox(), await page.locator('dialog[open]').boundingBox()];  // in the lower right
 	expect(box.x + box.width - button.x - button.width).toBeLessThan(20);
 	expect(box.y + box.height - button.y - button.height).toBeLessThan(20);
 	await page.tap('#pn');
+	if (await page.locator('#ga').isVisible()) await page.tap('#ga');  // the last one was short
 	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-16');
 	await c.close();
 });

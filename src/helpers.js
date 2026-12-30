@@ -58,7 +58,6 @@ const KEYS_OR = ' <span class="kor">or</span> ';
 // a real date, written yyyy-mm-dd
 const isDate = (v) =>
 	/^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
-const iconSvg = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 const nextNumber = (n) => {
 	const m = n.match(/^(.*?)(\d+)(\D*)$/);
 	return m ? m[1] + String(+m[2] + 1).padStart(m[2].length, '0') + m[3] : '';

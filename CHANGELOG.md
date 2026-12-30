@@ -2,6 +2,10 @@
 
 The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
 
+## 1.2 (2026-12-30)
+
+- On a phone, the bar at the bottom is gone, which leaves more room to count. A menu button beside Undo opens the sample list, with the current sample at the top. Below the list are arrows to go up or down a sample, and New sample.
+
 ## 1.1 (2026-12-30)
 
 - Importing samples reads the date collected from the sample number, such as Name_2026_07_13_1442 or Name_20260823_1213, if the file has no date for it. A tick box in Import turns this off. Importing the same list again fills in the date for samples that don't have one.
