@@ -9,13 +9,14 @@ const link = key => `#connect=test.${key}`;
 async function connect(page, key) {
 	await page.goto('./' + link(key));
 	await page.click('#ly');
-	await expect(page.locator('#xls')).toHaveText('Synced to Google', { timeout: 15000 });
+	await expect(page.locator('#xls')).toHaveText('Synced to Google.', { timeout: 15000 });
 }
 async function syncNow(page) {
-	await page.click('#xl');
+	await page.click('nav [data-v=setup]');
 	await page.click('#g-s');
 	await page.waitForTimeout(400);
-	await expect(page.locator('#xls')).toHaveText('Synced to Google', { timeout: 15000 });
+	await expect(page.locator('#xls')).toHaveText('Synced to Google.', { timeout: 15000 });
+	await page.click('nav [data-v=count]');
 }
 const table = async name => { const all = await sheet.dump(); return all[name]?.cells || all[name]; };
 
@@ -60,10 +61,11 @@ test('two devices share samples through the Sheet', async ({ page, device }) => 
 	const key = await sheet.key();
 	await open(page);
 	await page.fill('#f-no', '007');  // stays text, not 7
-	await page.click('#xl');  // a link pasted in Save works too
+	await page.click('nav [data-v=setup]');  // a link pasted in Setup works too
 	await page.fill('#g-c', `https://raiwet.ca/pebble-counter/${link(key)}`);
 	await page.click('#g-j');
-	await expect(page.locator('#xls')).toHaveText('Synced to Google', { timeout: 15000 });
+	await expect(page.locator('#xls')).toHaveText('Synced to Google.', { timeout: 15000 });
+	await page.click('nav [data-v=count]');
 	await tap(page, 'Granite', 'Sub-rounded');
 	await tap(page, 'Sandstone', 'Angular');
 	await page.click('[data-n="L21"]');
@@ -112,7 +114,7 @@ test('a wrong key is refused and the samples stay', async ({ page }) => {
 test('the script can be copied, with this tool named in it', async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	await open(page);
-	await page.click('#xl');
+	await page.click('nav [data-v=setup]');
 	await page.click('#g-h');  // goes to the right place in the Guide
 	await expect(page.locator('#gt [aria-current=true]')).toHaveText('Setting up your Google Sheet');
 	await page.click('#g-cp');
@@ -123,7 +125,7 @@ test('an Excel file comes back in as it went out', async ({ page, device }) => {
 	await open(page);
 	await page.fill('#f-no', 'XL-1');
 	await tap(page, 'Granite', 'Rounded');
-	await page.click('#xl');
+	await page.click('nav [data-v=setup]');
 	const [file] = await Promise.all([page.waitForEvent('download'), page.click('#x-d')]);
 	const other = await device();
 	await open(other);
@@ -165,11 +167,8 @@ test('the summary adds up every sample and leaves out empty shapes', async ({ pa
 	await expect(page.locator('#sum')).not.toContainText('Angular');
 });
 
-test('Save opens without a text box in focus, and is in Setup too', async ({ page }) => {
+test('Setup connects by link or by address and key', async ({ page }) => {
 	await open(page);
-	await page.click('#xl');
-	expect(await page.evaluate(() => /INPUT|TEXTAREA/.test(document.activeElement.tagName))).toBe(false);
-	await page.click('#x-c');
 	await page.click('nav [data-v=setup]');
 	await expect(page.locator('#sv')).toContainText('Google Sheet');
 	await expect(page.locator('#sv')).toContainText('Excel workbook');
@@ -181,5 +180,35 @@ test('Save opens without a text box in focus, and is in Setup too', async ({ pag
 	await page.fill('#sv #g-u', 'https://script.google.com/macros/s/test/exec');
 	await page.fill('#sv #g-y', await sheet.key());
 	await page.click('#sv #g-w');
-	await expect(page.locator('#xls')).toHaveText('Synced to Google', { timeout: 15000 });
+	await expect(page.locator('#xls')).toHaveText('Synced to Google.', { timeout: 15000 });
+});
+
+test('dates are yyyy-mm-dd, and a long sample number shows its end', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await open(page);
+	await page.fill('#f-no', 'Michael Raiwet_20260712_1423_north');
+	await page.click('#more');
+	await expect(page.locator('#nov')).toBeVisible();
+	await page.click('#f-date');
+	await page.keyboard.type('20260712');
+	await expect(page.locator('#f-date')).toHaveValue('2026-07-12');
+	await page.fill('#f-date', '2026-02-31');
+	await page.press('#f-date', 'Tab');
+	await expect(page.locator('#f-date')).toHaveValue('2026-07-12');
+});
+
+test('refreshing keeps the page in place unless the tool has changed', async ({ page }) => {
+	await open(page);
+	await page.evaluate(() => { window.same = true; });
+	await page.click('nav [data-v=summary]');
+	await page.waitForTimeout(2000);
+	const pull = () => page.evaluate(() => { const c = document.getElementById('scr'), t = (type, y) => c.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [new Touch({ identifier: 1, target: c, clientX: 200, clientY: y })] })); t('touchstart', 100); t('touchmove', 200); t('touchmove', 320); t('touchend', 320); });
+	await pull();
+	await expect(page.locator('#toast')).toContainText('Up to date');
+	expect(await page.evaluate(() => window.same)).toBe(true);
+	await page.route('**/lithologies.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()) + '\n// new' }); });
+	await page.context().route('**/lithologies.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()) + '\n// new' }); });
+	await pull();
+	await expect.poll(() => page.evaluate(() => window.same).catch(() => true)).toBeUndefined();
+	await expect(page.locator('#v-summary')).toBeVisible();
 });

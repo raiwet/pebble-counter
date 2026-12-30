@@ -29,6 +29,10 @@
 		<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#1b1c1e" media="(prefers-color-scheme: dark)" />
 		<meta name="apple-mobile-web-app-title" content="Pebbles" />
+		<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/barlow-latin-400-normal.woff2" />
+		<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/barlow-latin-500-normal.woff2" />
+		<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/barlow-latin-600-normal.woff2" />
+		<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/barlow-semi-condensed-latin-700-normal.woff2" />
 		<link rel="stylesheet" href="assets/css/style.css" />
 		<script src="/projects/assets/js/2026-12-25-2/install.js" defer></script>
 	</head>
@@ -58,7 +62,6 @@
 						><button data-v="summary">Summary</button><button data-v="setup">Setup</button
 						><button id="help" aria-haspopup="dialog">Guide</button>
 					</nav>
-					<button id="xl" class="b">Save<small id="xls">Nothing yet</small></button>
 				</div>
 			</header>
 			<div id="ban" hidden></div>
@@ -66,11 +69,30 @@
 			<main id="v-count">
 				<div class="w">
 					<div id="meta">
-						<label>Sample no.<input id="f-no" autocomplete="off" /></label
-						><button id="more" class="b" aria-expanded="false" aria-controls="meta"></button
-						><label class="xt">Project<input id="f-project" autocomplete="off" /></label>
-						<label class="xt">Date<input id="f-date" type="date" /></label
-						><label class="xt">Done by<input id="f-by" autocomplete="off" /></label>
+						<label class="sn"
+							>Sample number<span class="cutl"
+								><input id="f-no" autocomplete="off" autocapitalize="off" spellcheck="false" /><span id="nov" aria-hidden="true"
+									><bdi dir="ltr"></bdi></span></span
+						></label>
+						<div id="mw">
+							<span id="mwl">Details</span
+							><button id="more" aria-expanded="false" aria-controls="meta" aria-labelledby="mwl mrt">
+								<span id="mrt"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>
+							</button>
+						</div>
+						<label class="xt pj">Project<input id="f-project" autocomplete="off" /></label>
+						<div class="xt dt">
+							<label for="f-date">Date</label
+							><span class="cutl"
+								><input id="f-date" inputmode="numeric" maxlength="10" placeholder="yyyy-mm-dd" autocomplete="off" /><svg
+									viewBox="0 0 24 24"
+									aria-hidden="true"
+								>
+									<path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4" /></svg
+								><input type="date" id="f-dp" tabindex="-1" aria-label="Pick a date"
+							/></span>
+						</div>
+						<label class="xt">Logged by<input id="f-by" autocomplete="off" /></label>
 					</div>
 					<div id="lay">
 						<section>
@@ -128,6 +150,7 @@
 
 			<main id="v-setup" class="w" hidden>
 				<h2>Setup</h2>
+				<p id="xls" role="status"></p>
 				<div id="sv"></div>
 				<section>
 					<h3>Samples</h3>
@@ -149,7 +172,9 @@
 					<h3>Lithologies</h3>
 					<div class="row"><button id="laz" class="b">Sort A to Z</button><button id="ladd" class="b">Add lithology</button></div>
 					<p class="dim">
-						Fill in “Note to ask for” to be reminded when that lithology has no comment. Hidden rows keep any counts they already have.
+						<b>Comment reminder</b> is what should be written down for that lithology, such as colour for siltstone. If you count one
+						without a comment, the reminder shows in red under its name. Leave it blank for no reminder. Hidden rows keep any counts they
+						already have.
 					</p>
 					<div id="llist"></div>
 				</section>
@@ -166,8 +191,8 @@
 		<div id="toast" role="status" hidden></div>
 		<input id="lf" type="file" accept=".xlsx,.csv,.txt,.tsv,text/plain,text/csv" hidden aria-label="Choose a list of sample numbers" />
 		<input id="file" type="file" accept=".xlsx" hidden aria-label="Open Excel file" />
-		<script src="assets/js/exceljs.min.js"></script>
 		<script src="assets/js/lithologies.js"></script>
 		<script src="assets/js/app.js"></script>
+		<script async src="assets/js/exceljs.min.js"></script>
 	</body>
 </html>

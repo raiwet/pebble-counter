@@ -366,7 +366,44 @@
 	};
 	$('step').onclick = (e) => e.target.dataset.s && setStep(+e.target.dataset.s);
 	$('undo').onclick = undo;
-	for (const f of ['no', 'project', 'date', 'by', 'remarks'])
+	/* date: typed as yyyy-mm-dd, or picked from the calendar */
+	const okDate = (v) =>
+		/^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
+	const setDate = (v) => {
+		const s = cur();
+		if (s.date !== v) {
+			s.date = v;
+			touch(s);
+			bar2();
+		}
+	};
+	$('f-date').oninput = (e) => {
+		const x = e.target;
+		if (x.selectionStart === x.value.length && !/^delete/.test(e.inputType || '')) {
+			const d = x.value.replace(/\D/g, '').slice(0, 8);
+			x.value = d.length > 6 ? d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6) : d.length > 4 ? d.slice(0, 4) + '-' + d.slice(4) : d;
+		}
+		if (!x.value || okDate(x.value)) setDate(x.value);
+	};
+	$('f-date').onblur = (e) => {
+		if (e.target.value && !okDate(e.target.value)) {
+			toast('The date should look like 2026-07-12.');
+			e.target.value = cur().date;
+		}
+	};
+	$('f-dp').onclick = () => {
+		$('f-dp').value = cur().date;
+		try {
+			$('f-dp').showPicker();
+		} catch {}
+	};
+	$('f-dp').onchange = (e) => {
+		if (e.target.value) {
+			$('f-date').value = e.target.value;
+			setDate(e.target.value);
+		}
+	};
+	for (const f of ['no', 'project', 'by', 'remarks'])
 		$('f-' + f).oninput = (e) => {
 			const s = cur();
 			if (f === 'no') delete s.auto;
@@ -381,6 +418,14 @@
 
 	/* ---------- moving between samples ---------- */
 	const ic = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+	// a long sample number shows its end, not its start, until you tap it
+	const fit = () => {
+		const e = $('f-no');
+		$('nov').firstChild.textContent = e.value;
+		e.parentNode.classList.toggle('long', e.scrollWidth > e.clientWidth + 1);
+	};
+	addEventListener('resize', fit);
+	$('f-no').addEventListener('blur', fit);
 	function bar2() {
 		const s = cur(),
 			i = S.samples.indexOf(s),
@@ -394,9 +439,9 @@
 		f.innerHTML = ic(end ? 'M12 4v16M4 12h16' : 'M9 4l8 8-8 8');
 		f.setAttribute('aria-label', end ? 'Start next sample' : 'Next sample');
 		f.title = end ? 'Start next sample' : 'Next sample';
-		const m = $('meta').classList.contains('open');
-		$('more').innerHTML = (m ? 'Hide details' : 'Details') + `<small>${esc([s.by, s.date, s.project].filter(Boolean).join(', '))}</small>`;
-		$('more').setAttribute('aria-expanded', m);
+		$('mrt').textContent = [s.by, s.date].filter(Boolean).join(', ') || 'Add';
+		$('more').setAttribute('aria-expanded', $('meta').classList.contains('open'));
+		fit();
 	}
 	function show(id) {
 		S.cur = id;
@@ -848,6 +893,7 @@
 	async function listFile(f) {
 		try {
 			if (/\.xlsx$/i.test(f.name)) {
+				await excel();
 				const buf = await f.arrayBuffer(),
 					wb = new ExcelJS.Workbook();
 				await wb.xlsx.load(buf);
@@ -979,14 +1025,16 @@
 	}
 	function setup() {
 		$('prefix').value = S.prefix || '';
-		saveUI(1);
+		saveUI();
 		$('target').value = S.target || '';
-		$('llist').innerHTML = S.lith
-			.map(
-				(l, i) =>
-					`<div class="ls ${l.cut && !l.name ? 'todo' : ''}" data-i="${i}"><input data-f="code" value="${esc(l.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(l.name)}" aria-label="Lithology name" placeholder="${l.cut === 5 ? 'Form row 5, reads “…etc.)”' : l.cut ? 'Form row 15, reads “g…et, etc.)”' : 'Lithology name'}"><input class="as" data-f="ask" value="${esc(l.ask)}" placeholder="Note to ask for" aria-label="Note to ask for"><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button><button class="b" data-a="off">${l.off ? 'Show' : 'Hide'}</button></div></div>`,
-			)
-			.join('');
+		$('llist').innerHTML =
+			'<div class="ls lsh"><span>Code</span><span>Lithology</span><span>Comment reminder</span><span></span></div>' +
+			S.lith
+				.map(
+					(l, i) =>
+						`<div class="ls ${l.cut && !l.name ? 'todo' : ''}" data-i="${i}"><input data-f="code" value="${esc(l.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(l.name)}" aria-label="Lithology name" placeholder="${l.cut === 5 ? 'Form row 5, reads “…etc.)”' : l.cut ? 'Form row 15, reads “g…et, etc.)”' : 'Lithology name'}"><label class="as"><span>Comment reminder</span><input data-f="ask" value="${esc(l.ask)}" placeholder="Such as colour" aria-label="Comment reminder"></label><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button><button class="b" data-a="off">${l.off ? 'Show' : 'Hide'}</button></div></div>`,
+				)
+				.join('');
 	}
 	let pickL = '';
 	function summary() {
@@ -1178,7 +1226,7 @@
 			rg = (c) => `Counts!$${c}$2:$${c}$${M}`;
 		head(
 			sm,
-			['Sample no.', 'Project', 'Date', 'Done by', 'Total pebbles', ...SH, 'Remarks', 'ID', 'Last edited'],
+			['Sample no.', 'Project', 'Date', 'Logged by', 'Total pebbles', ...SH, 'Remarks', 'ID', 'Last edited'],
 			[16, 28, 12, 16, 10, 8, 8, 8, 8, 8, 44],
 		);
 		ss.forEach((s, i) => {
@@ -1252,7 +1300,7 @@
 					if (n > 1) c.alignment = { horizontal: 'right' };
 				});
 		});
-		head(ll, ['ID', 'Code', 'Lithology', 'Note to ask for', 'Hidden', 'Lab notes'], [14, 9, 32, 26, 9, 60]);
+		head(ll, ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Lab notes'], [14, 9, 32, 26, 9, 60]);
 		S.lith.filter((l) => l.name).forEach((l) => ll.addRow([l.id, l.code, l.name, l.ask, l.off ? 'yes' : '', l.tip || '']));
 		// Form: the paper sheet, filled for whichever sample is picked in C3
 		const s = ss.find((x) => x.uid === S.cur) || ss.at(-1),
@@ -1280,7 +1328,7 @@
 		put('H3', { formula: lk('C'), result: s?.date ? new Date(s.date + 'T00:00:00Z') : '' });
 		fm.getCell('H3').numFmt = 'yyyy-mm-dd';
 		fm.getCell('H3').alignment = { horizontal: 'left' };
-		put('G4', 'Done by:', 1);
+		put('G4', 'Logged by:', 1);
 		put('H4', { formula: lk('D'), result: s?.by || '' });
 		const thin = { style: 'thin' },
 			box = { top: thin, left: thin, bottom: thin, right: thin };
@@ -1341,12 +1389,17 @@
 		w.getRow(1).eachCell((c, i) => (h[String(val(c)).trim()] = i));
 		const o = [];
 		w.eachRow((r, i) => {
-			if (i > 1) o.push((k) => (h[k] ? val(r.getCell(h[k])) : ''));
+			if (i > 1)
+				o.push((k) => {
+					const c = h[k] || h[OLD[k]];
+					return c ? val(r.getCell(c)) : '';
+				});
 		});
 		return o;
 	}
 	async function load(buf) {
 		// merge a workbook in: newest edit of each sample wins, ties go to the file
+		await excel();
 		const wb = new ExcelJS.Workbook();
 		await wb.xlsx.load(buf);
 		const a = wb.getWorksheet('Samples'),
@@ -1363,14 +1416,14 @@
 				if (!name) return;
 				const l = L(id);
 				if (l) {
-					if (!l.name) Object.assign(l, { name, code: String(g('Code')), ask: String(g('Note to ask for')) });
+					if (!l.name) Object.assign(l, { name, code: String(g('Code')), ask: String(g('Comment reminder')) });
 					if (!l.tip) l.tip = String(g('Lab notes'));
 				} else if (!S.lith.some((x) => x.name.toLowerCase() === name.toLowerCase()))
 					S.lith.push({
 						id: id || 'X' + uid(),
 						code: String(g('Code')),
 						name,
-						ask: String(g('Note to ask for')),
+						ask: String(g('Comment reminder')),
 						off: g('Hidden') === 'yes',
 						tip: String(g('Lab notes')),
 					});
@@ -1394,7 +1447,7 @@
 								: d && !isNaN(new Date(d))
 									? new Date(new Date(d) + ' UTC').toISOString().slice(0, 10)
 									: '',
-					by: String(g('Done by')),
+					by: String(g('Logged by')),
 					remarks: String(g('Remarks')),
 					u: +g('Last edited') || 1,
 				}),
@@ -1482,7 +1535,7 @@
 			svKey() !== svk &&
 			!$('sv').contains(document.activeElement?.matches('input') ? document.activeElement : null)
 		)
-			saveUI(1);
+			saveUI();
 		if (S.sh) t = gerr ? gerr : gbusy ? 'Syncing…' : S.sa >= S.ch ? 'Synced to Google' : 'Syncing soon';
 		else
 			t =
@@ -1495,13 +1548,15 @@
 							: dirty()
 								? H
 									? 'Saving soon'
-									: 'Not saved yet'
+									: 'Saved on this device only'
 								: S.saved
 									? H
 										? 'Saved in ' + H.name
 										: 'Up to date'
-									: 'Nothing yet';
-		$('xls').textContent = t;
+									: 'Nothing to save yet';
+		$('xls').textContent = t + '.';
+		const bad = S.sh ? gerr : err || (H && !perm);
+		document.querySelector('nav [data-v=setup]').classList.toggle('al', !!bad);
 	}
 	function queue() {
 		clearTimeout(gt);
@@ -1520,6 +1575,7 @@
 		busy = true;
 		status();
 		try {
+			await excel();
 			const f = await H.getFile();
 			if (f.size && f.lastModified !== mod) {
 				await load(await f.arrayBuffer());
@@ -1563,16 +1619,17 @@
 	/* ---------- Google Sheet: read, merge newest edit of each sample, write back only if something differs ---------- */
 	const TABS = { Samples: 'P5000', Counts: 'N20000', Lithologies: 'J300', Sync: 'D2000' },
 		art = !!window.claude?.use,
-		HS = ['ID', 'Sample no.', 'Project', 'Date', 'Done by', 'Total pebbles', ...SH, 'Remarks', 'Last edited'],
+		HS = ['ID', 'Sample no.', 'Project', 'Date', 'Logged by', 'Total pebbles', ...SH, 'Remarks', 'Last edited'],
 		HC = ['Sample ID', 'Sample no.', 'Lithology', ...SH, 'Total', 'Comments', 'Lithology ID'],
-		HL = ['ID', 'Code', 'Lithology', 'Note to ask for', 'Hidden', 'Lab notes'];
+		HL = ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Lab notes'];
 	let gbusy = false,
 		gerr = '',
 		gt,
 		gagain = false;
+	const OLD = { 'Logged by': 'Done by', 'Comment reminder': 'Note to ask for' }; // earlier column names
 	const grid = (v) => {
 		const [h = [], ...o] = v || [];
-		return o.filter((x) => x.some((y) => y !== '')).map((x) => (k) => x[h.indexOf(k)] ?? '');
+		return o.filter((x) => x.some((y) => y !== '')).map((x) => (k) => x[h.indexOf(h.includes(k) ? k : OLD[k])] ?? '');
 	};
 	function sheets() {
 		const ss = S.samples.filter(used),
@@ -1624,7 +1681,15 @@
 	const tidyTab = (t, v) => {
 		const h = (v?.[0] || []).map(String);
 		return h.some(Boolean)
-			? [HEAD[t], ...v.slice(1).map((x) => HEAD[t].map((k) => (h.includes(k) ? String(x[h.indexOf(k)] ?? '') : '')))]
+			? [
+					HEAD[t],
+					...v.slice(1).map((x) =>
+						HEAD[t].map((k) => {
+							const i = h.indexOf(h.includes(k) ? k : OLD[k]);
+							return i < 0 ? '' : String(x[i] ?? '');
+						}),
+					),
+				]
 			: [];
 	};
 	const same2 = (a, b) => Object.keys(TABS).every((t) => norm(a[t]) === norm(b[t]));
@@ -1645,7 +1710,7 @@
 						id,
 						code: x('Code'),
 						name: x('Lithology'),
-						ask: x('Note to ask for'),
+						ask: x('Comment reminder'),
 						off: x('Hidden') === 'yes',
 						tip: x('Lab notes'),
 						cut: LITH.find((l) => l.id === id)?.cut,
@@ -1937,8 +2002,15 @@
 		};
 	}
 	addEventListener('hashchange', fromLink);
+	// ExcelJS is big, so it loads after the page: wait for it when it's needed
+	const excel = () =>
+		window.ExcelJS || document.readyState === 'complete'
+			? Promise.resolve()
+			: new Promise((r) => addEventListener('load', r, { once: true }));
 	const fname = () => 'Pebble counts.xlsx';
 	async function download() {
+		await excel();
+		if (!window.ExcelJS) return toast('The Excel part did not load. Go online and reopen the tool.');
 		const at = S.ch,
 			b = new Blob([await book().xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 		try {
@@ -1978,29 +2050,11 @@
 		}
 	};
 	const sid = (t) => (t.match(/\/d\/([\w-]{25,})/) || t.match(/^\s*([\w-]{25,})\s*$/) || [])[1];
-	$('xl').onclick = async () => {
-		if (view === 'setup' && !(H && !perm && !S.sh)) {
-			$('scr').scrollTop = 0;
-			return;
-		}
-		if (H && !perm && !S.sh) {
-			try {
-				perm = (await H.requestPermission({ mode: 'readwrite' })) === 'granted';
-			} catch {}
-			status();
-			if (perm) {
-				S.ch = Date.now();
-				err = '';
-				return saveNow();
-			}
-		}
-		saveUI();
-	};
 	let svk = '',
 		way = 'l';
-	function saveUI(inn) {
+	function saveUI() {
 		const def = document.querySelector('meta[name=pebble-sheet]')?.content,
-			xl = !!window.ExcelJS;
+			xl = !!window.ExcelJS || document.readyState !== 'complete';
 		const H1 = `<div class="sec"><h3>Google Sheet</h3>${
 			S.sh
 				? `<p>Connected. Samples sync a few seconds after you pause, when you open the tool, and when you pull down to refresh.${gerr ? ` <b style="color:var(--red)">${esc(gerr)}.</b>` : ''}</p>${S.sh.id ? `<p><a style="color:inherit" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${esc(S.sh.id)}/edit">Open the sheet</a></p>` : ''}<div class="row"><button class="b p" id="g-s">Sync now</button>${S.sh.url ? '<button class="b" id="g-k">Copy connection link</button>' : ''}<button class="b" id="g-x">Disconnect</button></div>`
@@ -2017,13 +2071,8 @@
 			: `${H && perm ? `<p>Connected to <b>${esc(H.name)}</b>.${err ? ' <b style="color:var(--red)">' + esc(err) + '.</b>' : ''}</p>` : can ? '<p>Connect a workbook on this computer and every sample saves into it as you go.</p>' : '<p>Download every sample in one workbook, or add samples from an earlier one.</p>'}
   <div class="row">${can ? `${H && !perm ? `<button class="b p" id="x-r">Reconnect ${esc(H.name)}</button>` : ''}${H && perm ? '<button class="b" id="x-s">Save now</button>' : ''}<button class="b" id="x-n">Create new file</button><button class="b" id="x-e">Connect existing file</button>` : ''}<button class="b" id="x-d">Download Excel file</button><button class="b" id="x-o">Add samples from a file</button></div>`
 	}</div>`;
-		if (inn) {
-			$('sv').innerHTML = H1;
-			svk = svKey();
-		} else {
-			if (view === 'setup') $('sv').innerHTML = '';
-			open('<h2>Save</h2>' + H1 + '<div class="sec row"><button class="b" id="x-c">Close</button></div>');
-		}
+		$('sv').innerHTML = H1;
+		svk = svKey();
 		const on = (i, f) => {
 				if ($(i)) $(i).onclick = f;
 			},
@@ -2061,7 +2110,6 @@
 				saveNow();
 			}
 		});
-		on('x-c', shut);
 		on('x-d', download);
 		on('x-o', () => $('file').click());
 		on('x-s', () => {
@@ -2093,7 +2141,7 @@
 		on('g-k', () =>
 			copy(
 				'https://raiwet.ca/pebble-counter/#connect=' + S.sh.url.split('/').at(-2) + '.' + S.sh.key,
-				'Link copied. Open it on your other device, or paste it into Save there.',
+				'Link copied. Open it on your other device, or paste it into Setup there.',
 			),
 		);
 		on('g-d', () => {
@@ -2175,14 +2223,14 @@
 		[
 			'save',
 			'Where samples are saved',
-			`<p>Counts are kept on this device as you tap. That copy can be lost if the browser’s data is cleared, so also use one of these, in Save or Setup:</p><ul class="hl"><li><b>Google Sheet:</b> shares the same samples between your phone and laptop.</li><li><b>Excel workbook:</b> download a copy, or on a computer in Chrome or Edge, connect a workbook that saves as you count.</li></ul><p>If two devices change the same sample before syncing, the newest version is kept. Pull down from the top to refresh.</p>`,
+			`<p>Counts are kept on this device as you tap. That copy can be lost if the browser’s data is cleared, so also use one of these, in Setup:</p><ul class="hl"><li><b>Google Sheet:</b> shares the same samples between your phone and laptop.</li><li><b>Excel workbook:</b> download a copy, or on a computer in Chrome or Edge, connect a workbook that saves as you count.</li></ul><p>If two devices change the same sample before syncing, the newest version is kept. Pull down from the top to refresh.</p>`,
 		],
 		...(art
 			? [
 					[
 						'g-setup',
 						'Connecting your Google Sheet',
-						`<p>Tap Save, then <b>Connect my Pebble counts sheet</b>. Do the same on each device. Inside Claude it uses your Google connection, so there’s no script or key.</p>`,
+						`<p>Open Setup, then tap <b>Connect my Pebble counts sheet</b>. Do the same on each device. Inside Claude it uses your Google connection, so there’s no script or key.</p>`,
 					],
 				]
 			: [
@@ -2201,8 +2249,8 @@
 <li><b>Run setup.</b> Pick <b>setup</b> in the menu beside Run, then click Run. The first time, Google asks for permission:<ul><li>Click Review permissions and choose your account.</li><li>Google warns that it hasn’t verified the app, which is expected for your own script. Click Advanced, then Go to Pebble Counter sync.</li><li>Click Allow. A Connect tab appears in the sheet, with your key in it.</li></ul></li>
 <li><b>Deploy it.</b> Click Deploy, then New deployment. Click the gear and choose Web app.<ul><li>Execute as: <b>Me</b>.</li><li>Who has access: <b>Anyone</b>. Your key keeps everyone else out. Some work accounts don’t offer Anyone, so use a personal Google account.</li><li>Click Deploy and copy the Web app URL, the one ending in <code>/exec</code>.</li></ul></li>
 <li><b>Paste that address into the Connect tab,</b> in the yellow box. A connection link appears below it.</li>
-<li><b>Open the link on each device,</b> or paste it into Save here.</li></ol>
-<h4>On an iPhone</h4><p>The Home Screen app keeps its own separate samples and settings. Open the app itself, tap Save, and paste the link there. Opening it in Safari connects only Safari.</p>`,
+<li><b>Open the link on each device,</b> or paste it into Setup here.</li></ol>
+<h4>On an iPhone</h4><p>The Home Screen app keeps its own separate samples and settings. Open the app itself, go to Setup, and paste the link there. Opening it in Safari connects only Safari.</p>`,
 					],
 				]),
 		[
@@ -2356,21 +2404,40 @@
 		});
 	}
 	const site = !art && /^http/.test(location.protocol);
+	const FILES = ['./', 'assets/js/app.js', 'assets/js/lithologies.js', 'assets/css/style.css'];
+	let was = null;
+	const code = () =>
+		Promise.all(FILES.map((f) => fetch(f, { cache: 'no-cache' }).then((x) => (x.ok ? x.text() : Promise.reject())))).then((t) => t.join());
+	if (site)
+		addEventListener('load', () =>
+			setTimeout(
+				() =>
+					code().then(
+						(t) => (was = t),
+						() => {},
+					),
+				1500,
+			),
+		);
 	async function refresh() {
+		const t0 = Date.now();
 		if (S.sh) await sync();
-		if (site && navigator.onLine) {
+		if (site && navigator.onLine)
 			try {
-				sessionStorage.setItem('pebble-view', view);
+				const t = await code();
+				if (was && t !== was) {
+					try {
+						sessionStorage.setItem('pebble-view', view);
+					} catch {}
+					return location.reload();
+				}
+				was = t;
 			} catch {}
-			return location.reload();
-		}
-		if (!S.sh) await new Promise((r) => setTimeout(r, 350));
+		await new Promise((r) => setTimeout(r, Math.max(0, 400 - (Date.now() - t0))));
 		go(view);
 		status();
-		if (S.sh) toast(gerr ? gerr + '.' : 'Synced with Google.');
+		toast(S.sh ? (gerr ? gerr + '.' : 'Synced with Google.') : 'Up to date.');
 	}
-	if (navigator.standalone && Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height) > 1.9)
-		document.documentElement.style.setProperty('--sb', 'max(env(safe-area-inset-bottom,0px),22px)');
 	async function boot(d) {
 		let a = read(),
 			b = null;
@@ -2398,6 +2465,16 @@
 			sessionStorage.removeItem('pebble-view');
 			if (/^(samples|summary|setup)$/.test(v)) go(v);
 		} catch {}
+		const F = document.fonts;
+		await Promise.race([
+			F
+				? Promise.all(
+						['400 16px Barlow', '500 16px Barlow', '600 16px Barlow', '700 28px "Barlow Semi Condensed"'].map((f) => F.load(f)),
+					).catch(() => {})
+				: 0,
+			new Promise((r) => setTimeout(r, 700)),
+		]);
+		document.documentElement.classList.add('ready');
 		fromLink();
 	}
 	window.claude?.hot?.snapshot(() => S);
