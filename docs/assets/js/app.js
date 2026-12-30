@@ -49,10 +49,23 @@
 		};
 	};
 	// Two rows on the paper form couldn't be read. Lists saved with them lose them, unless they were named or counted.
-	const tidyL = (a, ss) =>
-		a
+	const tidyL = (a, ss) => {
+		if (!a.length) return a;
+		a = a
 			.filter((l) => !/^L(5|15)$/.test(l.id) || l.name || l.code || ss.some((s) => s.c[l.id]?.some(Boolean) || s.n[l.id]))
 			.map(({ cut, ...l }) => l);
+		// lithologies added to the default list later go in after their neighbour, unless one of that name is already there
+		if (!a.some((l) => l.id === 'L25')) {
+			const w = a.find((l) => l.id === 'L24' && l.name === 'Weathered');
+			if (w) w.name = 'Weathered/rotten';
+		}
+		LITH.forEach((l, i) => {
+			if (+l.id.slice(1) < 25 || a.some((x) => x.id === l.id || (x.name || '').trim().toLowerCase() === l.name.toLowerCase())) return;
+			const k = a.findIndex((x) => x.id === LITH[i - 1].id);
+			a.splice(k < 0 ? a.length : k + 1, 0, { ...l });
+		});
+		return a;
+	};
 	const read = () => {
 		try {
 			return JSON.parse(localStorage.getItem(KEY));
@@ -3243,15 +3256,22 @@
 		const lu = +get('lithologies') || 0;
 		if (lu > S.lu) {
 			const old = S.lith,
-				rows = grid(R.Lithologies).map((x) => {
-					const id = x('ID') || 'X' + uid();
-					return { id, code: x('Code'), name: x('Lithology'), ask: x('Comment reminder'), off: x('Hidden') === 'yes', tip: x('Lab notes') };
-				});
+				rows = tidyL(
+					grid(R.Lithologies).map((x) => {
+						const id = x('ID') || 'X' + uid();
+						return {
+							id,
+							code: x('Code'),
+							name: x('Lithology'),
+							ask: x('Comment reminder'),
+							off: x('Hidden') === 'yes',
+							tip: x('Lab notes'),
+						};
+					}),
+					S.samples,
+				);
 			if (rows.length)
-				S.lith = [
-					...tidyL(rows, S.samples),
-					...old.filter((l) => !rows.some((x) => x.id === l.id) && S.samples.some((s) => s.c[l.id] || s.n[l.id])),
-				];
+				S.lith = [...rows, ...old.filter((l) => !rows.some((x) => x.id === l.id) && S.samples.some((s) => s.c[l.id] || s.n[l.id]))];
 			S.lu = lu;
 		}
 		g.forEach((x) => {
@@ -3822,7 +3842,7 @@
 			by = SH.map((_, k) => Object.values(s.c).reduce((x, a) => x + a[k], 0)),
 			rows = S.lith.filter((l) => l.name && (!l.off || sum(s.c[l.id]))),
 			mx = Math.max(1, ...rows.map((l) => sum(s.c[l.id])));
-		return `<section class="ps"><table class="pt"><thead><tr class="hh"><td colspan="8">${PH('Pebble count', s.project || '')}<div class="pf"><div><span>Sample number</span><b>${esc(s.no || 'Not numbered')}</b></div><div><span>Date</span><b>${esc(s.date || '–')}</b></div><div><span>Logged by</span><b>${esc(s.by || '–')}</b></div><div><span>Pebbles</span><b>${t}</b></div></div>${s.geo ? `<p style="margin:6pt 0 0">Coordinates: ${esc(geotxt(s.geo))}</p>` : ''}</td></tr><tr><th>Lithology</th>${SH.map((x) => `<th class="n">${x}</th>`).join('')}<th class="t">Total</th><th class="p">Share</th></tr></thead><tbody>${rows
+		return `<section class="ps"><table class="pt ${rows.length > 25 ? 'tight' : ''}"><thead><tr class="hh"><td colspan="8">${PH('Pebble count', s.project || '')}<div class="pf"><div><span>Sample number</span><b>${esc(s.no || 'Not numbered')}</b></div><div><span>Date</span><b>${esc(s.date || '–')}</b></div><div><span>Logged by</span><b>${esc(s.by || '–')}</b></div><div><span>Pebbles</span><b>${t}</b></div></div>${s.geo ? `<p style="margin:6pt 0 0">Coordinates: ${esc(geotxt(s.geo))}</p>` : ''}</td></tr><tr><th>Lithology</th>${SH.map((x) => `<th class="n">${x}</th>`).join('')}<th class="t">Total</th><th class="p">Share</th></tr></thead><tbody>${rows
 			.map((l) => {
 				const a = s.c[l.id] || [],
 					n = sum(a);

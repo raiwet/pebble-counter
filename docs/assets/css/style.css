@@ -2601,6 +2601,16 @@ textarea.code {
 		padding: 2.9pt 4pt;
 		border-bottom: 0.5pt solid var(--rule);
 	}
+	#print .tight tbody th,
+	#print .tight tbody td,
+	#print .tight tfoot td,
+	#print .tight tfoot th {
+		padding-block: 1.1pt;
+		line-height: 1.25;
+	}
+	#print .tight .pr2 {
+		margin-top: 9pt;
+	}
 	#print tr {
 		break-inside: avoid;
 	}

@@ -434,9 +434,9 @@ test('counting never moves the page, and says so only when you cannot see it', a
 	await expect(page.locator('#toast')).toBeHidden();
 	await page.click('#hd > div:nth-child(3)');
 	await page.keyboard.type('wea3');  // Weathered is below the fold once the search clears
-	await expect(page.locator('#toast')).toHaveText('Added Weathered, sub-rounded.');
+	await expect(page.locator('#toast')).toHaveText('Added Weathered/rotten, sub-rounded.');
 	await page.click('#undo');
-	await expect(page.locator('#toast')).toHaveText('Undid Weathered, sub-rounded.');
+	await expect(page.locator('#toast')).toHaveText('Undid Weathered/rotten, sub-rounded.');
 	expect(await y()).toBe(was);
 });
 
@@ -868,4 +868,36 @@ test('projects are listed A to Z, and can be edited from the popup', async ({ pa
 	await page.click('nav [data-v=setup]');
 	await expect(page.locator('#plist .pr1 b')).toHaveText(['Alder', 'Beta', 'Recon Till Sampling Proj.', 'Zinc 10']);
 	await expect(page.locator('#plist .act')).toHaveCount(1);
+});
+
+test('new default lithologies reach lists saved before them, on the device and from the Sheet', async ({ page, device }) => {
+	await sheet.reset();
+	const key = await sheet.key();
+	await connect(page, key);
+	await page.click('nav [data-v=count]');
+	await page.fill('#f-no', 'A-1');
+	await tap(page, 'Weathered/rotten', 'Rounded');
+	const now = await state(page);
+	expect(now.lith.map(l => l.name)).toEqual([...new Set(now.lith.map(l => l.name))]);
+	expect(new Set(now.lith.map(l => l.code)).size).toBe(now.lith.length);
+	const old = structuredClone(now);  // a list from before, reordered, with one of the new names already added by hand
+	old.lith = old.lith.filter(l => +l.id.slice(1) < 25).reverse();
+	old.lith.find(l => l.id === 'L24').name = 'Weathered';
+	old.lith.push({ id: 'Xmine', code: 'GN', name: 'gneiss', ask: '', off: false });
+	old.lu = Date.now() + 1e6;
+	old.t = Date.now() + 1e6;
+	await page.addInitScript(([k, v]) => { if (!sessionStorage.old) { sessionStorage.old = 1; localStorage.setItem(k, v); } }, [KEY, JSON.stringify(old)]);
+	await page.reload();
+	await page.waitForSelector('.lr');
+	await page.fill('#f-remarks', 'x');
+	const got = (await state(page)).lith, names = got.map(l => l.name);
+	expect(names).toHaveLength(now.lith.length);
+	expect(names.filter(n => /^gneiss$/i.test(n))).toEqual(['gneiss']);
+	expect(names).toContain('Weathered/rotten');
+	expect(got[got.findIndex(l => l.id === 'L4') + 1].name).toBe('Felsic volcanic');
+	await syncNow(page);
+	const other = await device();
+	await connect(other, key);
+	expect((await state(other)).lith.map(l => l.name)).toEqual(names);
+	expect((await samples(other))[0][1].L24[3]).toBe(1);
 });
