@@ -383,6 +383,123 @@ header .w h1 {
 		background: var(--tint);
 	}
 }
+#geo.has {
+	background: var(--book);
+	color: #1a1a1a;
+}
+.gm .b {
+	width: 100%;
+	font-weight: 400;
+	text-align: left;
+	justify-content: flex-start;
+	overflow-wrap: anywhere;
+}
+@media (min-width: 900px) {
+	#meta .gm {
+		display: none;
+	}
+}
+@media (max-width: 899px) {
+	#geo {
+		display: none;
+	}
+	#meta .gm {
+		grid-column: 1/-1;
+		flex-basis: 100%;
+		font-size: 14px;
+	}
+	.gm .b {
+		font-size: 16px;
+		margin-top: 2px;
+	}
+}
+.pe {
+	border-bottom: 1px solid var(--rule);
+}
+.pe .pr1 {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 8px 0;
+}
+.pe .pr1 > div {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.pe .pr1 b {
+	font-weight: 600;
+	display: block;
+}
+.pe .fg {
+	padding: 4px 0 6px;
+}
+.pe.ed {
+	background: var(--soft);
+	margin-inline: -12px;
+	padding-inline: 12px;
+}
+#plist {
+	border-top: 1px solid var(--rule);
+	margin: 10px 0 14px;
+}
+#plist details > summary {
+	padding: 10px 0;
+	margin: 0;
+}
+.ck {
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr);
+	gap: 12px;
+	align-items: center;
+	min-height: 52px;
+	padding: 6px 4px;
+	border-bottom: 1px solid var(--rule);
+	cursor: pointer;
+	font-weight: 400;
+	font-size: inherit;
+}
+.ck input,
+.rb input {
+	width: 22px;
+	height: 22px;
+	min-height: 22px !important;
+	padding: 0;
+	margin: 0;
+	accent-color: var(--ink);
+}
+.ck b {
+	display: block;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+#ckl {
+	max-height: 46vh;
+	overflow-y: auto;
+	border-top: 1px solid var(--rule);
+	margin-top: 10px;
+}
+.rb {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	min-height: 44px;
+	font-weight: 400;
+	font-size: inherit;
+}
+.pvw {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 14px;
+	margin-top: 8px;
+}
+.pvw th,
+.pvw td {
+	text-align: left;
+	padding: 5px 10px 5px 0;
+	border-bottom: 1px solid var(--rule);
+	white-space: nowrap;
+}
 .pjr {
 	display: grid;
 	grid-template-columns: 24px minmax(0, 1fr);
@@ -1166,7 +1283,7 @@ table.vs th:not(:first-child) {
 	border: 0;
 }
 #v-setup section > h3,
-#sv h3 {
+#sv .sec > h3 {
 	font:
 		700 22px/1.1 'Barlow Semi Condensed',
 		'Arial Narrow',

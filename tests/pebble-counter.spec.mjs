@@ -125,10 +125,10 @@ test('an Excel file comes back in as it went out', async ({ page, device }) => {
 	await page.fill('#f-no', 'XL-1');
 	await tap(page, 'Granite', 'Rounded');
 	await page.click('nav [data-v=setup]');
-	const [file] = await Promise.all([page.waitForEvent('download'), page.click('#x-d')]);
+	const [file] = await Promise.all([page.waitForEvent('download'), page.click('#x-d').then(() => page.click('#ek'))]);
 	const other = await device();
 	await open(other);
-	await other.setInputFiles('#file', await file.path().then(async p => ({ name: 'x.xlsx', mimeType: '', buffer: await (await import('node:fs/promises')).readFile(p) })));
+	await other.setInputFiles('#lf', await file.path().then(async p => ({ name: 'x.xlsx', mimeType: '', buffer: await (await import('node:fs/promises')).readFile(p) })));
 	await expect.poll(() => samples(other)).toEqual(await samples(page));
 });
 
@@ -170,7 +170,7 @@ test('Setup connects by link or by address and key', async ({ page }) => {
 	await open(page);
 	await page.click('nav [data-v=setup]');
 	await expect(page.locator('#sv')).toContainText('Google Sheet');
-	await expect(page.locator('#sv')).toContainText('Excel workbook');
+	await expect(page.locator('#sv')).toContainText('Where samples are saved');
 	await page.fill('#sv #g-c', 'nonsense');
 	await page.click('#sv #g-j');
 	await expect(page.locator('#toast')).toContainText('connection link');
@@ -523,6 +523,8 @@ test('projects can be compared, archived and renamed', async ({ page }) => {
 	await expect(page.locator('#pjn')).toHaveText('South 2026');
 	expect((await state(page)).samples.map(s => s.project)).toEqual(['Recon Till Sampling Proj.', 'South 2026']);
 	await page.click('#parc');
+	await page.check('[data-k="South 2026"]');
+	await page.click('#kk');
 	await expect(page.locator('#pjn')).toHaveText('Recon Till Sampling Proj.');
 	await page.click('#pj');
 	await expect(page.locator('#pjl summary')).toHaveText('Archived (1)');
@@ -570,23 +572,27 @@ test('Excel can hold one project, each separately, or all of them', async ({ pag
 	await tap(page, 'Diorite', 'Angular');
 	await page.click('nav [data-v=setup]');
 	const { readFile, copyFile } = await import('node:fs/promises');
-	const save = async (id, n) => {
+	const save = async (names, separate) => {
 		const got = [], on = d => got.push(d);
 		page.on('download', on);
 		await page.click('#x-d');
-		await page.click(id);
-		await expect.poll(() => got.length, { timeout: 15000 }).toBe(n);
+		for (const box of await page.locator('[data-k]').all()) await box.setChecked(names.includes(await box.getAttribute('data-k')));
+		if (separate) await page.click('[name=em][value=""]');
+		await page.click('#ek');
+		await expect.poll(() => got.length, { timeout: 15000 }).toBe(separate ? names.length : 1);
 		page.off('download', on);
 		return got;
 	};
-	expect((await save('#e1', 1)).map(d => d.suggestedFilename())).toEqual(['Pebble counts - South East.xlsx']);
-	expect((await save('#e3', 2)).map(d => d.suggestedFilename())).toEqual(['Pebble counts - Recon Till Sampling Proj.xlsx', 'Pebble counts - South East.xlsx']);
-	const [all] = await save('#e4', 1);
+	const A = 'Recon Till Sampling Proj.', B = 'South/East', name = d => d.suggestedFilename();
+	expect((await save([B])).map(name)).toEqual(['Pebble counts - South East.xlsx']);
+	expect((await save([A, B], true)).map(name)).toEqual(['Pebble counts - Recon Till Sampling Proj.xlsx', 'Pebble counts - South East.xlsx']);
+	const [all] = await save([A, B]);
+	expect(name(all)).toBe('Pebble counts - all projects.xlsx');
 	const path = await all.path();
 	if (process.env.KEEP) await copyFile(path, process.env.KEEP);
 	const other = await device();
 	await open(other);
-	await other.setInputFiles('#file', { name: 'x.xlsx', mimeType: '', buffer: await readFile(path) });
+	await other.setInputFiles('#lf', { name: 'x.xlsx', mimeType: '', buffer: await readFile(path) });
 	await expect.poll(async () => (await state(other))?.samples.filter(s => s.no).map(s => [s.no, s.project]).sort()).toEqual([['A-1', 'Recon Till Sampling Proj.'], ['A-1', 'South/East']]);
 });
 
@@ -597,7 +603,7 @@ test('archived projects move to their own tabs, which a sync then leaves alone',
 	const watch = p => p.on('request', q => { try { const b = JSON.parse(q.postData()); if (b.pull) pulls.push(b.pull.join()); if (b.ops) writes.push(b.ops.map(o => o.action + ' ' + o.table).join()); } catch {} });
 	watch(page);
 	const rows = async name => ((await sheet.dump())[name]?.cells || (await sheet.dump())[name] || []).slice(1).filter(r => r.some(c => c !== '')).length;
-	const setArchived = async (p, name) => { await p.click('#pj'); if (await p.locator('#pjl summary').count()) await p.click('#pjl summary'); await p.click(`#pjl [data-p="${name}"]`); await p.click('nav [data-v=setup]'); await p.click('#parc'); };
+	const setArchived = async (p, name) => { await p.click('#pj'); if (await p.locator('#pjl summary').count()) await p.click('#pjl summary'); await p.click(`#pjl [data-p="${name}"]`); await p.click('#pj'); await p.click('#pja'); await p.click(`.ck:has([data-k="${name}"])`); await p.click('#kk'); };
 	await connect(page, key);
 	await page.click('nav [data-v=count]');
 	await page.fill('#f-no', 'A-1');
@@ -669,4 +675,129 @@ test('archived projects move to their own tabs, which a sync then leaves alone',
 	await syncNow(page);
 	expect((await samples(page)).find(s => s[1].L8)[1].L8[3]).toBe(2);
 	expect(await rows('Counts')).toBe(1);
+});
+
+test('coordinates: typed for one sample, or imported for many, and carried to the Sheet and Excel', async ({ page, device }) => {
+	const { readFile } = await import('node:fs/promises');
+	const geo = async (p, no) => (await state(p)).samples.find(s => s.no === no)?.geo;
+	await sheet.reset();
+	const key = await sheet.key();
+	await connect(page, key);
+	await page.click('nav [data-v=count]');
+	await page.fill('#f-no', 'T-1');
+	await tap(page, 'Granite', 'Rounded');
+	await page.click('#geo');
+	await page.fill('#gx', '512,345'); await page.fill('#gy', '6112345');
+	await page.click('#gk');
+	await expect(page.locator('#ge')).toContainText('UTM zone');
+	await page.fill('#gz', '13'); await page.click('#gk');
+	expect(await geo(page, 'T-1')).toEqual({ x: '512345', y: '6112345', z: '13N', d: 'NAD83' });
+	await page.click('#sda');
+	await page.fill('#f-no', 'T-2');
+	await page.click('#geo');
+	await expect(page.locator('#gz')).toHaveValue('13N');  // carried on from the last one
+	await page.click('[data-gk=""]');
+	await page.fill('#ga', '155.1'); await page.fill('#go', '-105.2'); await page.click('#gk');
+	await expect(page.locator('#ge')).toContainText('Latitude');
+	await page.fill('#ga', '55.1'); await page.click('#gk');
+	expect(await geo(page, 'T-2')).toEqual({ x: '-105.2', y: '55.1', z: '', d: 'NAD83' });
+
+	// a table: new samples are added, and ones already here keep their counts and gain coordinates
+	await page.click('nav [data-v=setup]');
+	await page.click('#imp');
+	const csv = 'Station,UTM E,Notes,Easting,Northing\nT-1,x,near the road,500001,6100001\nT-3,x,,500002,6100002\nT-4,x,,12,6100002\n';
+	await page.setInputFiles('#lf', { name: 'sites.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+	await expect(page.locator('#in')).toContainText('1 with coordinates that don’t look right');
+	await expect(page.locator('#in')).toContainText('Coordinates for 1 sample already here');
+	await page.click('#ia');
+	expect(await geo(page, 'T-1')).toMatchObject({ x: '500001', z: '13N' });
+	expect(await geo(page, 'T-3')).toMatchObject({ x: '500002' });
+	expect(await geo(page, 'T-4')).toBeUndefined();
+	expect((await state(page)).samples.find(s => s.no === 'T-1').c.L8[3]).toBe(1);
+	await page.click('#toast button');
+	expect(await geo(page, 'T-1')).toMatchObject({ x: '512345' });
+	expect(await geo(page, 'T-3')).toBeUndefined();
+
+	await syncNow(page);
+	const other = await device();
+	await connect(other, key);
+	expect([await geo(other, 'T-1'), await geo(other, 'T-2')]).toEqual([await geo(page, 'T-1'), await geo(page, 'T-2')]);
+	await page.click('nav [data-v=setup]');
+	const [file] = await Promise.all([page.waitForEvent('download'), page.click('#x-d').then(() => page.click('#ek'))]);
+	const third = await device();
+	await open(third);
+	await third.setInputFiles('#lf', { name: 'x.xlsx', mimeType: '', buffer: await readFile(await file.path()) });
+	await expect.poll(() => geo(third, 'T-2')).toEqual(await geo(page, 'T-2'));
+	expect(await geo(third, 'T-1')).toEqual(await geo(page, 'T-1'));
+
+	// the sample file can be filled in and comes straight back
+	await third.click('nav [data-v=setup]');
+	await third.click('#imp');
+	const [sample] = await Promise.all([third.waitForEvent('download'), third.click('#is')]);
+	expect(sample.suggestedFilename()).toBe('Pebble counter sample list.xlsx');
+	await third.setInputFiles('#lf', { name: 's.xlsx', mimeType: '', buffer: await readFile(await sample.path()) });
+	await expect(third.locator('#toast')).toContainText('no samples yet');
+});
+
+test('Setup manages every project: edit, archive and delete, with undo', async ({ page }) => {
+	await open(page);
+	await page.fill('#f-no', 'A-1');
+	await tap(page, 'Granite', 'Rounded');
+	await project(page, 'North');
+	await page.fill('#f-no', 'N-1');
+	await project(page, 'South');
+	await page.click('nav [data-v=setup]');
+	await expect(page.locator('#plist .pe')).toHaveCount(3);
+	await page.click('[data-pe="North"]');  // one that isn't open
+	await page.fill('#target', '60');
+	await page.fill('#dp', 'North 26');
+	await page.press('#dp', 'Tab');
+	await page.fill('#psz', '10 to 30 mm');
+	await page.press('#psz', 'Tab');
+	const q = (await state(page)).projects.find(x => x.name === 'North 26');
+	expect([q.target, q.size]).toEqual([60, '10 to 30 mm']);
+	expect((await state(page)).samples.find(s => s.no === 'N-1').project).toBe('North 26');
+	await expect(page.locator('#pjn')).toHaveText('South');
+	await page.click('#pdel');
+	await page.check('[data-k="North 26"]');
+	await page.check('[data-k="South"]');
+	await page.click('#kk');
+	await expect(page.locator('#dlg')).toContainText('the 1 sample');
+	await page.click('#ky');
+	expect((await state(page)).projects.map(x => x.name)).toEqual(['Recon Till Sampling Proj.']);
+	expect((await samples(page)).map(s => s[0])).toEqual(['A-1']);
+	await page.click('#toast button');
+	expect((await state(page)).projects.map(x => x.name).sort()).toEqual(['North 26', 'Recon Till Sampling Proj.', 'South']);
+	expect((await samples(page)).map(s => s[0])).toEqual(['A-1', 'N-1']);
+	await page.click('#parc');
+	for (const b of await page.locator('[data-k]').all()) await b.check();
+	await expect(page.locator('#kk')).toBeDisabled();  // one has to stay
+});
+
+test('samples save to a Sheet or an Excel file, and connecting one replaces the other', async ({ page }) => {
+	await sheet.reset();
+	const key = await sheet.key();
+	await page.addInitScript(() => { window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('counts.xlsx', { create: true }); });
+	await connect(page, key);
+	await page.click('nav [data-v=count]');
+	await page.fill('#f-no', 'A-1');
+	await tap(page, 'Granite', 'Rounded');
+	await page.click('nav [data-v=setup]');
+	await page.click('[data-pn=x]');
+	await expect(page.locator('#sv')).toContainText('replaces it');
+	await page.click('#x-n');
+	await expect(page.locator('#xls')).toHaveText('Saved in counts.xlsx.', { timeout: 15000 });
+	expect((await state(page)).sh).toBeFalsy();
+	expect(await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle('counts.xlsx')).getFile()).size)).toBeGreaterThan(5000);
+	await page.click('[data-pn=g]');
+	await expect(page.locator('#sv')).toContainText('counts.xlsx');
+	await page.fill('#g-c', `https://raiwet.ca/pebble-counter/${link(key)}`);
+	await page.click('#g-j');
+	await expect(page.locator('#xls')).toHaveText('Synced to Google.', { timeout: 15000 });
+	await page.reload();  // and the file stays let go
+	await page.waitForSelector('.lr');
+	await page.click('nav [data-v=setup]');
+	await page.click('[data-pn=x]');
+	await expect(page.locator('#x-n')).toBeVisible();
+	expect((await samples(page)).map(s => s[0])).toEqual(['A-1']);
 });

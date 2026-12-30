@@ -122,6 +122,7 @@
 							/></span>
 						</div>
 						<label class="xt">Logged by<input id="f-by" autocomplete="off" /></label>
+						<div class="xt gm"><span id="gml">Coordinates</span><button id="geo2" class="b" aria-labelledby="gml geo2"></button></div>
 					</div>
 					<div id="lay">
 						<section>
@@ -157,6 +158,12 @@
 									><button id="ks" class="b" aria-label="Shortcuts" title="Shortcuts (press ?)">
 										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
 											<path d="M2.500 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.500 14.200h9" stroke-linecap="round" />
+										</svg></button
+									><button id="geo" class="b" aria-haspopup="dialog">
+										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
+											<path
+												d="M12 21.500c4.500-5 7-8.500 7-12a7 7 0 0 0-14 0c0 3.500 2.500 7 7 12zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z"
+											/>
 										</svg></button
 									><button id="pr" class="b site">
 										<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">
@@ -201,31 +208,24 @@
 			<main id="v-setup" class="w" hidden>
 				<h2>Setup</h2>
 				<p id="xls" role="status"></p>
-				<div id="sv"></div>
 				<section id="pset">
-					<h3>Project</h3>
-					<p class="dim" id="pst"></p>
-					<div class="fg">
-						<label>Project name<input id="dp" autocomplete="off" /></label><label>Logged by<input id="db" autocomplete="off" /></label
-						><label
-							>Sample prefix<input
-								id="prefix"
-								placeholder="For example TS-26-"
-								autocomplete="off"
-								autocapitalize="characters"
-								spellcheck="false" /></label
-						><label>Pebbles per sample (target)<input id="target" type="number" min="0" inputmode="numeric" /></label
-						><label>Pebble size counted<input id="psz" placeholder="For example 10 to 30 mm" autocomplete="off" /></label>
-					</div>
-					<p class="dim">
-						New samples in this project start with these. Leave Logged by blank to copy it from the previous sample. Pebble size matters
-						when you compare projects.
-					</p>
+					<h3>Projects</h3>
+					<p class="dim">Open a project to work in it. Edit changes what its new samples start with.</p>
+					<div id="plist"></div>
 					<div class="row">
-						<button id="imp" class="b">Import list</button><button id="pnew" class="b">New project</button
-						><button id="parc" class="b"></button><button id="pdel" class="b">Delete project</button>
+						<button id="pnew" class="b">New project</button><button id="parc" class="b">Archive</button
+						><button id="pdel" class="b">Delete</button>
 					</div>
 				</section>
+				<section>
+					<h3>Import and export</h3>
+					<p class="dim">
+						Import adds samples from a pasted list, a range, or an Excel, CSV or text file. It can add coordinates too, including to samples
+						you already have.
+					</p>
+					<div class="row"><button id="imp" class="b">Import samples</button><button id="x-d" class="b">Export to Excel</button></div>
+				</section>
+				<div id="sv"></div>
 				<section>
 					<h3>Lithologies</h3>
 					<div class="row"><button id="laz" class="b">Sort A to Z</button><button id="ladd" class="b">Add lithology</button></div>
@@ -248,8 +248,7 @@
 		<div id="print" aria-hidden="true"></div>
 		<dialog id="dlg"></dialog>
 		<div id="toast" role="status" hidden></div>
-		<input id="lf" type="file" accept=".xlsx,.csv,.txt,.tsv,text/plain,text/csv" hidden aria-label="Choose a list of sample numbers" />
-		<input id="file" type="file" accept=".xlsx" hidden aria-label="Open Excel file" />
+		<input id="lf" type="file" accept=".xlsx,.csv,.txt,.tsv,text/plain,text/csv" hidden aria-label="Choose a file of samples" />
 		<script src="assets/js/lithologies.js"></script>
 		<script src="assets/js/app.js"></script>
 		<script async src="assets/js/exceljs.min.js"></script>

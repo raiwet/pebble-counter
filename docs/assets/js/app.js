@@ -186,6 +186,7 @@
 		S.samples = S.samples.filter((s) => used(s) || s.uid === S.cur);
 	}
 	function setScope(names, v = view) {
+		ed = undefined;
 		S.sc = names;
 		if (names?.length === 1) S.cp = names[0];
 		settle();
@@ -206,7 +207,7 @@
 	};
 	const sum = (a) => (a || []).reduce((x, y) => x + y, 0),
 		total = (s) => Object.values(s.c).reduce((x, a) => x + sum(a), 0);
-	const used = (s) => total(s) || s.no || s.remarks || Object.values(s.n).some(Boolean);
+	const used = (s) => total(s) || s.no || s.remarks || Object.values(s.n).some(Boolean) || s.geo;
 	const act = () => S.lith.filter((l) => l.name && !l.off),
 		L = (id) => S.lith.find((l) => l.id === id);
 	const SRT = { form: 'Form order', az: 'A to Z', most: 'Most counted' };
@@ -224,6 +225,95 @@
 			.map((l) => [l, sum(s.c[l.id])])
 			.filter((x) => x[1])
 			.sort((a, b) => b[1] - a[1]);
+	/* coordinates, kept as they were typed: x is easting or longitude, y is northing or latitude, z is the UTM zone (blank for latitude and longitude), d the datum */
+	const DATUM = ['NAD83', 'WGS84', 'NAD27'],
+		gnum = (v) => {
+			let t = String(v ?? '')
+					.trim()
+					.replace(/[\s,°]|m$/gi, ''),
+				g = /[WS]$/i.test(t);
+			t = t.replace(/[NSEW]$/i, '').replace('−', '-');
+			return t && !isNaN(t) ? (g ? '-' + t.replace('-', '') : t) : null;
+		};
+	const gzone = (v) => {
+		const m = String(v ?? '')
+			.trim()
+			.toUpperCase()
+			.match(/(\d{1,2})\s*([A-Z]?)/);
+		return m && +m[1] > 0 && +m[1] < 61 ? +m[1] + (m[2] === 'S' ? 'S' : 'N') : '';
+	};
+	function mkgeo(x, y, z, d) {
+		const a = gnum(x),
+			b = gnum(y);
+		if (a === null || b === null) return null;
+		d = String(d || '').trim() || 'NAD83';
+		if (z !== undefined) {
+			const k = gzone(z);
+			return k && +a >= 1e5 && +a <= 9e5 && +b >= 0 && +b <= 1e7 ? { x: a, y: b, z: k, d } : null;
+		}
+		return Math.abs(b) <= 90 && Math.abs(a) <= 180 ? { x: a, y: b, z: '', d } : null;
+	}
+	const geotxt = (g) => (g ? (g.z ? `${g.x} E, ${g.y} N, zone ${g.z}, ${g.d}` : `${g.y}, ${g.x}, ${g.d}`) : '');
+	const gsys = (g) => (g ? (g.z ? `${g.d} UTM ${g.z}` : `${g.d} latitude/longitude`) : ''),
+		ungsys = (x, y, t) => {
+			const m = String(t || '').match(/^(.*?)\s*(?:UTM\s*(\d+\s*[NS]?)|lat.*)$/i);
+			return m ? mkgeo(x, y, m[2], m[1]) : undefined;
+		};
+	const lastGeo = (p, not, z) =>
+		S.samples.filter((s) => s.geo && (!z || s.geo.z) && s !== not && s.project === p).sort((a, b) => b.u - a.u)[0]?.geo;
+	function geoAsk() {
+		const s = cur(),
+			g = s.geo,
+			b = g || lastGeo(s.project, s);
+		let utm = b ? !!b.z : true;
+		open(`<h2>Coordinates</h2><p class="dim">${esc(s.no || 'This sample')}. To add many at once, import a list in Setup.</p><div class="sg" role="group" aria-label="Kind of coordinates"><button data-gk="1">UTM</button><button data-gk="">Latitude, longitude</button></div>
+  <div class="fg" id="gu"><label>Easting (m)<input id="gx" inputmode="decimal" autocomplete="off" value="${g?.z ? esc(g.x) : ''}"></label><label>Northing (m)<input id="gy" inputmode="decimal" autocomplete="off" value="${g?.z ? esc(g.y) : ''}"></label><label>Zone<input id="gz" autocomplete="off" placeholder="For example 13" value="${esc(b?.z || lastGeo(s.project, s, 1)?.z || '')}"></label></div>
+  <div class="fg" id="gl"><label>Latitude<input id="ga" autocomplete="off" placeholder="For example 55.1234" value="${g && !g.z ? esc(g.y) : ''}"></label><label>Longitude<input id="go" autocomplete="off" placeholder="For example -105.1234" value="${g && !g.z ? esc(g.x) : ''}"></label></div>
+  <label style="margin-top:12px">Datum<select id="gd">${[...new Set([...DATUM, b?.d].filter(Boolean))].map((d) => `<option ${d === (b?.d || 'NAD83') ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></label><p id="ge" role="status" style="color:var(--red);font-weight:600"></p>
+  <div class="row"><button class="b p" id="gk">Save</button>${g ? '<button class="b" id="gr">Remove</button>' : ''}<button class="b" id="gc">Cancel</button></div>`);
+		const kind = () => {
+			$('gu').hidden = !utm;
+			$('gl').hidden = utm;
+			D.querySelectorAll('[data-gk]').forEach((x) => x.setAttribute('aria-pressed', !!x.dataset.gk === utm));
+		};
+		kind();
+		D.querySelectorAll('[data-gk]').forEach(
+			(x) =>
+				(x.onclick = () => {
+					utm = !!x.dataset.gk;
+					$('ge').textContent = '';
+					kind();
+				}),
+		);
+		$('gc').onclick = shut;
+		const put = (v) => {
+			const was = s.geo;
+			if (v) s.geo = v;
+			else delete s.geo;
+			touch(s);
+			shut();
+			bar2();
+			toast(v ? 'Coordinates saved.' : 'Coordinates removed.', 'Undo', () => {
+				if (was) s.geo = was;
+				else delete s.geo;
+				touch(s);
+				bar2();
+			});
+		};
+		if ($('gr')) $('gr').onclick = () => put(null);
+		$('gk').onclick = () => {
+			const v = utm
+				? mkgeo($('gx').value, $('gy').value, $('gz').value, $('gd').value)
+				: mkgeo($('go').value, $('ga').value, undefined, $('gd').value);
+			if (v) return put(v);
+			$('ge').textContent = utm
+				? !gzone($('gz').value)
+					? 'Enter a UTM zone from 1 to 60.'
+					: 'Check the numbers. An easting is usually 6 digits and a northing 7.'
+				: 'Check the numbers. Latitude goes from -90 to 90 and longitude from -180 to 180. West is negative.';
+		};
+		if (matchMedia('(pointer:fine)').matches) $(utm ? 'gx' : 'ga').focus();
+	}
 	const touch = (s) => {
 		s.u = Math.max(Date.now(), s.u + 1);
 		S.ch = Date.now();
@@ -937,6 +1027,10 @@
 		f.setAttribute('aria-label', end ? 'Start next sample' : 'Next sample');
 		f.title = end ? 'Start next sample' : 'Next sample';
 		$('mrt').textContent = [s.by, s.date].filter(Boolean).join(', ') || 'Add';
+		$('geo2').textContent = s.geo ? geotxt(s.geo) : 'Add coordinates';
+		$('geo').classList.toggle('has', !!s.geo);
+		$('geo').title = s.geo ? 'Coordinates: ' + geotxt(s.geo) : 'Add coordinates';
+		$('geo').setAttribute('aria-label', $('geo').title);
 		$('more').setAttribute('aria-expanded', $('meta').classList.contains('open'));
 		fit();
 	}
@@ -962,6 +1056,7 @@
 	}
 	$('prev').onclick = () => move(-1);
 	$('fwd').onclick = () => move(1);
+	$('geo').onclick = $('geo2').onclick = geoAsk;
 	$('more').onclick = () => {
 		$('meta').classList.toggle('open');
 		bar2();
@@ -1252,17 +1347,20 @@
 		banner();
 	}
 	$('add').onclick = start;
-	$('prefix').onchange = (e) => {
-		const q = P();
-		q.prefix = e.target.value.trim();
-		const s = cur();
-		if (q.prefix && s.project === q.name && (!used(s) || (s.auto && !total(s)))) {
-			s.no = '';
-			s.no = nextNo();
-			s.auto = 1;
-			touch(s);
-		}
-		touchP(q);
+	const edP = () => PJ($('dp').defaultValue);
+	const PF = {
+		prefix(e) {
+			const q = edP();
+			q.prefix = e.target.value.trim();
+			const s = cur();
+			if (q.prefix && s.project === q.name && (!used(s) || (s.auto && !total(s)))) {
+				s.no = '';
+				s.no = nextNo();
+				s.auto = 1;
+				touch(s);
+			}
+			touchP(q);
+		},
 	};
 	/* list import: paste, type a range, pick or drop a file */
 	const expand = (t) =>
@@ -1303,156 +1401,310 @@
 		if (c || o.at(-1).length) o.at(-1).push(c);
 		return o;
 	};
-	function importList(text = '', rows) {
-		let col = 0,
-			cols = [],
-			hd = false;
+	/* What each column of an imported table means, by its heading */
+	const COLS = [
+		['no', 'Sample number', /sample|station|site|^(no\.?|number|id|name)$/i],
+		['x', 'Easting', /east|^(utm)?[ _]?x$/i],
+		['y', 'Northing', /north|^(utm)?[ _]?y$/i],
+		['z', 'UTM zone', /zone/i],
+		['lat', 'Latitude', /^lat/i],
+		['lon', 'Longitude', /^(lon|lng)/i],
+		['d', 'Datum', /datum/i],
+		['date', 'Date', /date/i],
+		['by', 'Logged by', /logged|geologist|sampler|^by$/i],
+		['project', 'Project', /project|program/i],
+		['remarks', 'Remarks', /remark|comment|note/i],
+	];
+	const isoDate = (v) =>
+		v instanceof Date
+			? v.toISOString().slice(0, 10)
+			: /^\d{4}-\d\d-\d\d/.test(v)
+				? String(v).slice(0, 10)
+				: v && /\d/.test(v) && !isNaN(new Date(v))
+					? new Date(new Date(v) + ' UTC').toISOString().slice(0, 10)
+					: '';
+	function importList(text = '', rows, from = '', into = S.cp) {
+		let map = {},
+			hd = false,
+			cols = [];
 		if (rows) {
-			const n = Math.max(0, ...rows.map((x) => x.length));
+			const n = Math.max(0, ...rows.map((x) => x.length)),
+				H = (i) => String(rows[0][i] ?? '').trim();
 			cols = [...Array(n).keys()].filter((i) => rows.some((x) => String(x[i] ?? '').trim()));
-			const hi = cols.find((i) => /sample/i.test(rows[0][i] ?? ''));
-			hd = hi != null || cols.some((i) => /^(no\.?|number|id|name|station|site)$/i.test(String(rows[0][i] ?? '').trim()));
-			col = hi ?? cols[0] ?? 0;
-		}
-		const pre = P().prefix;
-		open(`<h2>Import sample numbers</h2><p style="margin-bottom:0">They go into <b>${esc(S.cp)}</b>.</p><p class="dim">Paste one per line, or type a range such as TS-001 to TS-050. You can also choose or drop an Excel, CSV or text file.</p>
-  ${cols.length > 1 ? `<label>Column with the sample numbers<select id="ic" style="width:100%;min-height:44px">${cols.map((i) => `<option value="${i}" ${i === col ? 'selected' : ''}>${esc(hd ? rows[0][i] || 'Column ' + (i + 1) : 'Column ' + (i + 1) + ': ' + rows[0][i])}</option>`).join('')}</select></label>` : ''}
-  <label style="margin-top:10px">Sample numbers<textarea id="it" rows="7" spellcheck="false" autocapitalize="off"></textarea></label>
-  ${pre ? `<label class="row" style="margin-top:8px"><input id="ip" type="checkbox" style="width:22px;min-height:22px;height:22px">Add ${esc(pre)} to numbers that don't have it</label>` : ''}
-  <p id="in" role="status" style="font-weight:600"></p><div class="row"><button class="b p" id="ia">Add</button><button class="b" id="if">Choose file</button><button class="b" id="ix">Cancel</button></div>`);
-		const fill = () => {
-			if (rows)
-				$('it').value = rows
-					.slice(hd ? 1 : 0)
-					.map((x) => String(x[+($('ic')?.value ?? col)] ?? '').trim())
-					.filter(Boolean)
-					.join('\n');
-		};
-		$('it').value = text;
-		fill();
-		const spare =
-			cur().project !== S.cp
-				? null
-				: !used(cur()) || (cur().auto && !total(cur()) && !cur().remarks && !Object.keys(cur().n).length)
-					? cur()
-					: null;
-		let hand = false;
-		const list = () => {
-			const raw = rows
-				? $('it')
-						.value.split('\n')
-						.map((x) => x.trim())
-						.filter(Boolean)
-				: expand($('it').value);
-			if ($('ip') && !hand) {
-				const w = raw.filter((x) => !x.toLowerCase().startsWith(pre.toLowerCase()));
-				$('ip').checked = w.length > 0 && w.every((x) => /^\d+[a-z]?$/i.test(x));
+			for (const [k, , re] of COLS) {
+				const i = cols.find((i) => re.test(H(i)) && !Object.values(map).includes(i));
+				if (i != null) map[k] = i;
 			}
-			const have = new Set(
-					inP(S.cp)
-						.filter((s) => s !== spare)
-						.map((s) => s.no.toLowerCase()),
-				),
-				o = [];
-			let dupe = 0;
-			for (let x of raw) {
-				if ($('ip')?.checked && !x.toLowerCase().startsWith(pre.toLowerCase())) x = pre + x;
-				const k = x.toLowerCase();
-				if (have.has(k)) dupe++;
-				else {
-					have.add(k);
-					o.push(x);
+			hd = Object.keys(map).length > 0;
+			map.no ??= cols.find((i) => !Object.values(map).includes(i)) ?? cols[0] ?? 0;
+		}
+		const lg = lastGeo(into, null, 1),
+			head = (i) => (hd && String(rows[0][i] ?? '').trim()) || 'Column ' + (i + 1);
+		open(`<h2>Import samples</h2>${rows ? `<p class="dim">${from ? `From ${esc(from)}. ` : ''}Check that the columns were read correctly.</p>` : `<p class="dim">Paste a list, type a range such as TS-001 to TS-050, or choose an Excel, CSV or text file. A table can include coordinates, dates and more. A workbook exported from this tool brings its counts too.</p><div class="row"><button class="b" id="if">Choose file</button><button class="b" id="is">Download sample file</button></div>`}
+  <label style="margin-top:10px">Add to project<select id="iq">${S.projects
+		.filter((q) => !q.archived || q.name === into)
+		.map((q) => `<option ${q.name === into ? 'selected' : ''}>${esc(q.name)}</option>`)
+		.join('')}</select></label>${map.project != null ? '<p class="dim">Rows with a project of their own go there instead.</p>' : ''}
+  ${
+		rows
+			? `<details style="margin-top:8px"><summary>Columns</summary><div class="fg">${COLS.map(([k, n]) => `<label>${n}<select data-m="${k}">${k === 'no' ? '' : '<option value="">None</option>'}${cols.map((i) => `<option value="${i}" ${map[k] === i ? 'selected' : ''}>${esc(head(i))}</option>`).join('')}</select></label>`).join('')}</div></details>
+  <div id="iz" class="fg" style="margin-top:10px"><label id="izz">UTM zone, where the file doesn’t say<input id="iz1" autocomplete="off" placeholder="For example 13" value="${esc(lg?.z || '')}"></label><label id="izd">Datum, where the file doesn’t say<select id="id1">${DATUM.map((d) => `<option ${d === (lg?.d || 'NAD83') ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div><div class="scroll" id="pv0"></div>`
+			: `<label style="margin-top:10px">Sample numbers<textarea id="it" rows="6" spellcheck="false" autocapitalize="off"></textarea></label>`
+	}
+  <label class="rb" id="ipl"><input id="ip" type="checkbox"><span></span></label>
+  <p id="in" role="status" style="font-weight:600"></p><div class="row"><button class="b p" id="ia">Import</button>${rows ? '<button class="b" id="ib">Start over</button>' : ''}<button class="b" id="ix">Cancel</button></div>`);
+		if (!rows) $('it').value = text;
+		let hand = false;
+		const Q = () => PJ($('iq').value),
+			at = (x, k) => (map[k] == null ? '' : (x[map[k]] ?? ''));
+		const free = () => {
+			const c = cur();
+			return !used(c) || (c.auto && !total(c) && !c.remarks && !c.geo && !Object.keys(c.n).length) ? c : null;
+		};
+		// o: samples to make; up: coordinates for samples already here
+		const plan = () => {
+			const q = Q(),
+				pre = q.prefix,
+				spare = free(),
+				raw = rows
+					? rows
+							.slice(hd ? 1 : 0)
+							.map((x) => ({ no: String(at(x, 'no')).trim(), x }))
+							.filter((v) => v.no)
+					: expand($('it').value).map((no) => ({ no })),
+				has = (n) => n.toLowerCase().startsWith(pre.toLowerCase());
+			$('ipl').hidden = !pre;
+			if (pre) {
+				$('ipl').lastElementChild.textContent = `Add ${pre} to numbers that don’t have it`;
+				if (!hand) {
+					const w = raw.filter((v) => !has(v.no));
+					$('ip').checked = w.length > 0 && w.every((v) => /^\d+[a-z]?$/i.test(v.no));
 				}
 			}
-			return [o, dupe];
+			const o = [],
+				up = [],
+				seen = new Map(),
+				key = (p, n) => p.toLowerCase() + '|' + n.toLowerCase();
+			let dupe = 0,
+				bad = 0,
+				zone = false,
+				datum = false,
+				noz = 0;
+			S.samples.forEach((s) => {
+				if (s !== spare && s.no) seen.set(key(s.project, s.no), s);
+			});
+			for (const v of raw) {
+				let no = v.no;
+				if ($('ip').checked && pre && !has(no)) no = pre + no;
+				const x = v.x,
+					p = (x && String(at(x, 'project')).trim()) || q.name,
+					k = key(PJ(p)?.name || p, no);
+				let geo = null;
+				if (x) {
+					const e = at(x, 'x'),
+						n = at(x, 'y'),
+						la = at(x, 'lat'),
+						lo = at(x, 'lon'),
+						d = String(at(x, 'd')).trim(),
+						u = String(e).trim() && String(n).trim(),
+						l = String(la).trim() && String(lo).trim();
+					if (u || l) {
+						if (!d) datum = true;
+						const z = at(x, 'z') || $('iz1').value;
+						if (u && !at(x, 'z')) {
+							zone = true;
+						}
+						geo = (u && mkgeo(e, n, z, d || $('id1').value)) || (l && mkgeo(lo, la, undefined, d || $('id1').value)) || null;
+						if (!geo) {
+							if (u && !gzone(z)) noz++;
+							else bad++;
+						}
+					}
+				}
+				if (seen.has(k)) {
+					const s = seen.get(k);
+					if (s && geo && JSON.stringify(s.geo) !== JSON.stringify(geo)) up.push([s, geo]);
+					else dupe++;
+					continue;
+				}
+				seen.set(k, null);
+				o.push({
+					no,
+					project: p,
+					geo,
+					date: x ? isoDate(at(x, 'date')) : '',
+					by: x ? String(at(x, 'by')).trim() : '',
+					remarks: x ? String(at(x, 'remarks')).trim() : '',
+				});
+			}
+			return { o, up, dupe, bad, zone, datum, noz, spare };
 		};
 		const upd = () => {
-			const [o, d] = list();
-			$('in').textContent =
-				o.length || d
-					? `${o.length} new${d ? `, ${d} already in the list` : ''}${o.length ? ': ' + o[0] + (o.length > 1 ? ' to ' + o.at(-1) : '') : ''}`
-					: '';
-			$('ia').disabled = !o.length;
-			$('ia').textContent = o.length ? `Add ${o.length} sample${o.length > 1 ? 's' : ''}` : 'Add';
+			const { o, up, dupe, bad, zone, datum, noz } = plan(),
+				c = (n) => n + ' sample' + (n === 1 ? '' : 's'),
+				t = [];
+			if (rows) {
+				$('iz').hidden = !zone && !datum;
+				$('izz').hidden = !zone;
+				$('izd').hidden = !datum;
+				const g = o.some((v) => v.geo) || up.length;
+				$('pv0').innerHTML =
+					o.length || up.length
+						? `<table class="pvw"><thead><tr><th>Sample</th>${g ? '<th>Coordinates</th>' : ''}</tr></thead><tbody>${[
+								...o.map((v) => [v.no, v.geo]),
+								...up.map(([s, y]) => [s.no, y]),
+							]
+								.slice(0, 4)
+								.map(([n, y]) => `<tr><td>${esc(n)}</td>${g ? `<td>${esc(geotxt(y))}</td>` : ''}</tr>`)
+								.join('')}</tbody></table>`
+						: '';
+			}
+			if (o.length) t.push(c(o.length) + ' to add' + (rows ? '' : ': ' + o[0].no + (o.length > 1 ? ' to ' + o.at(-1).no : '')));
+			if (up.length) t.push(`coordinates for ${c(up.length)} already here`);
+			if (dupe) t.push(`${dupe} already in the list`);
+			if (noz) t.push(`${noz} need a UTM zone before their coordinates can be used`);
+			if (bad) t.push(`${bad} with coordinates that don’t look right, which will be left out`);
+			$('in').textContent = t.length ? t.join('. ').replace(/(^|\. )([a-z])/g, (m, a, b) => a + b.toUpperCase()) + '.' : '';
+			$('ia').disabled = !o.length && !up.length;
+			$('ia').textContent = o.length ? `Add ${c(o.length)}` : up.length ? 'Add coordinates' : 'Import';
 		};
 		upd();
-		$('it').oninput = () => {
+		if (rows) {
+			D.querySelectorAll('[data-m]').forEach(
+				(x) =>
+					(x.onchange = () => {
+						if (x.value === '') delete map[x.dataset.m];
+						else map[x.dataset.m] = +x.value;
+						upd();
+					}),
+			);
+			$('iz1').oninput = $('id1').onchange = upd;
+			$('ib').onclick = () => importList('', undefined, '', $('iq').value);
+		} else {
+			$('it').oninput = () => {
+				const v = $('it').value;
+				if (v.includes('\t')) {
+					const g = csv(v).filter((x) => x.some((y) => y.trim()));
+					if (g.some((x) => x.length > 1)) return importList('', g, '', $('iq').value);
+				}
+				upd();
+			};
+			$('if').onclick = () => {
+				impInto = $('iq').value;
+				$('lf').click();
+			};
+			$('is').onclick = sampleFile;
+		}
+		$('iq').onchange = () => {
+			hand = false;
 			upd();
 		};
-		if ($('ip'))
-			$('ip').onchange = () => {
-				hand = true;
-				upd();
-			};
-		if ($('ic'))
-			$('ic').onchange = () => {
-				fill();
-				upd();
-			};
+		$('ip').onchange = () => {
+			hand = true;
+			upd();
+		};
 		$('ix').onclick = shut;
-		$('if').onclick = () => $('lf').click();
 		$('ia').onclick = () => {
-			const [o] = list(),
-				p = cur(),
+			const { o, up, spare } = plan(),
 				t = Date.now(),
-				add = o.map((no) => blank({ no, project: S.cp, by: P().by || p.by, u: t }));
-			if (spare) {
-				if (used(spare)) S.del[spare.uid] = Math.max(t, spare.u + 1);
-				S.cur = add[0].uid;
-			}
-			S.samples = [...S.samples.filter((s) => used(s) && s !== spare), ...add];
-			S.ch = t;
-			persist();
-			status();
-			queue();
-			shut();
-			go('samples');
-			toast(`${o.length} sample${o.length > 1 ? 's' : ''} added.`, 'Undo', () => {
-				drop(add.filter((s) => S.samples.includes(s) && !total(s)));
-				go(view);
+				was = up.map(([s]) => [s, s.geo]),
+				p = cur();
+			const add = o.map(({ geo, ...v }) => {
+				const q = proj(v.project);
+				return blank({ ...v, project: q.name, by: v.by || q.by || (p.project === q.name ? p.by : ''), u: t, ...(geo ? { geo } : {}) });
 			});
-		};
-	}
-	function exportAsk() {
-		const w = S.projects.filter((q) => inP(q.name).some(used)),
-			q = P(),
-			at = S.ch,
-			of = (x) => inP(x.name).filter(used),
-			vs = shown().filter((x) => w.includes(x));
-		if (w.length < 2) return download(undefined, w[0]?.name);
-		const n = (x) => {
-			const c = x.reduce((y, z) => y + of(z).length, 0);
-			return c + ' sample' + (c === 1 ? '' : 's');
-		};
-		open(
-			`<h2>Export to Excel</h2><div class="po">${w.includes(q) ? `<button class="b p" id="e1">${esc(q.name)}<small>1 file, ${n([q])}</small></button>` : ''}${vs.length > 1 && vs.length < w.length ? `<button class="b" id="e2">The ${vs.length} projects you’re showing<small>1 file with a Project column, ${n(vs)}</small></button>` : ''}<button class="b" id="e3">Every project, separately<small>${w.length} files, one for each project. Your browser may ask to allow several downloads.</small></button><button class="b" id="e4">Every project in one file<small>1 file with a Project column, ${n(w)}</small></button></div><p class="dim">“Every project” includes archived ones.</p><div class="row"><button class="b" id="e0">Cancel</button></div>`,
-		);
-		const on = (i, f) => {
-			if ($(i))
-				$(i).onclick = () => {
-					shut();
-					f();
-				};
-		};
-		on('e0', () => {});
-		on('e1', () => download(of(q), q.name, false));
-		on('e2', () => download(vs.flatMap(of), vs.length + ' projects', false));
-		on('e4', () => download());
-		on('e3', async () => {
-			for (const x of w) {
-				await download(of(x), x.name, false);
-				await new Promise((r) => setTimeout(r, 500));
+			up.forEach(([s, g]) => {
+				s.geo = g;
+				s.u = Math.max(t, s.u + 1);
+			});
+			if (add.length) {
+				if (spare) {
+					if (used(spare)) S.del[spare.uid] = Math.max(t, spare.u + 1);
+					S.samples = S.samples.filter((s) => s !== spare);
+				}
+				S.samples = [...S.samples.filter(used), ...add];
+				if (spare) S.cur = add[0].uid;
 			}
-			if (S.ch === at) {
-				S.saved = at;
+			S.ch = t;
+			const to = [...add, ...up.map((x) => x[0])];
+			shut();
+			if (to.some(inScope)) {
+				settle();
 				persist();
 				status();
+				queue();
+				go('samples');
+			} else {
+				status();
+				queue();
+				setScope([to[0].project], 'samples');
 			}
-		});
+			toast(
+				[
+					add.length && `${add.length} sample${add.length > 1 ? 's' : ''} added.`,
+					up.length && `Coordinates added to ${up.length} sample${up.length > 1 ? 's' : ''}.`,
+				]
+					.filter(Boolean)
+					.join(' '),
+				'Undo',
+				() => {
+					was.forEach(([s, g]) => {
+						if (g) s.geo = g;
+						else delete s.geo;
+						s.u = Math.max(Date.now(), s.u + 1);
+					});
+					drop(add.filter((s) => S.samples.includes(s) && !total(s)));
+					go(view);
+				},
+			);
+		};
+	}
+	let impInto;
+	async function sampleFile() {
+		await excel();
+		if (!window.ExcelJS) return toast('The Excel part did not load. Go online and reopen the tool.');
+		const wb = new ExcelJS.Workbook(),
+			a = wb.addWorksheet('Samples to import'),
+			b = wb.addWorksheet('How to fill it in'),
+			F = { name: 'Calibri', size: 11 },
+			hf = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE58A' } };
+		const c = [
+			['Sample number', 'TS-26-001', 'Yes', 'Letters and numbers, as written on the bag.', 18],
+			['Easting', 512345, '', 'In metres. Use easting, northing and zone, or latitude and longitude, not both.', 12],
+			['Northing', 6112345, '', 'In metres.', 12],
+			['UTM zone', '13N', 'With easting', 'A number on its own means north.', 11],
+			['Latitude', '', '', 'Decimal degrees, such as 55.1234.', 12],
+			['Longitude', '', '', 'Decimal degrees. West is negative, such as -105.1234.', 12],
+			['Datum', 'NAD83', '', 'NAD83, WGS84 or NAD27. The tool asks if it’s blank.', 10],
+			['Date', '2026-10-01', '', 'yyyy-mm-dd. When it was logged.', 12],
+			['Logged by', '', '', 'Blank uses the project’s own.', 16],
+			['Project', '', '', 'Blank uses the project you choose when importing.', 28],
+			['Remarks', '', '', '', 40],
+		];
+		a.columns = c.map((x) => ({ width: x[4] }));
+		a.addRow(c.map((x) => x[0]));
+		a.getColumn(1).numFmt = '@';
+		a.getColumn(8).numFmt = 'yyyy-mm-dd';
+		a.views = [{ state: 'frozen', ySplit: 1 }];
+		b.columns = [18, 16, 14, 70].map((width) => ({ width }));
+		b.addRow(['Column', 'Example', 'Needed', 'What goes in it']);
+		c.forEach((x) => b.addRow(x.slice(0, 4)));
+		b.addRow([]);
+		b.addRow(['Only the sample number is needed. Delete columns you don’t use, or keep them in any order. Extra columns are ignored.']);
+		for (const w of [a, b])
+			w.eachRow((x, i) =>
+				x.eachCell((y) => {
+					y.font = { ...F, bold: i === 1 };
+					if (i === 1) y.fill = hf;
+				}),
+			);
+		await give(wb, 'Pebble counter sample list.xlsx');
 	}
 	async function listFile(f) {
+		const into = PJ(impInto)?.name || S.cp;
+		impInto = '';
 		try {
-			if (/\.xlsx$/i.test(f.name)) {
+			if (/\.xls[xm]$/i.test(f.name)) {
 				await excel();
 				const buf = await f.arrayBuffer(),
 					wb = new ExcelJS.Workbook();
@@ -1463,7 +1715,7 @@
 					go('samples');
 					status();
 					queue();
-					return toast(n + ' samples added from ' + f.name + '.');
+					return toast(n ? `${n} sample${n === 1 ? '' : 's'} added from ${f.name}.` : `Nothing new in ${f.name}.`);
 				}
 				const w = wb.worksheets.find((w) => w.rowCount),
 					o = [];
@@ -1473,25 +1725,86 @@
 						const v = val(c);
 						a[i - 1] = v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
 					});
-					o.push(a);
+					if (a.some((y) => String(y ?? '').trim())) o.push(a);
 				});
-				return importList('', o);
+				if (!o.length) return toast('That file is empty.');
+				if (o.length === 1 && COLS.some((c) => c[2].test(o[0][0] || ''))) return toast('That file has headings but no samples yet.');
+				return importList('', o, f.name, into);
 			}
 			if (/\.xls$/i.test(f.name)) return toast('Save that older .xls file as .xlsx or CSV first.');
 			const t = (await f.text()).replace(/^\uFEFF/, ''),
-				o = csv(t).filter((x) => x.some((y) => y.trim()));
-			if (o.length)
-				importList(
-					o.some((x) => x.length > 1) || /sample/i.test(o[0][0]) ? '' : t,
-					o.some((x) => x.length > 1) || /sample/i.test(o[0][0]) ? o : null,
-				);
+				o = csv(t).filter((x) => x.some((y) => y.trim())),
+				tb = o.length && (o.some((x) => x.length > 1) || /sample/i.test(o[0][0]));
+			if (o.length) importList(tb ? '' : t, tb ? o : undefined, f.name, into);
 			else toast('That file is empty.');
 		} catch (e) {
 			console.warn(e);
 			toast('That file could not be read.');
 		}
 	}
+	const safe = (n) =>
+		n
+			.replace(/[^\p{L}\p{N} ._-]+/gu, ' ')
+			.replace(/\s+/g, ' ')
+			.trim()
+			.replace(/\.+$/, '');
+	function exportAsk() {
+		const w = S.projects.filter((q) => inP(q.name).some(used)),
+			of = (x) => inP(x.name).filter(used),
+			vs = shown();
+		if (!w.length) return toast('There are no samples to export yet.');
+		let one = true;
+		open(
+			`<h2>Export to Excel</h2>${ticks(w, (q) => vs.includes(q) || w.length === 1)}${w.length > 1 ? '<button class="mr" id="ea"></button>' : ''}<div id="eo"><label class="rb"><input type="radio" name="em" value="1" checked>One file, with a Project column</label><label class="rb"><input type="radio" name="em" value="">A separate file for each project</label></div><p id="en" role="status" class="dim" style="overflow-wrap:anywhere"></p><div class="row"><button class="b p" id="ek">Export</button><button class="b" id="ex">Cancel</button></div>`,
+		);
+		const nm = (t) =>
+			'Pebble counts - ' + (t.length === 1 ? safe(t[0].name) : t.length === w.length ? 'all projects' : t.length + ' projects') + '.xlsx';
+		const upd = () => {
+			const t = ticked();
+			$('eo').hidden = t.length < 2;
+			$('ek').disabled = !t.length;
+			if ($('ea')) $('ea').textContent = t.length === w.length ? 'Untick all' : 'Tick all';
+			$('en').textContent = !t.length
+				? 'Tick at least one project.'
+				: one || t.length < 2
+					? 'Saves as ' + nm(t)
+					: `Saves ${t.length} files, such as ${nm([t[0]])}. Your browser may ask to allow several downloads.`;
+		};
+		upd();
+		D.querySelectorAll('[name=em]').forEach(
+			(x) =>
+				(x.onchange = () => {
+					one = !!x.value;
+					upd();
+				}),
+		);
+		$('ckl').onchange = upd;
+		if ($('ea'))
+			$('ea').onclick = () => {
+				const all = ticked().length < w.length;
+				D.querySelectorAll('[data-k]').forEach((x) => (x.checked = all));
+				upd();
+			};
+		$('ex').onclick = shut;
+		$('ek').onclick = async () => {
+			const t = ticked(),
+				at = S.ch;
+			shut();
+			if (one || t.length < 2) await download(t.flatMap(of), nm(t));
+			else
+				for (const x of t) {
+					await download(of(x), nm([x]));
+					await new Promise((r) => setTimeout(r, 500));
+				}
+			if (t.length === w.length && S.ch === at && window.ExcelJS) {
+				S.saved = at;
+				persist();
+				status();
+			}
+		};
+	}
 	$('imp').onclick = () => importList();
+	$('x-d').onclick = exportAsk;
 	$('lf').onchange = (e) => {
 		const f = e.target.files[0];
 		e.target.value = '';
@@ -1598,21 +1911,42 @@
 			};
 		}
 	}
+	let ed; // the project whose fields are open in Setup; undefined until you choose, null for none
+	const cnt = (q) => {
+		const a = inP(q.name).filter(used),
+			n = a.reduce((x, s) => x + total(s), 0);
+		return a.length ? `${a.length} sample${a.length === 1 ? '' : 's'}, ${n.toLocaleString('en-CA')} pebbles` : 'No samples yet';
+	};
+	function plist() {
+		const E = ed === undefined ? (shown().length === 1 ? S.cp : null) : ed,
+			on = (q) => shown().includes(q);
+		const row = (q) => {
+			const x = q.name === E;
+			return `<div class="pe ${x ? 'ed' : ''}"><div class="pr1"><div><b>${esc(q.name)}</b><span class="dim">${cnt(q)}${on(q) ? ', showing now' : ''}</span></div>${S.sc?.length === 1 && S.sc[0] === q.name ? '' : `<button class="b" data-po="${esc(q.name)}">Open</button>`}<button class="b" data-pe="${esc(q.name)}" aria-expanded="${x}">${x ? 'Close' : 'Edit'}</button></div>${x ? `<div class="fg"><label>Project name<input id="dp" autocomplete="off" value="${esc(q.name)}"></label><label>Logged by<input id="db" autocomplete="off" value="${esc(q.by)}"></label><label>Sample prefix<input id="prefix" placeholder="For example TS-26-" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(q.prefix)}"></label><label>Pebbles per sample (target)<input id="target" type="number" min="0" inputmode="numeric" value="${q.target || ''}"></label><label>Pebble size counted<input id="psz" placeholder="For example 10 to 30 mm" autocomplete="off" value="${esc(q.size)}"></label></div><p class="dim">Leave Logged by blank to copy it from the previous sample. Pebble size matters when you compare projects.</p>` : ''}</div>`;
+		};
+		const live = S.projects.filter((q) => !q.archived),
+			old = S.projects.filter((q) => q.archived);
+		$('plist').innerHTML =
+			live.map(row).join('') +
+			(old.length
+				? `<details ${old.some((q) => q.name === E || on(q)) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>`
+				: '');
+	}
+	$('plist').onclick = (e) => {
+		const b = e.target.closest('button');
+		if (!b) return;
+		if (b.dataset.po) {
+			setScope([b.dataset.po]);
+			return;
+		}
+		const n = b.dataset.pe;
+		ed = b.getAttribute('aria-expanded') === 'true' ? null : n;
+		plist();
+		[...document.querySelectorAll('[data-pe]')].find((x) => x.dataset.pe === n)?.focus();
+	};
 	function setup() {
-		const q = P(),
-			n = inP(q.name).filter(used).length;
-		$('dp').value = q.name;
-		$('db').value = q.by;
-		$('prefix').value = q.prefix;
-		$('psz').value = q.size;
+		plist();
 		saveUI();
-		$('target').value = q.target || '';
-		$('pst').textContent =
-			(shown().length > 1
-				? `You’re showing ${scopeName().toLowerCase()}. These settings are for ${q.name}, which takes new samples. `
-				: '') + `${n} sample${n === 1 ? '' : 's'}${q.archived ? ', archived' : ''}. Switch projects at the top of the page.`;
-		$('parc').textContent = q.archived ? 'Bring back from archive' : 'Archive project';
-		$('pdel').hidden = n > 0 || S.projects.length < 2;
 		$('llist').innerHTML =
 			'<div class="ls lsh"><span>Code</span><span>Lithology</span><span>Comment reminder</span><span></span></div>' +
 			S.lith
@@ -1839,8 +2173,8 @@
 			n.children[1].focus();
 		}
 	};
-	$('dp').onchange = (e) => {
-		const q = P(),
+	PF.dp = (e) => {
+		const q = edP(),
 			old = q.name,
 			v = e.target.value.trim(),
 			o = PJ(v);
@@ -1860,13 +2194,20 @@
 		delete S.del['p:' + v.toLowerCase()];
 		if (S.sc) S.sc = S.sc.map((x) => (x === old ? v : x));
 		if (S.back === old) S.back = v;
-		S.cp = v;
+		if (S.cp === old) S.cp = v;
 		S.at[v] = S.at[old];
+		if (ed === old) ed = v;
 		touchP(q);
 		bar2();
+		e.target.defaultValue = v;
+		const w = e.target.closest('.pe');
+		w.querySelector('b').textContent = v;
+		w.querySelectorAll('[data-po],[data-pe]').forEach((x) => {
+			for (const k of ['po', 'pe']) if (x.dataset[k]) x.dataset[k] = v;
+		});
 	};
-	$('db').onchange = (e) => {
-		const q = P(),
+	PF.db = (e) => {
+		const q = edP(),
 			old = q.by,
 			v = e.target.value.trim();
 		q.by = v;
@@ -1879,45 +2220,119 @@
 			});
 		touchP(q);
 	}; // samples not started yet follow the change
-	$('target').onchange = (e) => {
-		const q = P();
+	PF.target = (e) => {
+		const q = edP();
 		q.target = Math.max(0, parseInt(e.target.value) || 0);
 		touchP(q);
 		bar2();
 	};
-	$('psz').onchange = (e) => {
-		const q = P();
+	PF.psz = (e) => {
+		const q = edP();
 		q.size = e.target.value.trim();
 		touchP(q);
 	};
 	$('pnew').onclick = () => newProject();
-	$('parc').onclick = () => {
-		const q = P();
-		q.archived = !q.archived;
-		touchP(q);
-		if (q.archived) {
-			const n = S.projects.find((x) => !x.archived);
-			setScope([(n || q).name]);
-			toast(`${q.name} is archived. Its samples are kept.`, 'Undo', () => {
-				q.archived = false;
-				touchP(q);
-				setScope([q.name]);
+	$('plist').onchange = (e) => PF[e.target.id]?.(e);
+	/* a list of projects to tick, used by archive, delete and export */
+	const ticks = (list, on) =>
+			`<div id="ckl">${list.map((q) => `<label class="ck"><input type="checkbox" data-k="${esc(q.name)}" ${on(q) ? 'checked' : ''}><span><b>${esc(q.name)}</b><span class="dim">${cnt(q)}${q.archived ? ', archived' : ''}</span></span></label>`).join('')}</div>`,
+		ticked = () => [...D.querySelectorAll('[data-k]:checked')].map((x) => PJ(x.dataset.k));
+	const names = (a) => (a.length === 1 ? a[0].name : a.length + ' projects');
+	function archiveAsk() {
+		open(
+			`<h2>Archive projects</h2><p class="dim">Tick the finished ones. They’re hidden, but every sample is kept. Untick one to bring it back.</p>${ticks(S.projects, (q) => q.archived)}<p id="ke" role="status" style="font-weight:600"></p><div class="row"><button class="b p" id="kk">Save</button><button class="b" id="kx">Cancel</button></div>`,
+		);
+		const upd = () => {
+			const t = ticked(),
+				none = t.length === S.projects.length,
+				same = S.projects.every((q) => q.archived === t.includes(q));
+			$('ke').textContent = none ? 'Keep at least one project unarchived.' : '';
+			$('kk').disabled = none || same;
+		};
+		upd();
+		$('ckl').onchange = upd;
+		$('kx').onclick = shut;
+		$('kk').onclick = () => {
+			const t = ticked(),
+				ch = S.projects.filter((q) => q.archived !== t.includes(q)),
+				sc = S.sc,
+				cp = S.cp;
+			const flip = () =>
+				ch.forEach((q) => {
+					q.archived = !q.archived;
+					touchP(q);
+				});
+			shut();
+			flip();
+			const keep = sc && sc.filter((n) => !PJ(n).archived);
+			S.cp = PJ(cp).archived ? S.projects.find((q) => !q.archived).name : cp;
+			setScope(sc === null ? null : keep.length ? keep : [S.cp]);
+			const a = ch.filter((q) => q.archived),
+				b = ch.filter((q) => !q.archived);
+			toast([a.length && `Archived ${names(a)}.`, b.length && `Brought back ${names(b)}.`].filter(Boolean).join(' '), 'Undo', () => {
+				flip();
+				S.cp = cp;
+				setScope(sc);
 			});
-		} else go('setup');
-	};
-	$('pdel').onclick = () => {
-		const q = P();
-		if (inP(q.name).some(used)) return;
-		S.projects = S.projects.filter((x) => x !== q);
-		S.del['p:' + q.name.toLowerCase()] = Date.now();
-		S.samples = S.samples.filter((s) => s.project !== q.name);
-		S.cp = (S.projects.find((x) => !x.archived) || S.projects[0]).name;
-		S.ch = Date.now();
-		status();
-		queue();
-		setScope([S.cp]);
-		toast(`Deleted ${q.name}.`);
-	};
+		};
+	}
+	function deleteAsk() {
+		open(
+			`<h2>Delete projects</h2><p class="dim">Deleting removes a project and its samples from every device${S.sh ? ' and the Google Sheet' : ''}. To hide a finished one instead, archive it.</p>${ticks(S.projects, () => false)}<div class="row"><button class="b p" id="kk" disabled>Delete</button><button class="b" id="kx">Cancel</button></div>`,
+		);
+		const count = (t) => t.reduce((x, q) => x + inP(q.name).filter(used).length, 0);
+		$('kx').onclick = shut;
+		$('ckl').onchange = () => {
+			const t = ticked();
+			$('kk').disabled = !t.length;
+			$('kk').textContent = t.length ? 'Delete ' + (t.length === 1 ? '1 project' : t.length + ' projects') : 'Delete';
+		};
+		const go2 = (t) => {
+			const mine = S.samples.filter((s) => t.includes(PJ(s.project))),
+				sc = S.sc,
+				cp = S.cp;
+			shut();
+			S.projects = S.projects.filter((q) => !t.includes(q));
+			t.forEach((q) => (S.del['p:' + q.name.toLowerCase()] = Math.max(Date.now(), q.u + 1)));
+			if (!S.projects.some((q) => !q.archived))
+				S.projects.push(newP(PJ(PROJ) || t.some((q) => q.name === PROJ) ? 'New project' : PROJ, { u: Date.now() }));
+			if (!PJ(S.cp) || P().archived) S.cp = S.projects.find((q) => !q.archived).name;
+			if (S.sc) S.sc = S.sc.filter(PJ);
+			drop(mine);
+			setScope(S.sc === null ? null : S.sc.length ? S.sc : [S.cp]);
+			toast(`Deleted ${names(t)}.`, 'Undo', () => {
+				t.forEach((q) => {
+					const k = 'p:' + q.name.toLowerCase();
+					q.u = Math.max(Date.now(), (S.del[k] || 0) + 1);
+					delete S.del[k];
+					if (!PJ(q.name)) S.projects.push(q);
+				});
+				mine.filter(used).forEach((s) => {
+					s.u = Math.max(Date.now(), (S.del[s.uid] || 0) + 1);
+					delete S.del[s.uid];
+					S.samples.push(s);
+				});
+				S.cp = cp;
+				S.ch = Date.now();
+				persist();
+				status();
+				queue();
+				setScope(sc);
+			});
+		};
+		$('kk').onclick = () => {
+			const t = ticked(),
+				n = count(t);
+			if (!n) return go2(t);
+			open(
+				`<h2>Delete ${esc(t.length === 1 ? t[0].name : t.length + ' projects')}?</h2><p>This also deletes ${n === 1 ? 'the 1 sample' : `all ${n} samples`} in ${t.length === 1 ? 'it' : 'them'}.${t.length > 1 ? ' ' + esc(t.map((q) => q.name).join(', ')) + '.' : ''}</p><div class="row"><button class="b p" id="ky">Delete ${n === 1 ? 'project and sample' : (t.length === 1 ? 'project' : 'projects') + ' and samples'}</button><button class="b" id="kz">Keep ${t.length === 1 ? 'it' : 'them'}</button></div>`,
+			);
+			$('ky').onclick = () => go2(t);
+			$('kz').onclick = shut;
+		};
+	}
+	$('parc').onclick = archiveAsk;
+	$('pdel').onclick = deleteAsk;
 	/* the switcher */
 	function projects() {
 		const row = (q) => {
@@ -1929,7 +2344,7 @@
 		const live = S.projects.filter((q) => !q.archived),
 			old = S.projects.filter((q) => q.archived);
 		open(
-			`<h2>Projects</h2><p class="dim">Choose one to work in. Tick two or more to show and compare them together.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b" id="pjx">Close</button></div>`,
+			`<h2>Projects</h2><p class="dim">Choose one to work in. Tick two or more to show and compare them together.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b" id="pja">Archive</button><button class="b" id="pjx">Close</button></div>`,
 		);
 		const ticks = () => [...D.querySelectorAll('[data-t]:checked')].map((x) => x.dataset.t),
 			upd = () => {
@@ -1951,6 +2366,7 @@
 			setScope(t);
 		};
 		$('pjw').onclick = newProject;
+		$('pja').onclick = archiveAsk;
 		$('pjx').onclick = shut;
 	}
 	function newProject() {
@@ -2049,8 +2465,25 @@
 			rg = (c) => `Counts!$${c}$2:$${c}$${M}`;
 		head(
 			sm,
-			['Sample no.', 'Project', 'Date', 'Logged by', 'Total pebbles', ...SH, 'Remarks', 'ID', 'Last edited', 'Label'],
-			[16, 28, 12, 16, 10, 8, 8, 8, 8, 8, 44],
+			[
+				'Sample no.',
+				'Project',
+				'Date',
+				'Logged by',
+				'Total pebbles',
+				...SH,
+				'Remarks',
+				'ID',
+				'Last edited',
+				'Label',
+				'Easting',
+				'Northing',
+				'UTM zone',
+				'Latitude',
+				'Longitude',
+				'Datum',
+			],
+			[16, 28, 12, 16, 10, 8, 8, 8, 8, 8, 44, 8, 8, 8, 12, 12, 10, 12, 12, 10],
 		);
 		// numbers can repeat between projects, so everything is matched on the hidden ID
 		const multi = new Set(ss.map((s) => s.project)).size > 1,
@@ -2068,6 +2501,7 @@
 				s.uid,
 				s.u,
 				lab(s),
+				...(s.geo ? (s.geo.z ? [+s.geo.x, +s.geo.y, s.geo.z, null, null, s.geo.d] : [null, null, null, +s.geo.y, +s.geo.x, s.geo.d]) : []),
 			]);
 			sm.getCell('C' + r).numFmt = 'yyyy-mm-dd';
 			sm.getCell('K' + r).alignment = { wrapText: true, vertical: 'top' };
@@ -2290,6 +2724,11 @@
 					u: +g('Last edited') || 1,
 				}),
 			);
+			const q =
+				ungsys(g('Easting or longitude'), g('Northing or latitude'), g('Coordinate system')) ||
+				mkgeo(g('Easting'), g('Northing'), g('UTM zone') || 'x', g('Datum')) ||
+				mkgeo(g('Longitude'), g('Latitude'), undefined, g('Datum'));
+			if (q) inn.at(-1).geo = q;
 		});
 		b.forEach((g) => {
 			const no = String(g('Sample no.')).trim(),
@@ -2438,7 +2877,7 @@
 			persist();
 		} catch (e) {
 			console.warn(e);
-			err = e.message === 'not-ours' ? 'That file is not a pebble workbook' : 'Close the file in Excel to save';
+			err = !H ? '' : e.message === 'not-ours' ? 'That file is not a pebble workbook' : 'Close the file in Excel to save';
 		}
 		busy = false;
 		status();
@@ -2464,7 +2903,20 @@
 	const TABS = { Samples: 'P5000', Counts: 'N20000', Lithologies: 'J300', Sync: 'D2000' },
 		ARCH = { 'Archived counts': 'N20000', 'Archived samples': 'P5000' },
 		art = !!window.claude?.use,
-		HS = ['ID', 'Sample no.', 'Project', 'Date', 'Logged by', 'Total pebbles', ...SH, 'Remarks', 'Last edited'],
+		HS = [
+			'ID',
+			'Sample no.',
+			'Project',
+			'Date',
+			'Logged by',
+			'Total pebbles',
+			...SH,
+			'Remarks',
+			'Last edited',
+			'Easting or longitude',
+			'Northing or latitude',
+			'Coordinate system',
+		],
 		HC = ['Sample ID', 'Sample no.', 'Lithology', ...SH, 'Total', 'Comments', 'Lithology ID', 'Project'],
 		HL = ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Lab notes'];
 	let gbusy = false,
@@ -2492,7 +2944,20 @@
 			],
 			sms = (ss) => [
 				HS,
-				...ss.map((s) => [s.uid, s.no, s.project, s.date, s.by, total(s), ...SH.map((_, k) => by(s, k)), s.remarks, String(s.u)]),
+				...ss.map((s) => [
+					s.uid,
+					s.no,
+					s.project,
+					s.date,
+					s.by,
+					total(s),
+					...SH.map((_, k) => by(s, k)),
+					s.remarks,
+					String(s.u),
+					s.geo?.x || '',
+					s.geo?.y || '',
+					gsys(s.geo),
+				]),
 			];
 		return {
 			...(arch ? { 'Archived counts': cts(old), 'Archived samples': sms(old) } : {}),
@@ -2906,6 +3371,7 @@
 			status();
 			return toast(m + '. The sheet was not connected.');
 		}
+		if (H) dropFile();
 		persist();
 		status();
 		toast('Connected. Every device that uses this sheet now shares the same samples.');
@@ -2951,18 +3417,15 @@
 			? Promise.resolve()
 			: new Promise((r) => addEventListener('load', r, { once: true }));
 	const fname = () => 'Pebble counts.xlsx';
-	async function download(ss, name, all = true) {
-		await excel();
-		if (!window.ExcelJS) return toast('The Excel part did not load. Go online and reopen the tool.');
-		const at = S.ch,
-			fn = name
-				? `Pebble counts, ${name.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim()}.xlsx`.replace(',', ' -').replace('..xlsx', '.xlsx')
-				: fname(),
-			b = new Blob([await book(ss).xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+	async function give(wb, fn) {
+		const b = new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 		try {
 			if (window.claude?.use) {
 				const d = await claude.use('downloads');
-				if (!d) return toast('Downloads are not available in this view. Use the HTML file instead.');
+				if (!d) {
+					toast('Downloads are not available in this view. Use the HTML file instead.');
+					return false;
+				}
 				await d.save({ filename: fn, data: b });
 			} else {
 				const a = document.createElement('a');
@@ -2971,52 +3434,59 @@
 				a.click();
 				setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
 			}
-			if (all) S.saved = at;
-			persist();
-			status();
-			shut();
+			return true;
 		} catch (e) {
 			console.warn(e);
 			toast('The Excel file was not saved.');
+			return false;
 		}
 	}
-	$('file').onchange = async (e) => {
-		const f = e.target.files[0];
-		e.target.value = '';
-		if (!f) return;
-		try {
-			const n = await bring(await f.arrayBuffer());
-			shut();
-			go(view);
-			status();
-			toast(n + (n === 1 ? ' sample' : ' samples') + ' added from ' + f.name + '.');
-		} catch (x) {
-			console.warn(x);
-			toast('That file is not a workbook made by this tool.');
-		}
-	};
+	async function download(ss, fn) {
+		await excel();
+		if (!window.ExcelJS) return toast('The Excel part did not load. Go online and reopen the tool.');
+		return give(book(ss), fn);
+	}
 	const sid = (t) => (t.match(/\/d\/([\w-]{25,})/) || t.match(/^\s*([\w-]{25,})\s*$/) || [])[1];
 	let svk = '',
 		way = 'l';
+	let pane = '';
+	const dropFile = () => {
+		H = null;
+		perm = false;
+		err = '';
+		clearTimeout(qt);
+		idb('readwrite', (s) => s.delete('x')).catch(() => {});
+	};
 	function saveUI() {
 		const def = document.querySelector('meta[name=pebble-sheet]')?.content,
 			xl = !!window.ExcelJS || document.readyState !== 'complete';
-		const H1 = `<div class="sec"><h3>Google Sheet</h3>${
-			S.sh
-				? `<p>Connected. Samples sync a few seconds after you pause, when you open the tool, and when you pull down to refresh.${gerr ? ` <b style="color:var(--red)">${esc(gerr)}.</b>` : ''}</p>${S.sh.id ? `<p><a style="color:inherit" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${esc(S.sh.id)}/edit">Open the sheet</a></p>` : ''}<div class="row"><button class="b p" id="g-s">Sync now</button>${S.sh.url ? '<button class="b" id="g-k">Copy connection link</button>' : ''}<button class="b" id="g-x">Disconnect</button></div>`
-				: art
-					? `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><div class="row">${def ? '<button class="b p" id="g-d">Connect my Pebble counts sheet</button>' : ''}</div><details><summary>Use a different sheet</summary><label>Google Sheet link<input id="g-l" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/…"></label><div class="row"><button class="b" id="g-j">Connect this sheet</button><button class="b" id="g-n">Create a new sheet</button></div></details>`
-					: `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><div class="sg" role="group" aria-label="How to connect"><button data-w2="l" aria-pressed="${way !== 'k'}">Connection link</button><button data-w2="k" aria-pressed="${way === 'k'}">Address and key</button></div>
+		const xp = can && (pane || (H && !S.sh ? 'x' : 'g')) === 'x',
+			other = xp
+				? S.sh && 'You’re connected to a Google Sheet. Connecting a workbook replaces it. Your samples stay in both.'
+				: H && !S.sh && `You’re saving to ${esc(H.name)}. Connecting a Google Sheet replaces it. Your samples stay in both.`;
+		const H1 =
+			`<div class="sec"><h3>Where samples are saved</h3><p class="dim">Every sample is on this device. Connect ${can ? 'a Google Sheet or an Excel file' : 'a Google Sheet'} so all your projects are also kept somewhere safe.${can || art ? '' : ' On a computer, Chrome and Edge can save to an Excel file instead.'}</p>
+  ${can ? `<div class="sg" role="group" aria-label="Where to save"><button data-pn="g" aria-pressed="${!xp}">Google Sheet</button><button data-pn="x" aria-pressed="${xp}">Excel file</button></div>` : ''}${other ? `<p>${other}</p>` : ''}` +
+			(xp
+				? ''
+				: `${
+						S.sh
+							? `<p>Connected. Samples sync a few seconds after you pause, when you open the tool, and when you pull down to refresh.${gerr ? ` <b style="color:var(--red)">${esc(gerr)}.</b>` : ''}</p>${S.sh.id ? `<p><a style="color:inherit" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${esc(S.sh.id)}/edit">Open the sheet</a></p>` : ''}<div class="row"><button class="b p" id="g-s">Sync now</button>${S.sh.url ? '<button class="b" id="g-k">Copy connection link</button>' : ''}<button class="b" id="g-x">Disconnect</button></div>`
+							: art
+								? `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><div class="row">${def ? '<button class="b p" id="g-d">Connect my Pebble counts sheet</button>' : ''}</div><details><summary>Use a different sheet</summary><label>Google Sheet link<input id="g-l" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/…"></label><div class="row"><button class="b" id="g-j">Connect this sheet</button><button class="b" id="g-n">Create a new sheet</button></div></details>`
+								: `<p>Use the same sheet on your phone and laptop and they share the same samples.</p><div class="sg" role="group" aria-label="How to connect"><button data-w2="l" aria-pressed="${way !== 'k'}">Connection link</button><button data-w2="k" aria-pressed="${way === 'k'}">Address and key</button></div>
       <div id="wl" ${way === 'k' ? 'hidden' : ''}><label>Connection link<input id="g-c" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://raiwet.ca/pebble-counter/#connect=…"></label><p class="dim">One link with the address and key already in it. It’s in the sheet’s Connect tab.</p><div class="row"><button class="b p" id="g-j">Connect</button></div></div>
       <div id="wk" ${way === 'k' ? '' : 'hidden'}><label>Script address<input id="g-u" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label><label style="margin-top:8px">Key<input id="g-y" autocomplete="off" autocapitalize="off" spellcheck="false"></label><p class="dim">The same details as the link, entered separately.</p><div class="row"><button class="b p" id="g-w">Connect</button></div></div>
       <button class="mr" id="g-h">How to set up a sheet</button>`
-		}</div>
-  <div class="sec"><h3>Excel workbook</h3>${
-		!xl
-			? '<p>The Excel part did not load. Check your connection and reopen the tool.</p>'
-			: `${H && perm ? `<p>Connected to <b>${esc(H.name)}</b>.${err ? ' <b style="color:var(--red)">' + esc(err) + '.</b>' : ''}</p>` : can ? '<p>Connect a workbook on this computer and every sample, from every project, saves into it as you go.</p>' : '<p>Export a project, or all of them, or add samples from an earlier workbook.</p>'}
-  <div class="row">${can ? `${H && !perm ? `<button class="b p" id="x-r">Reconnect ${esc(H.name)}</button>` : ''}${H && perm ? '<button class="b" id="x-s">Save now</button>' : ''}<button class="b" id="x-n">Create new file</button><button class="b" id="x-e">Connect existing file</button>` : ''}<button class="b" id="x-d">Download Excel file</button><button class="b" id="x-o">Add samples from a file</button></div>`
-	}</div>`;
+					}`) +
+			(!xp
+				? '</div>'
+				: `${
+						!xl
+							? '<p>The Excel part did not load. Check your connection and reopen the tool.</p>'
+							: `${H && perm ? `<p>Connected to <b>${esc(H.name)}</b>.${err ? ' <b style="color:var(--red)">' + esc(err) + '.</b>' : ''}</p>` : '<p>Every sample saves into one workbook on this computer as you go. It isn’t shared with your phone.</p>'}
+  <div class="row">${H ? `${perm ? '<button class="b p" id="x-s">Save now</button>' : `<button class="b p" id="x-r">Reconnect ${esc(H.name)}</button>`}<button class="b" id="x-z">Disconnect</button>` : '<button class="b p" id="x-n">Create new file</button><button class="b" id="x-e">Connect existing file</button>'}</div>`
+					}</div>`);
 		$('sv').innerHTML = H1;
 		svk = svKey();
 		const on = (i, f) => {
@@ -3035,6 +3505,14 @@
 					const h = await f();
 					shut();
 					await link(h);
+					if (!err && S.sh) {
+						S.sh = null;
+						gerr = '';
+						clearTimeout(gt);
+						persist();
+						status();
+					}
+					saveUI();
 				} catch (e) {
 					if (e.name !== 'AbortError') {
 						console.warn(e);
@@ -3056,8 +3534,20 @@
 				saveNow();
 			}
 		});
-		on('x-d', exportAsk);
-		on('x-o', () => $('file').click());
+		document.querySelectorAll('[data-pn]').forEach(
+			(b) =>
+				(b.onclick = () => {
+					pane = b.dataset.pn;
+					saveUI();
+					document.querySelector(`[data-pn=${pane}]`).focus();
+				}),
+		);
+		on('x-z', () => {
+			dropFile();
+			status();
+			saveUI();
+			toast('Disconnected. Your samples are still on this device and in the file.');
+		});
 		on('x-s', () => {
 			S.ch = Date.now();
 			shut();
@@ -3157,7 +3647,7 @@
 			by = SH.map((_, k) => Object.values(s.c).reduce((x, a) => x + a[k], 0)),
 			rows = S.lith.filter((l) => l.name && (!l.off || sum(s.c[l.id]))),
 			mx = Math.max(1, ...rows.map((l) => sum(s.c[l.id])));
-		return `<section class="ps"><table class="pt"><thead><tr class="hh"><td colspan="8">${PH('Pebble count', s.project || '')}<div class="pf"><div><span>Sample number</span><b>${esc(s.no || 'Not numbered')}</b></div><div><span>Date</span><b>${esc(s.date || '–')}</b></div><div><span>Logged by</span><b>${esc(s.by || '–')}</b></div><div><span>Pebbles</span><b>${t}</b></div></div></td></tr><tr><th>Lithology</th>${SH.map((x) => `<th class="n">${x}</th>`).join('')}<th class="t">Total</th><th class="p">Share</th></tr></thead><tbody>${rows
+		return `<section class="ps"><table class="pt"><thead><tr class="hh"><td colspan="8">${PH('Pebble count', s.project || '')}<div class="pf"><div><span>Sample number</span><b>${esc(s.no || 'Not numbered')}</b></div><div><span>Date</span><b>${esc(s.date || '–')}</b></div><div><span>Logged by</span><b>${esc(s.by || '–')}</b></div><div><span>Pebbles</span><b>${t}</b></div></div>${s.geo ? `<p style="margin:6pt 0 0">Coordinates: ${esc(geotxt(s.geo))}</p>` : ''}</td></tr><tr><th>Lithology</th>${SH.map((x) => `<th class="n">${x}</th>`).join('')}<th class="t">Total</th><th class="p">Share</th></tr></thead><tbody>${rows
 			.map((l) => {
 				const a = s.c[l.id] || [],
 					n = sum(a);
@@ -3255,7 +3745,7 @@
 		[
 			'proj',
 			'Projects',
-			`<ul class="hl"><li>Tap the project name at the top to switch. The sample list, Summary and printing then cover only that project.</li><li>To compare, tick two or more there and choose Show together, or pick All projects. Summary then puts them side by side.</li><li>Each project has its own prefix, target, default name and pebble size, in Setup. The lithology list is shared by all of them.</li><li>Two projects can use the same sample numbers.</li><li>When a project is finished, archive it in Setup. That hides it but keeps every sample. In a Google Sheet, its rows move to the “Archived” tabs, so syncing stays quick.</li></ul>`,
+			`<ul class="hl"><li>Tap the project name at the top to switch. The sample list, Summary and printing then cover only that project.</li><li>To compare, tick two or more there and choose Show together, or pick All projects. Summary then puts them side by side.</li><li>Setup lists every project. Edit one there to change its name, prefix, target, default name and pebble size. The lithology list is shared by all of them.</li><li>Two projects can use the same sample numbers.</li><li>When a project is finished, choose Archive in the project list or in Setup. That hides it but keeps every sample. In a Google Sheet, its rows move to the “Archived” tabs, so syncing stays quick.</li></ul>`,
 		],
 		[
 			'move',
@@ -3265,13 +3755,13 @@
 		[
 			'nos',
 			'New samples',
-			`<ul class="hl"><li>In Setup, enter who’s logging, and every new sample in the project starts with that name. Leave it blank to copy the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import list, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li></ul>`,
+			`<ul class="hl"><li>In Setup, enter who’s logging, and every new sample in the project starts with that name. Leave it blank to copy the previous sample.</li><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import samples, in Setup, adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li><li>An imported table can include coordinates, dates and more. Samples you already have keep their counts and only gain coordinates. Download sample file, in the same place, shows the columns.</li><li>To enter coordinates for one sample, ${DM.matches ? 'choose the pin beside Print on the Count page' : 'open Details on the Count page'}. UTM and latitude and longitude both work.</li></ul>`,
 		],
 		['sum', 'Summary', `<p>Totals across every sample, one lithology compared between samples, and which samples need attention.</p>`],
 		[
 			'save',
 			'Where samples are saved',
-			`<p>Counts are kept on this device as you tap. That copy can be lost if the browser’s data is cleared, so also use one of these, in Setup:</p><ul class="hl"><li><b>Google Sheet:</b> shares the same samples between your phone and laptop.</li><li><b>Excel workbook:</b> download a copy, or on a computer in Chrome or Edge, connect a workbook that saves as you count.</li></ul><p>One Google Sheet, or one connected workbook, holds all your projects. Download Excel file lets you export one project, each one separately, or all of them in one file.</p><p>If two devices change the same sample before syncing, the newest version is kept. Pull down from the top to refresh.</p>`,
+			`<p>Counts are kept on this device as you tap. That copy can be lost if the browser’s data is cleared, so also connect one of these, in Setup:</p><ul class="hl"><li><b>Google Sheet:</b> shares the same samples between your phone and laptop.</li><li><b>Excel file:</b> on a computer in Chrome or Edge, a workbook that saves as you count.</li></ul><p>Either one holds all your projects. Whichever you use, Export to Excel makes a copy of the projects you tick, in one file or a file each.</p><p>If two devices change the same sample before syncing, the newest version is kept. Pull down from the top to refresh.</p>`,
 		],
 		...(art
 			? []
@@ -3323,7 +3813,7 @@
 		[
 			'tips',
 			'Tips',
-			`<ul class="hl"><li><b>Sort the pebbles first.</b> Put each lithology in its own pile, type its code once, then press only the shape number for each pebble.</li><li><b>Use your own codes.</b> Change any lithology’s code in Setup to whatever you’ll remember.</li><li><b>Not sure what it is?</b> Tap the lithology’s name to see what it looks like and how to tell it from similar rocks.</li><li><b>Fill in Setup first.</b> Enter who’s logging, a sample prefix and the pebble size, and each new sample starts with them.</li><li><b>Have a list of samples already?</b> Use Import list in Setup, so you never type a number.</li><li><b>Before you hand it in,</b> check Needs attention in Summary. It lists low counts, missing notes and duplicate numbers.</li><li><b>Looking for a trend?</b> Compare samples in Summary shows one lithology across every sample.</li><li><b>Keep a second copy.</b> Connect a Google Sheet, or download the Excel file at the end of each day.</li></ul>`,
+			`<ul class="hl"><li><b>Sort the pebbles first.</b> Put each lithology in its own pile, type its code once, then press only the shape number for each pebble.</li><li><b>Use your own codes.</b> Change any lithology’s code in Setup to whatever you’ll remember.</li><li><b>Not sure what it is?</b> Tap the lithology’s name to see what it looks like and how to tell it from similar rocks.</li><li><b>Fill in Setup first.</b> Enter who’s logging, a sample prefix and the pebble size, and each new sample starts with them.</li><li><b>Have a list of samples already?</b> Use Import samples in Setup, so you never type a number.</li><li><b>Before you hand it in,</b> check Needs attention in Summary. It lists low counts, missing notes and duplicate numbers.</li><li><b>Looking for a trend?</b> Compare samples in Summary shows one lithology across every sample.</li><li><b>Keep a second copy.</b> Connect a Google Sheet, or download the Excel file at the end of each day.</li></ul>`,
 		],
 	];
 	function guide(to) {

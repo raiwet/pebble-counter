@@ -1,6 +1,6 @@
 # Pebble counter
 
-Count cracked pebbles in till samples by lithology and shape, in place of a paper tally sheet. Saves on the device first, then to its own Google Sheet or an Excel workbook.
+Count cracked pebbles in till samples by lithology and shape, in place of a paper tally sheet. Saves on the device first, then to its own Google Sheet or an Excel file, whichever is connected. Any projects can be exported to Excel.
 
 Live at **[raiwet.ca/pebble-counter](https://raiwet.ca/pebble-counter/)**, served by GitHub Pages from `docs/`.
 
@@ -34,6 +34,8 @@ To move it to a newer release, change `2026-12-25-2` in `docs/index.html`, `docs
 ## In the Sheet
 
 "Samples" has a row for each sample and "Counts" a row for each lithology in it. You can edit both, and add columns of your own. "Percent" and "Lithologies" are rewritten by the tool. "Sync" is its own record of the projects and what's been deleted.
+
+Coordinates are in three columns of "Samples": easting or longitude, northing or latitude, and the coordinate system, such as "NAD83 UTM 13N". Excel files split them into easting, northing, zone, latitude, longitude and datum.
 
 One Sheet holds every project. Each sample has a Project column, and the tool shows the projects picked at the top of the page. To finish with one, archive it in Setup. Its rows move to "Archived samples" and "Archived counts", and move back if you bring it back.
 
