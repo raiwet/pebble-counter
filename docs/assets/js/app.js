@@ -540,6 +540,10 @@
 		if (b) show(b.dataset.u);
 	};
 	const place = () => {
+		const hd = document.querySelector('header'),
+			C = $('scr');
+		if (DM.matches) C.before(hd);
+		else C.prepend(hd);
 		(RM.matches ? $('rpt') : document.querySelector('#lay>section')).append($('end'));
 		if (S) bar2();
 	};

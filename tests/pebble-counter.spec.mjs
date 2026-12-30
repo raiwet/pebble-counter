@@ -285,3 +285,14 @@ test('blank lithologies turn yellow once left, and the notice stays dismissed', 
 	await row.locator('[data-a=rm]').click();
 	await expect(page.locator('#llist .ls')).toHaveCount(n - 1);
 });
+
+test('on a computer the tabs stay put, centred, above the scroll bar', async ({ page }) => {
+	await open(page);
+	const at = () => page.evaluate(() => ['[data-v=count]', '[data-v=setup]', '#help'].map(s => { const b = document.querySelector('nav ' + s).getBoundingClientRect(); return [b.left, b.right]; }));
+	const first = await at();
+	expect(Math.abs((first[0][0] + first[1][1]) / 2 - 640)).toBeLessThan(2);
+	for (const v of ['samples', 'summary', 'setup']) { await page.click(`nav [data-v=${v}]`); expect(await at()).toEqual(first); }
+	expect(await page.evaluate(() => document.getElementById('scr').getBoundingClientRect().top >= document.querySelector('header').getBoundingClientRect().bottom)).toBe(true);
+	await page.setViewportSize({ width: 390, height: 800 });  // on a phone it scrolls away with the page
+	await expect.poll(() => page.evaluate(() => !!document.querySelector('#scr > header'))).toBe(true);
+});

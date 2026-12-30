@@ -512,7 +512,7 @@ nav .al::after {
 	font-weight: 400;
 }
 #prog {
-	height: 6px;
+	height: 10px;
 	background: var(--rule);
 	margin-block: 4px 8px;
 }
@@ -1088,14 +1088,19 @@ nav .al::after {
 		bottom: 24px !important;
 	}
 	header {
-		position: sticky;
-		top: 0;
-		z-index: 5;
+		flex: none;
 	}
 	header .w {
+		display: grid;
+		grid-template-columns: 1fr repeat(4, auto) 1fr;
+		gap: 0 4px;
 		padding-block: 0;
 		height: 52px;
-		flex-wrap: nowrap;
+		align-items: stretch;
+	}
+	h1 {
+		align-self: center;
+		justify-self: start;
 	}
 	h1 {
 		font-size: 22px;
@@ -1107,21 +1112,27 @@ nav .al::after {
 		vertical-align: -7px;
 	}
 	nav {
-		flex: 1;
-		align-self: stretch;
+		display: contents;
 	}
 	nav button {
-		padding: 4px 14px 0 !important;
+		padding: 4px 16px 0 !important;
 		min-height: 0;
+		position: relative;
+	}
+	nav .al::after {
+		position: absolute;
+		right: 4px;
+		top: 16px;
 	}
 	nav #help {
-		margin-left: auto;
+		margin: 0;
+		justify-self: end;
 	}
 	#v-samples,
 	#v-summary,
 	#v-setup {
-		max-width: 1240px;
-		margin: 0;
+		max-width: 1040px;
+		margin-inline: auto;
 	}
 	#v-count {
 		padding: 0;
@@ -1137,7 +1148,7 @@ nav .al::after {
 		flex-direction: column;
 		grid-row: 1/3;
 		position: sticky;
-		top: var(--hh);
+		top: 0;
 		height: calc(100dvh - var(--hh));
 		border-right: 1px solid var(--rule);
 	}
@@ -1222,7 +1233,7 @@ nav .al::after {
 		padding: 0 20px 24px;
 	}
 	#top {
-		top: var(--hh);
+		top: 0;
 		display: grid;
 		grid-template-columns: auto minmax(110px, 190px) minmax(0, 1fr) auto auto;
 		gap: 0 10px;
@@ -1259,7 +1270,6 @@ nav .al::after {
 		order: 6;
 		grid-column: 1/-1;
 		margin-block: 8px 6px;
-		height: 4px;
 	}
 	#hd {
 		order: 7;
@@ -1296,7 +1306,7 @@ nav .al::after {
 	}
 	#rp {
 		position: sticky;
-		top: var(--hh);
+		top: 0;
 		height: calc(100dvh - var(--hh));
 		overflow-y: auto;
 		border-left: 1px solid var(--rule);
