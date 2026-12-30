@@ -2,6 +2,13 @@
 
 The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
 
+## 0.11 (2026-12-30)
+
+- Samples can be sorted by number or date, or dragged into any order, several at once. The list beside Count and the arrows follow it, and so do exports. Each project keeps its own order.
+- On a computer, the sample list and the breakdown can be resized by dragging the line beside them.
+- Imports read UTM zones such as 13V from the datum column, and degrees, minutes and seconds.
+- Projects can be deleted from the project list as well as Setup.
+
 ## 0.10 (2026-12-30)
 
 - Shortcuts now show only the ones for the tab you're on. The keyboard button is on every tab.

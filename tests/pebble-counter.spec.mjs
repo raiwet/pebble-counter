@@ -926,7 +926,7 @@ test('shortcuts are the ones for the open tab, and the version matches the chang
 	const top = (await readFile(new URL('../CHANGELOG.md', import.meta.url), 'utf8')).match(/^## (\S+)/m)[1];
 	await expect(page.locator('#ver')).toHaveText('Version ' + top);
 	expect(await page.locator('#ver').getAttribute('target')).toBe('_blank');
-	for (const v of ['samples', 'summary']) { await page.click(`nav [data-v=${v}]`); await page.locator('.ksb:visible').click(); expect(await heads()).toEqual(['On every tab']); await page.click('#kc'); }
+	for (const v of ['samples', 'summary']) { await page.click(`nav [data-v=${v}]`); await page.locator('.ksb:visible').click(); expect(await heads()).toEqual(v === 'samples' ? ['Sample order', 'On every tab'] : ['On every tab']); await page.click('#kc'); }
 });
 
 test('Rusted becomes Oxidized with its counts, and an unused Mafic volcanic goes', async ({ page }) => {
@@ -1029,4 +1029,94 @@ test('headings and buttons stay put from tab to tab', async ({ page }) => {
 		expect(at[1]).toEqual(at[0]);
 		expect(at[2]).toEqual(at[0]);
 	}
+});
+
+test('samples can be sorted or dragged into order, and the list beside Count and other devices follow', async ({ page, device }) => {
+	await sheet.reset();
+	const key = await sheet.key();
+	await connect(page, key);
+	await page.click('nav [data-v=setup]');
+	await page.click('#imp');
+	await page.fill('#it', 'S-10\nS-9\nS-2\nS-1\nS-30');
+	await page.click('#ia');
+	const list = p => p.locator('#slist .sm > div:nth-child(2) > b').allInnerTexts(), side = p => p.locator('.sr bdi').allInnerTexts();
+	expect(await list(page)).toEqual(['S-10', 'S-9', 'S-2', 'S-1', 'S-30']);
+	await page.selectOption('#ssel', 'no');
+	expect(await list(page)).toEqual(['S-1', 'S-2', 'S-9', 'S-10', 'S-30']);
+	expect(await side(page)).toEqual(['S-1', 'S-2', 'S-9', 'S-10', 'S-30']);
+	const grip = n => page.locator(`#slist .sm:has(b:text-is("${n}")) .hd`);
+	await grip('S-30').click();
+	await grip('S-2').click({ modifiers: ['Control'] });
+	const a = await grip('S-2').boundingBox(), b = await grip('S-1').boundingBox();
+	await page.mouse.move(a.x + 10, a.y + 10);
+	await page.mouse.down();
+	await page.mouse.move(b.x + 10, b.y + 20, { steps: 4 });
+	await page.mouse.move(b.x + 10, b.y + 3, { steps: 4 });
+	await page.waitForTimeout(80);
+	await page.mouse.up();
+	const want = ['S-30', 'S-2', 'S-1', 'S-9', 'S-10'];
+	expect(await list(page)).toEqual(want);
+	await expect(page.locator('#ssel')).toHaveValue('mine');
+	await page.click('#toast button');
+	expect(await list(page)).toEqual(['S-1', 'S-2', 'S-9', 'S-10', 'S-30']);
+	await page.selectOption('#ssel', 'za');
+	await grip('S-1').focus();
+	await page.keyboard.press('ArrowUp');
+	expect(await list(page)).toEqual(['S-30', 'S-10', 'S-9', 'S-1', 'S-2']);
+	await page.click('nav [data-v=count]');
+	await page.click('.sr >> nth=0');
+	await page.keyboard.press('Control+ArrowDown');
+	await expect(page.locator('#f-no')).toHaveValue('S-10');
+	await syncNow(page);
+	const other = await device();
+	await connect(other, key);
+	await other.click('nav [data-v=samples]');
+	expect(await list(other)).toEqual(['S-30', 'S-10', 'S-9', 'S-1', 'S-2']);
+	expect(await side(other)).toEqual(['S-30', 'S-10', 'S-9', 'S-1', 'S-2']);
+});
+
+test('the sides can be resized, remembered and reset', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 800 });
+	await open(page);
+	const wide = () => page.evaluate(() => ['side', 'rp'].map(i => Math.round(document.getElementById(i).getBoundingClientRect().width)));
+	const first = await wide();
+	expect(first).toEqual([256, 325]);
+	const drag = async (id, by) => {
+		const b = await page.locator(id).boundingBox();
+		await page.mouse.move(b.x + 5, 400);
+		await page.mouse.down();
+		await page.mouse.move(b.x + 5 + by, 400, { steps: 4 });
+		await page.mouse.up();
+	};
+	await drag('#gl', 80);
+	await drag('#gR', -60);
+	expect(await wide()).toEqual([336, 385]);
+	await page.reload();
+	await page.waitForSelector('.lr');
+	expect(await wide()).toEqual([336, 385]);
+	await page.locator('#gl').dblclick({ position: { x: 5, y: 300 } });
+	await page.locator('#gR').dblclick({ position: { x: 5, y: 300 } });
+	expect(await wide()).toEqual(first);
+	await page.click('#pj');
+	await page.click('#pjd');
+	await expect(page.locator('#dlg h2')).toHaveText('Delete projects');
+});
+
+test('on a phone samples are dragged by touch, and tapping handles picks several', async ({ browser }) => {
+	const c = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }), page = await c.newPage();
+	await open(page);
+	await page.tap('nav [data-v=samples]');
+	await page.tap('[data-ex]');
+	const list = () => page.locator('#slist .sm > div:nth-child(2) > b').allInnerTexts(), first = await list(), grip = i => page.locator('#slist .hd').nth(i);
+	await grip(2).tap();
+	await grip(0).tap();
+	await expect(page.locator('#slist .hd i')).toHaveText(['2', '', '1']);
+	const cdp = await c.newCDPSession(page), a = await grip(2).boundingBox(), b = await page.locator('#slist .sm').nth(1).boundingBox(), x = a.x + 15;
+	const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+	await touch('touchStart', a.y + 20);
+	for (let i = 1; i <= 8; i++) await touch('touchMove', a.y + 20 + ((b.y + b.height - 4 - a.y - 20) * i) / 8);
+	await page.waitForTimeout(80);
+	await touch('touchEnd');
+	expect(await list()).toEqual([first[1], first[2], first[0]]);
+	await c.close();
 });

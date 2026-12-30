@@ -6,7 +6,7 @@
 		SN = ['Angular', 'Sub-angular', 'Sub-rounded', 'Rounded', 'Well rounded'];
 	const KEY = 'pebble-counter-v1',
 		uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-	const VERSION = '0.10'; // shown in Setup; CHANGELOG.md says what each one changed
+	const VERSION = '0.11'; // shown in Setup; CHANGELOG.md says what each one changed
 	const today = () => {
 		const d = new Date();
 		return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -168,11 +168,33 @@
 			const q = proj(s.project);
 			return S.sc ? S.sc.includes(q.name) : !q.archived;
 		};
-	const vis = () => {
-		const q = shown();
-		return q.length === 1
-			? S.samples.filter((s) => s.project === q[0].name)
-			: q.flatMap((x) => S.samples.filter((s) => s.project === x.name));
+	const vis = () => shown().flatMap((q) => ord(q.name));
+	// q.sort is how a project's samples are listed, and q.order the order they were dragged into
+	const SO = {
+			added: 'Order added',
+			no: 'Sample number, A to Z',
+			za: 'Sample number, Z to A',
+			new: 'Date, newest first',
+			old: 'Date, oldest first',
+			mine: 'My order',
+		},
+		CO = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+	const ord = (n) => {
+		const a = inP(n),
+			q = PJ(n),
+			k = q?.sort;
+		if (!k || k === 'added' || a.length < 2) return a;
+		const end = (x, y, v) => (v(y) ? 1 : 0) - (v(x) ? 1 : 0),
+			by =
+				k === 'mine'
+					? (
+							(m) => (x, y) =>
+								(m.get(x.uid) ?? 1e9) - (m.get(y.uid) ?? 1e9)
+						)(new Map((q.order || []).map((u, i) => [u, i])))
+					: k === 'new' || k === 'old'
+						? (x, y) => end(x, y, (s) => s.date) || (k === 'new' ? -1 : 1) * x.date.localeCompare(y.date)
+						: (x, y) => end(x, y, (s) => s.no) || (k === 'za' ? -1 : 1) * CO.compare(x.no, y.no);
+		return [...a].sort((x, y) => end(x, y, used) || by(x, y));
 	};
 	const inP = (n) => S.samples.filter((s) => s.project === n);
 	const scopeName = () => {
@@ -776,6 +798,7 @@
 				[
 					['Double-click', a + ' to a cell'],
 					['Double right-click', b + ' to a cell'],
+					['Drag a side line', 'Resize that side. Double-click resets it'],
 					[kb('Shift') + ' click', b + ' to a cell'],
 				],
 			],
@@ -803,6 +826,18 @@
 				v ? 'Lithology order' : 'Lithology order, in Setup',
 				[
 					['Drag a handle', 'Move that lithology, or all the picked ones'],
+					[kb(MOD) + ' click', 'Pick several. They drop in the order you picked them'],
+					[kb('Shift') + ' click', 'Pick everything in between'],
+					[kb('↑') + ' or ' + kb('↓'), 'Move it with the keyboard, from its handle'],
+					[kb('Space'), 'Pick it with the keyboard, from its handle'],
+					[kb('Esc'), 'Let go of the picked ones, or cancel a drag'],
+				],
+			],
+			[
+				'samples',
+				v ? 'Sample order' : 'Sample order, in Samples',
+				[
+					['Drag a handle', 'Move that sample, or all the picked ones'],
 					[kb(MOD) + ' click', 'Pick several. They drop in the order you picked them'],
 					[kb('Shift') + ' click', 'Pick everything in between'],
 					[kb('↑') + ' or ' + kb('↓'), 'Move it with the keyboard, from its handle'],
@@ -1019,6 +1054,76 @@
 		$('sda').disabled = canNew();
 	}
 	const canNew = () => inP(S.cp).some((s) => !used(s));
+	// drag the line beside either side panel; the widths stay on this device
+	{
+		const R = document.documentElement,
+			W = (() => {
+				try {
+					return JSON.parse(localStorage.getItem('pebble-widths')) || {};
+				} catch {
+					return {};
+				}
+			})();
+		const G = { gl: ['lw', $('side'), 215, () => innerWidth * 0.32, 1], gR: ['rw', $('rp'), 200, () => innerWidth * 0.38, -1] };
+		for (const [id, [k, el, lo, hi, dir]] of Object.entries(G)) {
+			const g = $(id),
+				set = (v) => {
+					if (v == null) {
+						delete W[k];
+						R.style.removeProperty('--' + k);
+					} else {
+						W[k] = Math.round(Math.max(lo, Math.min(hi(), v)));
+						R.style.setProperty('--' + k, W[k] + 'px');
+					}
+				},
+				keep = () => {
+					try {
+						localStorage.setItem('pebble-widths', JSON.stringify(W));
+					} catch {}
+					g.setAttribute('aria-valuenow', Math.round(el.getBoundingClientRect().width));
+					if (S) bar2();
+				};
+			if (W[k] >= lo) R.style.setProperty('--' + k, W[k] + 'px');
+			let d = null;
+			g.addEventListener('pointerdown', (e) => {
+				if (e.button) return;
+				e.preventDefault();
+				d = { x: e.clientX, w: el.getBoundingClientRect().width };
+				g.setPointerCapture(e.pointerId);
+				g.classList.add('on');
+				document.body.classList.add('rsz');
+			});
+			g.addEventListener('pointermove', (e) => {
+				if (d && e.clientX !== d.x) set(d.w + (e.clientX - d.x) * dir);
+			});
+			const end = () => {
+				if (!d) return;
+				d = null;
+				g.classList.remove('on');
+				document.body.classList.remove('rsz');
+				keep();
+			};
+			g.addEventListener('pointerup', end);
+			g.addEventListener('pointercancel', end);
+			g.addEventListener('dblclick', () => {
+				set(null);
+				keep();
+			});
+			g.addEventListener('keydown', (e) => {
+				const n = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+				if (n) {
+					e.preventDefault();
+					e.stopPropagation();
+					set(el.getBoundingClientRect().width + n * dir);
+					keep();
+				} else if (e.key === 'Home') {
+					e.preventDefault();
+					set(null);
+					keep();
+				}
+			});
+		}
+	}
 	$('sdq').oninput = side;
 	$('sda').onclick = () => start();
 	let sel = new Set(),
@@ -1391,7 +1496,7 @@
 			? a
 					.map((s) => {
 						const t = total(s);
-						return `<div class="sm"><div><b>${esc(s.no || 'No number')}</b><div class="dim">${esc([many ? s.project : '', s.date, s.by].filter(Boolean).join(', '))}${dup(s) ? ' <b style="color:var(--red)">Duplicate number</b>' : ''}</div></div><div class="big n">${t}</div><div class="tp">${
+						return `<div class="sm" data-u="${esc(s.uid)}">${HDB(s.no || 'this sample')}<div><b>${esc(s.no || 'No number')}</b><div class="dim">${esc([many ? s.project : '', s.date, s.by].filter(Boolean).join(', '))}${dup(s) ? ' <b style="color:var(--red)">Duplicate number</b>' : ''}</div></div><div class="big n">${t}</div><div class="tp">${
 							top(s)
 								.slice(0, 3)
 								.map(([l, v]) => esc(l.name) + ' ' + Math.round((v / t) * 100) + '%')
@@ -1400,7 +1505,29 @@
 					})
 					.join('')
 			: `<p>Samples you count are listed here. To see a finished workbook first, load three made-up samples.</p><button class="b" data-ex="1">Load example samples</button>`;
+		const k = [...new Set(shown().map((q) => q.sort || 'added'))];
+		$('srow').hidden = a.length < 2;
+		$('ssel').innerHTML =
+			(k.length > 1 ? '<option value="">Different in each project</option>' : '') +
+			Object.entries(SO)
+				.map(([v, n]) => `<option value="${v}">${n}</option>`)
+				.join('');
+		$('ssel').value = k.length > 1 ? '' : k[0];
+		smark();
 	}
+	$('ssel').onchange = (e) => {
+		const v = e.target.value;
+		if (!v) return;
+		const seen = vis().filter(used);
+		shown().forEach((q) => {
+			if ((q.sort || 'added') === v) return;
+			if (v === 'mine' && !q.order?.length) q.order = seen.filter((s) => s.project === q.name).map((s) => s.uid);
+			q.sort = v;
+			touchP(q);
+		});
+		samples();
+		bar2();
+	};
 	$('slist').onclick = (e) => {
 		const b = e.target.closest('button');
 		if (!b) return;
@@ -1883,7 +2010,7 @@
 			.replace(/\.+$/, '');
 	function exportAsk() {
 		const w = az().filter((q) => inP(q.name).some(used)),
-			of = (x) => inP(x.name).filter(used),
+			of = (x) => ord(x.name).filter(used),
 			vs = shown();
 		if (!w.length) return toast('There are no samples to export yet.');
 		let one = true;
@@ -2078,67 +2205,47 @@
 			S.lith
 				.map(
 					(l, i) =>
-						`<div class="ls " data-i="${i}"><button class="hd" aria-label="Move ${esc(l.name || l.code || 'this lithology')}" title="Drag to move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg><i></i></button><input data-f="code" value="${esc(l.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(l.name)}" aria-label="Lithology name" placeholder="Lithology name"><label class="as"><span>Comment reminder</span><input data-f="ask" value="${esc(l.ask)}" placeholder="Such as colour" aria-label="Comment reminder"></label><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button>${l.id[0] === 'X' && !S.samples.some((s) => (s.c[l.id] && sum(s.c[l.id])) || s.n[l.id]) ? '<button class="b" data-a="rm">Remove</button>' : `<button class="b" data-a="off">${l.off ? 'Show' : 'Hide'}</button>`}</div></div>`,
+						`<div class="ls " data-i="${i}">${HDB(l.name || l.code || 'this lithology')}<input data-f="code" value="${esc(l.code)}" placeholder="Code" aria-label="Code"><input data-f="name" value="${esc(l.name)}" aria-label="Lithology name" placeholder="Lithology name"><label class="as"><span>Comment reminder</span><input data-f="ask" value="${esc(l.ask)}" placeholder="Such as colour" aria-label="Comment reminder"></label><div class="row"><button class="b" data-a="up" aria-label="Move up">↑</button><button class="b" data-a="dn" aria-label="Move down">↓</button>${l.id[0] === 'X' && !S.samples.some((s) => (s.c[l.id] && sum(s.c[l.id])) || s.n[l.id]) ? '<button class="b" data-a="rm">Remove</button>' : `<button class="b" data-a="off">${l.off ? 'Show' : 'Hide'}</button>`}</div></div>`,
 				)
 				.join('');
 		flag();
 		lmark();
 	}
-	/* Handles: click, Ctrl-click and Shift-click pick rows, and dragging any picked one moves them all, in the order they were picked */
-	let ls = [],
-		la = '',
-		ld = null;
-	const lrows = () => [...document.querySelectorAll('#llist .ls[data-i]')],
-		lid = (x) => S.lith[x.dataset.i].id;
-	const lmark = () => {
-		ls = ls.filter(L);
-		lrows().forEach((x) => {
-			const n = ls.indexOf(lid(x));
-			x.classList.toggle('lsel', n >= 0);
-			x.querySelector('.hd').setAttribute('aria-pressed', n >= 0);
-			x.querySelector('.hd i').textContent = n >= 0 && ls.length > 1 ? n + 1 : '';
-		});
-	};
-	function lpick(id, e) {
-		const ids = S.lith.map((l) => l.id),
-			add = e.ctrlKey || e.metaKey;
-		if (e.shiftKey && ids.includes(la)) {
-			const a = ids.indexOf(la),
-				b = ids.indexOf(id),
-				g = ids.slice(Math.min(a, b), Math.max(a, b) + 1);
-			ls = add ? [...ls, ...g.filter((x) => !ls.includes(x))] : g;
-		} else {
-			la = id;
-			ls = add ? (ls.includes(id) ? ls.filter((x) => x !== id) : [...ls, id]) : [id];
-		}
-		lmark();
-	}
-	function lmove(at, say = true) {
-		// at: the gap to drop into, counted in the list as it is now
-		const old = [...S.lith],
-			mv = ls.map(L),
-			b = S.lith.slice(0, at).filter((l) => !mv.includes(l)).length,
-			rest = S.lith.filter((l) => !mv.includes(l));
-		rest.splice(b, 0, ...mv);
-		if (rest.every((l, i) => l === old[i])) return false;
-		S.lith = rest;
-		lch();
-		llist();
-		if (say)
-			toast(`Moved ${mv.length === 1 ? mv[0].name || mv[0].code || '1 lithology' : mv.length + ' lithologies'}.`, 'Undo', () => {
-				const now = S.lith;
-				S.lith = [...old.filter((l) => now.includes(l)), ...now.filter((l) => !old.includes(l))];
-				lch();
-				go(view);
-			});
-		return true;
-	}
-	{
-		const B = $('llist'),
-			line = document.createElement('div'),
+	/* Handles: click, Ctrl-click and Shift-click pick rows, and dragging any picked one moves them all, in the order they were picked.
+   o: view, row (selector), id (of a row), ids (all, in order), name (of one), many (word for several), move(gap, picked, say) */
+	function handles(B, o) {
+		let ls = [],
+			la = '',
+			ld = null;
+		const line = document.createElement('div'),
 			tag = document.createElement('div');
-		line.id = 'lline';
-		tag.id = 'ltag';
+		line.className = 'lline';
+		tag.className = 'ltag';
+		const rows = () => [...B.querySelectorAll(o.row)],
+			mark = () => {
+				const all = o.ids();
+				ls = ls.filter((x) => all.includes(x));
+				rows().forEach((x) => {
+					const n = ls.indexOf(o.id(x));
+					x.classList.toggle('lsel', n >= 0);
+					x.querySelector('.hd').setAttribute('aria-pressed', n >= 0);
+					x.querySelector('.hd i').textContent = n >= 0 && ls.length > 1 ? n + 1 : '';
+				});
+			};
+		const pick = (id, e) => {
+			const ids = o.ids(),
+				add = e.ctrlKey || e.metaKey || e.pointerType === 'touch';
+			if (e.shiftKey && ids.includes(la)) {
+				const a = ids.indexOf(la),
+					b = ids.indexOf(id),
+					g = ids.slice(Math.min(a, b), Math.max(a, b) + 1);
+				ls = add ? [...ls, ...g.filter((x) => !ls.includes(x))] : g;
+			} else {
+				la = id;
+				ls = add ? (ls.includes(id) ? ls.filter((x) => x !== id) : [...ls, id]) : [id];
+			}
+			mark();
+		};
 		const end = (drop) => {
 			const d = ld;
 			ld = null;
@@ -2148,7 +2255,7 @@
 			tag.remove();
 			document.body.classList.remove('ldr');
 			B.querySelectorAll('.mv').forEach((x) => x.classList.remove('mv'));
-			if (drop && d.on) lmove(d.at);
+			if (drop && d.on) o.move(d.at, ls, true);
 		};
 		const aim = () => {
 			const d = ld;
@@ -2159,21 +2266,21 @@
 				dn = d.y - (b.bottom - 60);
 			if (up > 0) s.scrollTop -= Math.min(12, up / 4);
 			else if (dn > 0) s.scrollTop += Math.min(12, dn / 4);
-			const rs = lrows();
+			const rs = rows();
 			d.at = rs.filter((x) => {
 				const q = x.getBoundingClientRect();
 				return d.y > q.top + q.height / 2;
 			}).length;
 			const q = (rs[d.at] || rs.at(-1)).getBoundingClientRect(),
-				o = B.getBoundingClientRect();
-			line.style.top = (rs[d.at] ? q.top : q.bottom) - o.top - 2 + 'px';
+				z = B.getBoundingClientRect();
+			line.style.top = (rs[d.at] ? q.top : q.bottom) - z.top - 2 + 'px';
 			tag.style.transform = `translate(${d.x + 16}px,${d.y + 10}px)`;
 			d.f = requestAnimationFrame(aim);
 		};
 		B.addEventListener('pointerdown', (e) => {
-			const x = e.target.closest('.ls[data-i]');
+			const x = e.target.closest(o.row);
 			if (!x || e.button || !e.target.closest('.hd')) return;
-			ld = { id: lid(x), x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY };
+			ld = { id: o.id(x), x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY };
 			B.setPointerCapture?.(e.pointerId);
 		});
 		B.addEventListener('pointermove', (e) => {
@@ -2186,10 +2293,10 @@
 			if (!ls.includes(d.id)) {
 				ls = [d.id];
 				la = d.id;
-				lmark();
+				mark();
 			}
-			lrows().forEach((x) => x.classList.toggle('mv', ls.includes(lid(x))));
-			tag.textContent = ls.length > 1 ? ls.length + ' lithologies' : L(d.id).name || L(d.id).code || '1 lithology';
+			rows().forEach((x) => x.classList.toggle('mv', ls.includes(o.id(x))));
+			tag.textContent = ls.length > 1 ? ls.length + ' ' + o.many : o.name(d.id);
 			document.body.append(tag);
 			B.append(line);
 			document.body.classList.add('ldr');
@@ -2198,57 +2305,134 @@
 		B.addEventListener('pointerup', (e) => {
 			const d = ld;
 			if (!d) return;
-			if (!d.on) lpick(d.id, e);
+			if (!d.on) pick(d.id, e);
 			end(true);
 		});
 		B.addEventListener('pointercancel', () => end());
 		addEventListener('keydown', (e) => {
-			if (e.key !== 'Escape' || view !== 'setup' || D.open) return;
+			if (e.key !== 'Escape' || view !== o.view || D.open) return;
 			if (ld) end();
 			else if (ls.length) {
 				ls = [];
-				lmark();
+				mark();
 			}
 		});
 		// Ctrl or Shift works anywhere on a row; an ordinary click elsewhere lets go
 		B.addEventListener('mousedown', (e) => {
-			const x = e.target.closest('.ls[data-i]');
+			const x = e.target.closest(o.row);
 			if (!x || e.target.closest('.hd') || e.button || !hdl.matches) return;
 			if ((e.ctrlKey || e.metaKey || e.shiftKey) && !e.target.closest('button') && e.target !== document.activeElement) {
 				e.preventDefault();
-				lpick(lid(x), e);
+				pick(o.id(x), e);
 			}
 		});
 		addEventListener('mousedown', (e) => {
-			if (ls.length && view === 'setup' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest?.('.hd,#toast')) {
+			if (ls.length && view === o.view && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest?.('.hd,#toast')) {
 				ls = [];
-				lmark();
+				mark();
 			}
 		});
 		B.addEventListener('keydown', (e) => {
-			const x = e.target.closest('.hd')?.closest('.ls');
+			const x = e.target.closest('.hd')?.closest(o.row);
 			if (!x) return;
-			const id = lid(x),
-				i = +x.dataset.i;
+			const id = o.id(x);
 			if (e.key === ' ' || e.key === 'Enter') {
 				e.preventDefault();
-				lpick(id, { ctrlKey: e.ctrlKey || e.metaKey || e.key === ' ', shiftKey: e.shiftKey });
+				pick(id, { ctrlKey: e.ctrlKey || e.metaKey || e.key === ' ', shiftKey: e.shiftKey });
 			} else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
 				e.preventDefault();
 				if (!ls.includes(id)) {
 					ls = [id];
 					la = id;
 				}
-				const p = ls.map((y) => S.lith.findIndex((l) => l.id === y));
-				lmove(e.key === 'ArrowUp' ? Math.max(0, Math.min(...p) - 1) : Math.min(S.lith.length, Math.max(...p) + 2), false);
-				lmark();
-				lrows()
-					.find((y) => lid(y) === id)
+				const all = o.ids(),
+					p = ls.map((y) => all.indexOf(y));
+				o.move(e.key === 'ArrowUp' ? Math.max(0, Math.min(...p) - 1) : Math.min(all.length, Math.max(...p) + 2), ls, false);
+				mark();
+				rows()
+					.find((y) => o.id(y) === id)
 					?.querySelector('.hd')
 					.focus();
 			}
 		});
+		return mark;
 	}
+	const HDB = (n) =>
+		`<button class="hd" aria-label="Move ${esc(n)}" title="Drag to move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg><i></i></button>`;
+	// ids with the picked ones moved into the gap at `at`, together and in the order picked
+	const into = (ids, at, p) => {
+		const r = ids.filter((x) => !p.includes(x));
+		r.splice(ids.slice(0, at).filter((x) => !p.includes(x)).length, 0, ...p);
+		return r;
+	};
+	const lmark = handles($('llist'), {
+		view: 'setup',
+		row: '.ls[data-i]',
+		id: (x) => S.lith[x.dataset.i].id,
+		ids: () => S.lith.map((l) => l.id),
+		name: (id) => L(id).name || L(id).code || '1 lithology',
+		many: 'lithologies',
+		move(at, p, say) {
+			const old = [...S.lith],
+				now = into(
+					old.map((l) => l.id),
+					at,
+					p,
+				).map(L);
+			if (now.every((l, i) => l === old[i])) return;
+			const n = p.length === 1 ? this.name(p[0]) : p.length + ' lithologies';
+			S.lith = now;
+			lch();
+			llist();
+			if (say)
+				toast(`Moved ${n}.`, 'Undo', () => {
+					const now = S.lith;
+					S.lith = [...old.filter((l) => now.includes(l)), ...now.filter((l) => !old.includes(l))];
+					lch();
+					go(view);
+				});
+		},
+	});
+	// samples stay in their own project: with several showing, each project keeps its part of the new order
+	const smark = handles($('slist'), {
+		view: 'samples',
+		row: '.sm[data-u]',
+		id: (x) => x.dataset.u,
+		ids: () =>
+			vis()
+				.filter(used)
+				.map((s) => s.uid),
+		name: (id) => S.samples.find((s) => s.uid === id)?.no || '1 sample',
+		many: 'samples',
+		move(at, p, say) {
+			const ids = this.ids(),
+				pr = Object.fromEntries(S.samples.map((s) => [s.uid, s.project])),
+				now = into(ids, at, p),
+				was = [];
+			for (const q of shown()) {
+				const a = ids.filter((u) => pr[u] === q.name),
+					b = now.filter((u) => pr[u] === q.name);
+				if (a.join() === b.join()) continue;
+				was.push([q, q.sort, q.order]);
+				q.sort = 'mine';
+				q.order = b;
+				touchP(q);
+			}
+			if (!was.length) return;
+			samples();
+			bar2();
+			const n = p.length === 1 ? this.name(p[0]) : p.length + ' samples';
+			if (say)
+				toast(`Moved ${n}.`, 'Undo', () => {
+					was.forEach(([q, s, o]) => {
+						q.sort = s;
+						q.order = o;
+						touchP(q);
+					});
+					go(view);
+				});
+		},
+	});
 	let pickL = '';
 	// projects side by side, as shares, with a warning when they may not be comparable
 	function versus(q, ss, li, f, pc) {
@@ -2638,7 +2822,7 @@
 		const live = az().filter((q) => !q.archived),
 			old = az().filter((q) => q.archived);
 		open(
-			`<h2>Projects</h2><p class="dim">Choose one to work in. Tick two or more to show and compare them together.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b" id="pja">Archive</button><button class="b" id="pjx">Close</button></div>`,
+			`<h2>Projects</h2><p class="dim">Choose one to work in. Tick two or more to show and compare them together.</p><div id="pjl">${live.map(row).join('')}${live.length > 1 ? `<div class="pjr ${S.sc === null ? 'on' : ''}"><i></i><button data-all="1"><b>All projects</b><span class="dim">Everything that isn’t archived</span></button></div>` : ''}${old.length ? `<details ${S.sc?.some((x) => PJ(x)?.archived) ? 'open' : ''}><summary>Archived (${old.length})</summary>${old.map(row).join('')}</details>` : ''}</div><div class="row"><button class="b p" id="pjs" hidden></button><button class="b" id="pjw">New project</button><button class="b" id="pja">Archive</button><button class="b" id="pjd">Delete</button><button class="b" id="pjx">Close</button></div>`,
 		);
 		const ticks = () => [...D.querySelectorAll('[data-t]:checked')].map((x) => x.dataset.t),
 			upd = () => {
@@ -2662,6 +2846,7 @@
 		};
 		$('pjw').onclick = newProject;
 		$('pja').onclick = archiveAsk;
+		$('pjd').onclick = deleteAsk;
 		$('pjx').onclick = shut;
 	}
 	function editProject(q) {
@@ -3287,7 +3472,19 @@
 				['set', 'lithologies', String(S.lu)],
 				...az()
 					.filter((q) => q.u > 1 || inP(q.name).some(used))
-					.map((q) => ['project', q.name, JSON.stringify([q.prefix, q.target, q.by, q.size, q.archived ? 1 : 0, q.u])]),
+					.map((q) => [
+						'project',
+						q.name,
+						JSON.stringify([
+							q.prefix,
+							q.target,
+							q.by,
+							q.size,
+							q.archived ? 1 : 0,
+							q.u,
+							...(q.sort ? [q.sort, (q.order || []).slice(0, 3000)] : []),
+						]),
+					]),
 				...(mark2() ? [['set', 'archive', mark2()]] : []),
 				...Object.entries(S.del).map(([k, v]) => ['deleted', k, String(v)]),
 			],
@@ -3397,7 +3594,16 @@
 				q = PJ(n),
 				u = +v[5] || 1;
 			if (S.del['p:' + n.toLowerCase()] >= u || (q && q.u >= u)) return;
-			const o = { prefix: v[0] || '', target: +v[1] || 0, by: v[2] || '', size: v[3] || '', archived: !!v[4], u };
+			const o = {
+				prefix: v[0] || '',
+				target: +v[1] || 0,
+				by: v[2] || '',
+				size: v[3] || '',
+				archived: !!v[4],
+				u,
+				sort: SO[v[6]] ? v[6] : '',
+				order: Array.isArray(v[7]) ? v[7] : [],
+			};
 			q ? Object.assign(q, o) : S.projects.push(newP(n, o));
 		});
 		S.projects = S.projects.filter((q) => !(S.del['p:' + q.name.toLowerCase()] >= q.u) || inP(q.name).some(used));
@@ -4056,7 +4262,7 @@
 		[
 			'move',
 			'Moving between samples',
-			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or tap New.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
+			`<ul class="hl"><li><b>On a computer:</b> pick a sample from the list on the left, or tap New.</li><li><b>Order:</b> in Samples, sort the list or drag it into an order of your own. The list beside Count and the arrows follow it.</li><li><b>On a phone:</b> use the arrows at the bottom, or tap the sample number between them to jump to any sample. On the last sample the right arrow becomes a plus, which starts a new one.</li></ul>`,
 		],
 		[
 			'nos',
@@ -4218,7 +4424,7 @@
 				if (e.touches.length > 1 || going) return;
 				y0 = e.touches[0].clientY;
 				x0 = e.touches[0].clientX;
-				pd = C.scrollTop <= 0 && e.target.tagName !== 'TEXTAREA' ? 1 : 0;
+				pd = C.scrollTop <= 0 && e.target.tagName !== 'TEXTAREA' && !e.target.closest('.hd') ? 1 : 0;
 			},
 			{ passive: true },
 		);
