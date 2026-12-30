@@ -1484,3 +1484,12 @@ test('a button that is only an icon says what it does', async ({ page }) => {
 	await expect(page.locator('[aria-label="Show Diorite"]')).toBeVisible();
 	await page.click('nav [data-v=summary]');
 });
+
+test('a shared link has a picture', async ({ page }) => {
+	await open(page);
+	const meta = p => page.locator(`meta[property="og:${p}"]`).getAttribute('content');
+	const img = await page.request.get(new URL('assets/png/' + (await meta('image')).split('/').pop(), page.url()).href);
+	expect(img.ok()).toBe(true);
+	const b = await img.body();
+	expect([b.readUInt32BE(16), b.readUInt32BE(20)].map(String)).toEqual([await meta('image:width'), await meta('image:height')]);
+});
