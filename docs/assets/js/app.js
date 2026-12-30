@@ -225,17 +225,16 @@
 					.map(([l, v]) => bar(l.name, v))
 					.join('') +
 				'</div><h2>Shape</h2><div>' +
-				SH.map((_, k) =>
-					bar(
-						SN[k],
-						Object.values(s.c).reduce((x, a) => x + a[k], 0),
-					),
-				).join('') +
+				SH.map((_, k) => [SN[k], Object.values(s.c).reduce((x, a) => x + a[k], 0)])
+					.filter((x) => x[1])
+					.map((x) => bar(...x))
+					.join('') +
 				'</div>'
 			: '<h2>Lithology</h2><p class="dim">The breakdown builds here as you count.</p>';
 	}
 	function filter() {
 		const q = $('q').value.trim().toLowerCase();
+		$('qx').hidden = !$('q').value;
 		hit = null;
 		let best = 9;
 		document.querySelectorAll('.lr').forEach((r) => {
@@ -287,6 +286,11 @@
 		S.sort = k[(k.indexOf(S.sort) + 1) % 3];
 		persist();
 		count();
+	};
+	$('qx').onclick = () => {
+		$('q').value = '';
+		filter();
+		$('q').focus();
 	};
 	$('q').onkeydown = (e) => {
 		if (/^[1-5]$/.test(e.key) && !e.ctrlKey && !e.metaKey) {
@@ -455,7 +459,10 @@
 			D.innerHTML = h;
 			D.onclick = null;
 			D.className = lg ? 'lg' : '';
+			const f = [...D.querySelectorAll('input,textarea,select')].filter((x) => !x.disabled);
+			f.forEach((x) => (x.disabled = true));
 			if (!D.open) D.showModal();
+			f.forEach((x) => (x.disabled = false));
 		},
 		shut = () => D.close();
 	const GR = ['Fine grained', 'Medium grained', 'Coarse grained'];
@@ -625,7 +632,6 @@
 	/* ---------- samples and setup ---------- */
 	function samples() {
 		const a = S.samples.filter(used);
-		$('prefix').value = S.prefix || '';
 		$('slist').innerHTML = a.length
 			? a
 					.map((s) => {
@@ -652,21 +658,28 @@
 		const s = S.samples.find((x) => x.uid === b.dataset.d),
 			i = S.samples.indexOf(s),
 			c = S.cur;
-		drop([s]);
-		samples();
-		toast(`Deleted ${s.no || 'sample'} (${total(s)} pebbles).`, 'Undo', () => {
-			s.u = Math.max(Date.now(), (S.del[s.uid] || 0) + 1);
-			delete S.del[s.uid];
-			S.samples = S.samples.filter((x) => used(x) || S.samples.length > 1);
-			S.samples.splice(i, 0, s);
-			S.samples = [...S.samples.filter(used), ...S.samples.filter((x) => !used(x)).slice(0, 1)];
-			S.cur = S.samples.some((x) => x.uid === c) ? c : s.uid;
-			S.ch = Date.now();
-			persist();
-			status();
-			queue();
-			go(view);
-		});
+		open(
+			`<h2>Delete ${esc(s.no || 'this sample')}?</h2><p>${total(s) ? `Its ${total(s)} pebble${total(s) > 1 ? 's' : ''} will be removed` : 'It has no pebbles yet. It will be removed'}${S.sh ? ' from every device that shares the sheet' : ''}.</p><div class="row"><button class="b r" id="dy">Delete</button><button class="b" id="dn">Keep it</button></div>`,
+		);
+		$('dn').onclick = shut;
+		$('dy').onclick = () => {
+			shut();
+			drop([s]);
+			samples();
+			toast(`Deleted ${s.no || 'sample'} (${total(s)} pebbles).`, 'Undo', () => {
+				s.u = Math.max(Date.now(), (S.del[s.uid] || 0) + 1);
+				delete S.del[s.uid];
+				S.samples = S.samples.filter((x) => used(x) || S.samples.length > 1);
+				S.samples.splice(i, 0, s);
+				S.samples = [...S.samples.filter(used), ...S.samples.filter((x) => !used(x)).slice(0, 1)];
+				S.cur = S.samples.some((x) => x.uid === c) ? c : s.uid;
+				S.ch = Date.now();
+				persist();
+				status();
+				queue();
+				go(view);
+			});
+		};
 	};
 	function drop(a) {
 		S.samples = S.samples.filter((s) => !a.includes(s));
@@ -691,7 +704,6 @@
 			touch(s);
 		}
 		lch();
-		samples();
 	};
 	/* list import: paste, type a range, pick or drop a file */
 	const expand = (t) =>
@@ -918,7 +930,7 @@
 				['L20', 3],
 				['L3', 2],
 			];
-		for (let i = 1; i <= 3; i++) {
+		for (let i = 3; i > 0; i--) {
 			const s = blank({ no: 'EXAMPLE-0' + i, by: 'Example', date: today(), u: Date.now() });
 			for (let p = 0; p < 100; p++) {
 				let x = R() * 100,
@@ -966,6 +978,8 @@
 		}
 	}
 	function setup() {
+		$('prefix').value = S.prefix || '';
+		saveUI(1);
 		$('target').value = S.target || '';
 		$('llist').innerHTML = S.lith
 			.map(
@@ -974,6 +988,78 @@
 			)
 			.join('');
 	}
+	let pickL = '';
+	function summary() {
+		const all = S.samples.filter(used),
+			ss = all.filter(total),
+			N = ss.reduce((x, s) => x + total(s), 0),
+			V = $('sumv'),
+			pc = (v, t) => (v / t) * 100,
+			f = (x) => (x < 10 && x % 1 ? x.toFixed(1) : Math.round(x)) + '%';
+		if (!N) {
+			V.innerHTML = '<p>Totals for all your samples appear here once you have counted some pebbles.</p>';
+			return;
+		}
+		const li = S.lith
+			.map((l) => {
+				const w = ss.map((s) => [s, pc(sum(s.c[l.id]), total(s))]).filter((x) => x[1]),
+					hi = [...w].sort((a, b) => b[1] - a[1])[0];
+				return {
+					l,
+					n: ss.reduce((x, s) => x + sum(s.c[l.id]), 0),
+					in: w.length,
+					hi,
+					sh: SH.map((_, k) => ss.reduce((x, s) => x + (s.c[l.id]?.[k] || 0), 0)),
+				};
+			})
+			.filter((x) => x.n)
+			.sort((a, b) => b.n - a.n);
+		if (!li.some((x) => x.l.id === pickL)) pickL = li[0].l.id;
+		const sh = SH.map((_, k) => li.reduce((x, y) => x + y.sh[k], 0)),
+			bar = (n, v, t, sub) =>
+				`<div class="bar"><span>${esc(n)}</span><b>${v} (${f(pc(v, t))})</b><i style="width:${pc(v, t)}%"></i>${sub ? `<small>${sub}</small>` : ''}</div>`;
+		const todo = [];
+		all.forEach((s) => {
+			const t = total(s),
+				w = [];
+			if (!s.no) w.push('no sample number');
+			if (dup(s)) w.push('duplicate number');
+			if (!t) w.push('not started');
+			else if (S.target && t < S.target) w.push(`${t} of ${S.target} pebbles`);
+			missing(s).forEach((l) => w.push(l.name.toLowerCase() + ' note missing'));
+			if (w.length) todo.push([s, w]);
+		});
+		V.innerHTML = `<div id="kf"><div><b>${ss.length}${all.length > ss.length ? `<small style="font-size:20px"> of ${all.length}</small>` : ''}</b>samples counted</div><div><b>${N.toLocaleString('en-CA')}</b>pebbles</div><div><b>${Math.round(N / ss.length)}</b>pebbles per sample, on average</div><div><b>${li.length}</b>lithologies found</div></div>
+  <div class="two"><div><h3>Lithology, all samples together</h3>${li.map((x) => bar(x.l.name, x.n, N, ss.length > 1 ? `In ${x.in} of ${ss.length} samples. Highest in ${esc(x.hi[0].no || 'unnumbered')}, ${f(x.hi[1])}` : '')).join('')}</div>
+  <div><h3>Shape, all samples together</h3>${sh.map((v, k) => (v ? bar(SN[k], v, N) : '')).join('')}
+  <h3>Compare samples</h3><label>Lithology<select id="cl" style="width:100%;min-height:44px;border:1px solid var(--dim);border-radius:4px;background:var(--bg);padding:0 8px">${li.map((x) => `<option value="${esc(x.l.id)}" ${x.l.id === pickL ? 'selected' : ''}>${esc(x.l.name)}</option>`).join('')}</select></label><p class="dim" style="margin:8px 0 4px">The longest bar is the highest share. Tap a sample to open it.</p><div id="cmp"></div></div></div>
+  <h3>Shape by lithology</h3><p class="dim" style="margin-top:0">Share of each lithology’s pebbles. Small totals can swing a lot.</p><table id="shp"><thead><tr><th>Lithology</th>${SH.map((x, k) => `<th title="${SN[k]}">${x}</th>`).join('')}<th>Tot.</th></tr></thead><tbody>${li.map((x) => `<tr><th scope="row">${esc(x.l.name)}</th>${x.sh.map((v) => `<td style="${v ? `background:color-mix(in srgb,var(--book) ${Math.round(12 + (v / x.n) * 48)}%,var(--bg))` : ''}">${v ? Math.round(pc(v, x.n)) + '%' : ''}</td>`).join('')}<td>${x.n}</td></tr>`).join('')}</tbody></table>
+  ${todo.length ? `<h3>Still to do</h3>${todo.map(([s, w]) => `<div class="fx"><span><b>${esc(s.no || 'No number')}</b><br><span class="dim">${esc(w.join(', '))}</span></span><button class="b" data-o="${esc(s.uid)}">Open</button></div>`).join('')}` : ''}`;
+		const cmp = () => {
+			const v = ss.map((s) => [s, sum(s.c[pickL]), total(s)]),
+				mx = Math.max(...v.map((x) => pc(x[1], x[2]))) || 1;
+			$('cmp').innerHTML = v
+				.map(
+					([s, n, t]) =>
+						`<button class="cmp" data-o="${esc(s.uid)}"><span class="bar"><span>${esc(s.no || 'No number')}</span><b>${f(pc(n, t))} (${n} of ${t})</b>${n ? `<i style="width:${(pc(n, t) / mx) * 100}%"></i>` : ''}</span></button>`,
+				)
+				.join('');
+		};
+		cmp();
+		$('cl').onchange = (e) => {
+			pickL = e.target.value;
+			cmp();
+		};
+	}
+	$('sumv').onclick = (e) => {
+		const b = e.target.closest('[data-o]');
+		if (b) {
+			S.cur = b.dataset.o;
+			persist();
+			go('count');
+			$('scr').scrollTop = 0;
+		}
+	};
 	const lch = () => {
 		S.lu = S.ch = Date.now();
 		persist();
@@ -1027,7 +1113,11 @@
 		S.lith.push({ id: 'X' + uid(), code: '', name: '', ask: '', off: false });
 		lch();
 		setup();
-		$('llist').lastChild.children[1].focus();
+		{
+			const n = $('llist').lastChild;
+			n.scrollIntoView({ block: 'center' });
+			n.children[1].focus();
+		}
 	};
 	$('target').onchange = (e) => {
 		S.target = Math.max(0, parseInt(e.target.value) || 0);
@@ -1035,12 +1125,13 @@
 	};
 	function go(v) {
 		view = v;
-		for (const x of ['count', 'samples', 'setup']) $('v-' + x).hidden = x !== v;
+		if (v !== 'setup') $('sv').innerHTML = '';
+		for (const x of ['count', 'samples', 'summary', 'setup']) $('v-' + x).hidden = x !== v;
 		$('nav').hidden = v !== 'count';
 		document
 			.querySelectorAll('nav button')
 			.forEach((b) => (b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-		({ count, samples, setup })[v]();
+		({ count, samples, summary, setup })[v]();
 	}
 	document.querySelector('nav').onclick = (e) => e.target.dataset.v && go(e.target.dataset.v);
 
@@ -1381,8 +1472,17 @@
 			};
 		});
 	const dirty = () => S.ch > S.saved && S.samples.some(used);
+	const svKey = () => JSON.stringify([S.sh, gerr, H?.name, perm, err]);
 	function status() {
 		let t;
+		if (
+			view === 'setup' &&
+			!D.open &&
+			$('sv').innerHTML &&
+			svKey() !== svk &&
+			!$('sv').contains(document.activeElement?.matches('input') ? document.activeElement : null)
+		)
+			saveUI(1);
 		if (S.sh) t = gerr ? gerr : gbusy ? 'Syncing…' : S.sa >= S.ch ? 'Synced to Google' : 'Syncing soon';
 		else
 			t =
@@ -1879,6 +1979,10 @@
 	};
 	const sid = (t) => (t.match(/\/d\/([\w-]{25,})/) || t.match(/^\s*([\w-]{25,})\s*$/) || [])[1];
 	$('xl').onclick = async () => {
+		if (view === 'setup' && !(H && !perm && !S.sh)) {
+			$('scr').scrollTop = 0;
+			return;
+		}
 		if (H && !perm && !S.sh) {
 			try {
 				perm = (await H.requestPermission({ mode: 'readwrite' })) === 'granted';
@@ -1890,9 +1994,13 @@
 				return saveNow();
 			}
 		}
+		saveUI();
+	};
+	let svk = '';
+	function saveUI(inn) {
 		const def = document.querySelector('meta[name=pebble-sheet]')?.content,
 			xl = !!window.ExcelJS;
-		open(`<h2>Save</h2><div class="sec"><h3>Google Sheet</h3>${
+		const H1 = `<div class="sec"><h3>Google Sheet</h3>${
 			S.sh
 				? `<p>Connected. Samples sync a few seconds after you pause, when you open the tool, and when you pull down to refresh.${gerr ? ` <b style="color:var(--red)">${esc(gerr)}.</b>` : ''}</p>${S.sh.id ? `<p><a style="color:inherit" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${esc(S.sh.id)}/edit">Open the sheet</a></p>` : ''}<div class="row"><button class="b p" id="g-s">Sync now</button>${S.sh.url ? '<button class="b" id="g-k">Copy connection link</button>' : ''}<button class="b" id="g-x">Disconnect</button></div>`
 				: art
@@ -1905,8 +2013,15 @@
 		!xl
 			? '<p>The Excel part did not load. Check your connection and reopen the tool.</p>'
 			: `${H && perm ? `<p>Connected to <b>${esc(H.name)}</b>.${err ? ' <b style="color:var(--red)">' + esc(err) + '.</b>' : ''}</p>` : can ? '<p>Connect a workbook on this computer and every sample saves into it as you go.</p>' : '<p>Download every sample in one workbook, or add samples from an earlier one.</p>'}
-  <div class="row">${can ? `${H && perm ? '<button class="b" id="x-s">Save now</button>' : ''}<button class="b" id="x-n">Create new file</button><button class="b" id="x-e">Connect existing file</button>` : ''}<button class="b" id="x-d">Download Excel file</button><button class="b" id="x-o">Add samples from a file</button></div>`
-	}</div><div class="sec row"><button class="b" id="x-c">Close</button></div>`);
+  <div class="row">${can ? `${H && !perm ? `<button class="b p" id="x-r">Reconnect ${esc(H.name)}</button>` : ''}${H && perm ? '<button class="b" id="x-s">Save now</button>' : ''}<button class="b" id="x-n">Create new file</button><button class="b" id="x-e">Connect existing file</button>` : ''}<button class="b" id="x-d">Download Excel file</button><button class="b" id="x-o">Add samples from a file</button></div>`
+	}</div>`;
+		if (inn) {
+			$('sv').innerHTML = H1;
+			svk = svKey();
+		} else {
+			if (view === 'setup') $('sv').innerHTML = '';
+			open('<h2>Save</h2>' + H1 + '<div class="sec row"><button class="b" id="x-c">Close</button></div>');
+		}
 		const on = (i, f) => {
 				if ($(i)) $(i).onclick = f;
 			},
@@ -1933,6 +2048,17 @@
 			types = [
 				{ description: 'Excel workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } },
 			];
+		on('x-r', async () => {
+			try {
+				perm = (await H.requestPermission({ mode: 'readwrite' })) === 'granted';
+			} catch {}
+			status();
+			if (perm) {
+				S.ch = Date.now();
+				err = '';
+				saveNow();
+			}
+		});
 		on('x-c', shut);
 		on('x-d', download);
 		on('x-o', () => $('file').click());
@@ -2030,7 +2156,7 @@
 						if ($('g-cp')) $('g-cp').textContent = 'Go online to copy the script';
 					});
 		}
-	};
+	}
 	/* ---------- guide ---------- */
 	$('help').onclick = (e) => {
 		e.stopPropagation();
@@ -2039,8 +2165,9 @@
   <h3 style="margin-top:0">Count</h3><ul class="hl"><li>Tap the cell where the lithology and the shape meet. Each tap adds one pebble.</li><li>Made a mistake? Tap Undo, or choose −1 and tap the cell. Choose +1 again to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>
   <p><b>Shapes:</b> ${SH.map((x, i) => x + ' ' + SN[i].toLowerCase()).join(', ')}.</p>
   <h3>Move between samples</h3><ul class="hl"><li>Use the arrows. Tap the sample number between them to jump to any sample.</li><li>On the last sample the right arrow becomes a plus, which starts a new sample.</li></ul>
-  <h3>Sample numbers</h3><ul class="hl"><li>In Samples, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import list adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li></ul>
-  <h3>Save</h3><ul class="hl"><li>Counts are kept on this device as you tap. Use Save to connect a Google Sheet, so your phone and laptop share samples, or to get an Excel file.</li><li>If two devices change the same sample before syncing, the newest version is kept.</li><li>Pull down from the top to refresh.</li></ul>
+  <h3>Sample numbers</h3><ul class="hl"><li>In Setup, set a prefix and new samples continue from it, such as TS-26-001, then TS-26-002.</li><li>Import list adds many at once from pasted text, a range or a file. On a computer you can drop the file anywhere on the page.</li></ul>
+  <h3>Summary</h3><ul class="hl"><li>Totals across every sample, one lithology compared between samples, and what’s still to do.</li></ul>
+  <h3>Save</h3><ul class="hl"><li>Counts are kept on this device as you tap. Use Save, or Setup, to connect a Google Sheet, so your phone and laptop share samples, or to get an Excel file.</li><li>If two devices change the same sample before syncing, the newest version is kept.</li><li>Pull down from the top to refresh.</li></ul>
   <h3>Keyboard</h3><ul class="hl"><li>Type a few letters of the name or its code, then 1 to 5 for the shape. For example, <b>gra3</b> is a sub-rounded granite.</li><li>A number by itself repeats the last lithology. Ctrl+Z undoes. Left and right arrows change samples.</li></ul>
   </div><div class="df"><button class="b p" id="hc">Start counting</button></div>`,
 			1,
@@ -2056,6 +2183,15 @@
 	{
 		const C = $('scr'),
 			P = $('ptr');
+		const hd = () => {
+			const on = C.scrollTop < C.querySelector('header').offsetHeight - 8;
+			if (document.documentElement.classList.contains('hd') === on) return;
+			document.documentElement.classList.toggle('hd', on);
+			const m = document.querySelector('meta[name=theme-color]');
+			if (m) m.content = getComputedStyle(document.body).backgroundColor;
+		};
+		C.addEventListener('scroll', hd, { passive: true });
+		hd();
 		let y0 = null,
 			x0,
 			pd = 0,
@@ -2129,6 +2265,8 @@
 		status();
 		if (S.sh) toast(gerr ? gerr + '.' : 'Synced with Google.');
 	}
+	if (navigator.standalone && Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height) > 1.9)
+		document.documentElement.style.setProperty('--sb', 'max(env(safe-area-inset-bottom,0px),22px)');
 	async function boot(d) {
 		let a = read(),
 			b = null;
@@ -2154,7 +2292,7 @@
 		try {
 			const v = sessionStorage.getItem('pebble-view');
 			sessionStorage.removeItem('pebble-view');
-			if (/^(samples|setup)$/.test(v)) go(v);
+			if (/^(samples|summary|setup)$/.test(v)) go(v);
 		} catch {}
 		fromLink();
 	}

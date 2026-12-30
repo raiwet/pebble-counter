@@ -36,7 +36,7 @@ test('counts, undoes and searches, by tap and by keyboard', async ({ page }) => 
 
 test('a prefix, a pasted range and undoing a delete', async ({ page }) => {
 	await open(page);
-	await page.click('nav [data-v=samples]');
+	await page.click('nav [data-v=setup]');
 	await page.fill('#prefix', 'TS-26-');
 	await page.press('#prefix', 'Tab');
 	await page.click('#imp');
@@ -44,6 +44,10 @@ test('a prefix, a pasted range and undoing a delete', async ({ page }) => {
 	await page.click('#ia');
 	expect((await samples(page)).length).toBe(12);
 	await page.click('[data-d] >> nth=4');
+	await page.click('#dn');  // it asks first
+	expect((await samples(page)).length).toBe(12);
+	await page.click('[data-d] >> nth=4');
+	await page.click('#dy');
 	expect((await samples(page)).map(s => s[0])).not.toContain('TS-26-005');
 	await page.click('#toast button');
 	expect((await samples(page))[4][0]).toBe('TS-26-005');
@@ -85,6 +89,7 @@ test('two devices share samples through the Sheet', async ({ page, device }) => 
 	// Undoing back to nothing, and deleting, both travel
 	await other.click('nav [data-v=samples]');
 	await other.click('.sm:has-text("007") [data-d]');
+	await other.click('#dy');
 	await syncNow(other);
 	await syncNow(page);
 	expect((await samples(page)).map(s => s[0])).toEqual(['008']);
@@ -139,4 +144,35 @@ test('opens offline, and keeps samples if one copy is lost', async ({ page, cont
 	await expect(page.locator('#f-no')).toHaveValue('OFF-1');
 	await expect(page.locator('#tot')).toContainText('1');
 	expect(await page.evaluate(() => !!window.ExcelJS)).toBe(true);
+});
+
+test('the summary adds up every sample and leaves out empty shapes', async ({ page }) => {
+	await open(page);
+	await page.click('nav [data-v=samples]');
+	await page.click('[data-ex]');  // three made-up samples of 100
+	await page.click('nav [data-v=summary]');
+	await expect(page.locator('#kf')).toContainText('300');
+	const totals = await page.locator('#shp td:last-child').allInnerTexts();
+	expect(totals.map(Number).reduce((a, b) => a + b, 0)).toBe(300);
+	await page.selectOption('#cl', 'L21');
+	await page.click('#cmp button >> nth=1');
+	await expect(page.locator('#f-no')).toHaveValue('EXAMPLE-02');
+	await page.click('nav [data-v=samples]');
+	await page.click('#add');
+	await tap(page, 'Granite', 'Rounded');
+	await expect(page.locator('#sum')).toContainText('Rounded');
+	await expect(page.locator('#sum')).not.toContainText('Angular');
+});
+
+test('Save opens without a text box in focus, and is in Setup too', async ({ page }) => {
+	await open(page);
+	await page.click('#xl');
+	expect(await page.evaluate(() => /INPUT|TEXTAREA/.test(document.activeElement.tagName))).toBe(false);
+	await page.click('#x-c');
+	await page.click('nav [data-v=setup]');
+	await expect(page.locator('#sv')).toContainText('Google Sheet');
+	await expect(page.locator('#sv')).toContainText('Excel workbook');
+	await page.fill('#sv #g-c', 'nonsense');
+	await page.click('#sv #g-j');
+	await expect(page.locator('#toast')).toContainText('connection link');
 });
