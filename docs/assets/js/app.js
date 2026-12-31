@@ -6,7 +6,7 @@
 // else in src/. tools/make-standalone.mjs does that for you (see HANDOVER.md).
 
 // Shown in Setup. CHANGELOG.md says what each one changed, and a test checks that the two match.
-const VERSION = '1.2';
+const VERSION = '1.3';
 
 // Where the tool is, ending in a slash. Used in the connection link and the Guide.
 const TOOL_URL = 'https://raiwet.ca/pebble-counter/';
@@ -1623,7 +1623,14 @@ $('grid').onclick = (e) => {
 		filterLithologies();
 		return toast(n + ' added to the list.');
 	}
-	if (b.dataset.n) return openLithology(b.dataset.n);
+	if (b.dataset.n) {
+		// with a mouse, one click selects the name and two open it, like the cells
+		if (gridUsedByMouse && e.detail) {
+			b.focus({ preventScroll: true });
+			if (e.detail !== 2) return;
+		}
+		return openLithology(b.dataset.n);
+	}
 	const [l, k] = b.dataset.c.split('.');
 	if (gridUsedByMouse && e.detail && !e.shiftKey) {
 		b.focus({ preventScroll: true });
@@ -1820,7 +1827,7 @@ const shortcutList = (v) => {
 			'count',
 			'Counting',
 			[
-				[keyCaps('g', 'r', 'a', ' ', '3'), a + ' by name or code, then shape'],
+				[keyCaps('G', 'R', 'A', ' ', '3'), a + ' by name or code, then shape'],
 				[keyCaps('3'), a + ' to the same lithology again'],
 				[keyCaps('Shift', '3'), b + ' instead'],
 				[keyCaps('Enter'), a + ' to the selected cell'],
@@ -1834,6 +1841,7 @@ const shortcutList = (v) => {
 			[
 				['Double-click', a + ' to a cell'],
 				['Double right-click', b + ' to a cell'],
+				['Double-click a name', 'Its description and comment'],
 				['Drag a side line', 'Resize that side. Double-click resets it'],
 				[keyCaps('Shift') + ' click', b + ' to a cell'],
 			],
@@ -1896,7 +1904,7 @@ const shortcutList = (v) => {
 const VIEW_NAMES = { count: 'Count', samples: 'Samples', summary: 'Summary', setup: 'Setup' };
 const openShortcuts = () => {
 	openDialog(
-		`<div class="dh"><div><h2>Shortcuts</h2><p class="dim" style="margin:0">${VIEW_NAMES[currentView]}</p></div><button id="kx" aria-label="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div class="db kbs ${currentView === 'count' ? '' : 'one'}" tabindex="-1">${shortcutList(currentView)}</div><div class="df"><button class="b" id="kg">See them all</button><button class="b p" id="kc">Done</button></div>`,
+		`<div class="dh"><div><h2>Shortcuts</h2><p class="dim" style="margin:0">${VIEW_NAMES[currentView]}</p></div><button id="kx" aria-label="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div class="db kbs ${currentView === 'count' ? '' : 'one'}" tabindex="-1">${shortcutList(currentView)}</div><div class="df"><button class="b" id="kg">View all shortcuts</button><button class="b p" id="kc">Done</button></div>`,
 		1,
 	);
 	dialog.classList.toggle('wd', currentView === 'count');
@@ -5737,7 +5745,7 @@ const guideSections = () => [
 	[
 		'count',
 		'Counting',
-		`<ul class="hl"><li>Find the cell where the lithology and the shape meet. <b>On a phone,</b> each tap adds one pebble. <b>With a mouse,</b> a click selects the cell and a double-click adds one.</li><li><b>Fewer pebbles than the target?</b> Count what there is, then choose Mark as completed. The count becomes the full number for that sample, so it isn’t listed as unfinished. If you count more later, it goes up with them. Choose it again to undo it.</li><li><b>Delete a sample</b> with the trash can below Mark as completed. It asks first, and you can undo it.</li><li>Made a mistake? Use Undo, or choose −1 and do the same again. Choose +1 to keep counting.</li><li>Tap a lithology’s name for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>`,
+		`<ul class="hl"><li>Find the cell where the lithology and the shape meet. <b>On a phone,</b> each tap adds one pebble. <b>With a mouse,</b> a click selects the cell and a double-click adds one.</li><li><b>Fewer pebbles than the target?</b> Count what there is, then choose Mark as completed. The count becomes the full number for that sample, so it isn’t listed as unfinished. If you count more later, it goes up with them. Choose it again to undo it.</li><li><b>Delete a sample</b> with the trash can below Mark as completed. It asks first, and you can undo it.</li><li>Made a mistake? Use Undo, or choose −1 and do the same again. Choose +1 to keep counting.</li><li>Double-click a lithology’s name, or tap it on a phone, for its description and to add a comment. Red text under a name means a note is still needed.</li><li>Tap the word under “Lithology” to sort the rows.</li></ul>`,
 	],
 	['shape', 'Shapes', `<ul class="hl">${SHAPE_CODES.map((x, i) => `<li><b>${x}</b> ${SHAPE_NAMES[i].toLowerCase()}</li>`).join('')}</ul>`],
 	[
@@ -5816,7 +5824,7 @@ const guideSections = () => [
 	[
 		'tips',
 		'Tips',
-		`<ul class="hl"><li><b>Sort the pebbles first.</b> Put each lithology in its own pile, type its code once, then press only the shape number for each pebble.</li><li><b>Use your own codes.</b> Change any lithology’s code in Setup to whatever you’ll remember.</li><li><b>Not sure what it is?</b> Tap the lithology’s name to see what it looks like and how to tell it from similar rocks.</li><li><b>Fill in Setup first.</b> Enter who’s logging, a sample prefix and the pebble size, and each new sample starts with them.</li><li><b>Have a list of samples already?</b> Use Import samples in Setup, so you never type a number.</li><li><b>Before you hand it in,</b> check Needs attention in Summary. It lists low counts, missing notes and duplicate numbers.</li><li><b>Looking for a trend?</b> Compare samples in Summary shows one lithology across every sample.</li><li><b>Keep a second copy.</b> Connect a Google Sheet, or download the Excel file at the end of each day.</li><li><b>Only need the numbers?</b> The download button beside Print, on the Count page, saves one sample or all of them as a CSV.</li></ul>`,
+		`<ul class="hl"><li><b>Sort the pebbles first.</b> Put each lithology in its own pile, type its code once, then press only the shape number for each pebble.</li><li><b>Use your own codes.</b> Change any lithology’s code in Setup to whatever you’ll remember.</li><li><b>Not sure what it is?</b> Double-click the lithology’s name, or tap it on a phone, to see what it looks like and how to tell it from similar rocks.</li><li><b>Fill in Setup first.</b> Enter who’s logging, a sample prefix and the pebble size, and each new sample starts with them.</li><li><b>Have a list of samples already?</b> Use Import samples in Setup, so you never type a number.</li><li><b>Before you hand it in,</b> check Needs attention in Summary. It lists low counts, missing notes and duplicate numbers.</li><li><b>Looking for a trend?</b> Compare samples in Summary shows one lithology across every sample.</li><li><b>Keep a second copy.</b> Connect a Google Sheet, or download the Excel file at the end of each day.</li><li><b>Only need the numbers?</b> The download button beside Print, on the Count page, saves one sample or all of them as a CSV.</li></ul>`,
 	],
 ];
 function openGuide(to) {

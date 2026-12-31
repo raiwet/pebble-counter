@@ -9,7 +9,7 @@ const shortcutList = (v) => {
 			'count',
 			'Counting',
 			[
-				[keyCaps('g', 'r', 'a', ' ', '3'), a + ' by name or code, then shape'],
+				[keyCaps('G', 'R', 'A', ' ', '3'), a + ' by name or code, then shape'],
 				[keyCaps('3'), a + ' to the same lithology again'],
 				[keyCaps('Shift', '3'), b + ' instead'],
 				[keyCaps('Enter'), a + ' to the selected cell'],
@@ -23,6 +23,7 @@ const shortcutList = (v) => {
 			[
 				['Double-click', a + ' to a cell'],
 				['Double right-click', b + ' to a cell'],
+				['Double-click a name', 'Its description and comment'],
 				['Drag a side line', 'Resize that side. Double-click resets it'],
 				[keyCaps('Shift') + ' click', b + ' to a cell'],
 			],
@@ -85,7 +86,7 @@ const shortcutList = (v) => {
 const VIEW_NAMES = { count: 'Count', samples: 'Samples', summary: 'Summary', setup: 'Setup' };
 const openShortcuts = () => {
 	openDialog(
-		`<div class="dh"><div><h2>Shortcuts</h2><p class="dim" style="margin:0">${VIEW_NAMES[currentView]}</p></div><button id="kx" aria-label="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div class="db kbs ${currentView === 'count' ? '' : 'one'}" tabindex="-1">${shortcutList(currentView)}</div><div class="df"><button class="b" id="kg">See them all</button><button class="b p" id="kc">Done</button></div>`,
+		`<div class="dh"><div><h2>Shortcuts</h2><p class="dim" style="margin:0">${VIEW_NAMES[currentView]}</p></div><button id="kx" aria-label="Close"><svg class="xg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div><div class="db kbs ${currentView === 'count' ? '' : 'one'}" tabindex="-1">${shortcutList(currentView)}</div><div class="df"><button class="b" id="kg">View all shortcuts</button><button class="b p" id="kc">Done</button></div>`,
 		1,
 	);
 	dialog.classList.toggle('wd', currentView === 'count');

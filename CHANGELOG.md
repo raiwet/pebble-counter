@@ -2,6 +2,10 @@
 
 The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
 
+## 1.3 (2026-12-30)
+
+- With a mouse, a lithology's description now opens with a double-click on its name, so a stray click doesn't open it. On a phone it's still one tap, and with the keyboard it's Enter.
+
 ## 1.2 (2026-12-30)
 
 - On a phone, the bar at the bottom is gone, which leaves more room to count. A menu button beside Undo opens the sample list, with the current sample at the top. Below the list are arrows to go up or down a sample, and New sample.

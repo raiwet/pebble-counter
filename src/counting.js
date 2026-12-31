@@ -313,7 +313,14 @@ $('grid').onclick = (e) => {
 		filterLithologies();
 		return toast(n + ' added to the list.');
 	}
-	if (b.dataset.n) return openLithology(b.dataset.n);
+	if (b.dataset.n) {
+		// with a mouse, one click selects the name and two open it, like the cells
+		if (gridUsedByMouse && e.detail) {
+			b.focus({ preventScroll: true });
+			if (e.detail !== 2) return;
+		}
+		return openLithology(b.dataset.n);
+	}
 	const [l, k] = b.dataset.c.split('.');
 	if (gridUsedByMouse && e.detail && !e.shiftKey) {
 		b.focus({ preventScroll: true });

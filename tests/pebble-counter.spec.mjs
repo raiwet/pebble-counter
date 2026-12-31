@@ -68,7 +68,7 @@ test('two devices share samples through the Sheet', async ({ page, device }) => 
 	await page.click('nav [data-v=count]');
 	await tap(page, 'Granite', 'Sub-rounded');
 	await tap(page, 'Sandstone', 'Angular');
-	await page.click('[data-n="L21"]');
+	await page.dblclick('[data-n="L21"]');
 	await page.click('[data-w="Pink"]');
 	await page.click('[data-w="Medium grained"]');
 	await page.click('#nok');
@@ -986,7 +986,7 @@ test('clicking outside a pop-up closes it, and keeps a comment', async ({ page }
 	await page.mouse.click(5, 400);
 	await expect(dlg).toBeHidden();
 	expect(await page.locator('#pjn').innerText()).not.toContain('Half');
-	await page.click('.nm:has-text("Granite")');
+	await page.dblclick('.nm:has-text("Granite")');
 	await page.fill('#nt', 'pink');
 	await page.mouse.click(5, 400);
 	await expect(dlg).toBeHidden();
@@ -1381,6 +1381,9 @@ test('only text worth copying can be selected', async ({ page }) => {
 	expect(await can('#f-no')).toBe('text');
 	expect(await can('.nm')).toBe('none');
 	await page.click('.nm');
+	await expect(page.locator('#dlg')).toBeHidden();  // one click only selects it
+	await expect(page.locator('.nm').first()).toBeFocused();
+	await page.dblclick('.nm');
 	expect(await can('#dlg .db p')).toBe('text');
 	expect(await can('#dlg button')).toBe('none');
 });
@@ -1496,7 +1499,7 @@ test('printing leaves out the header and footer the browser adds', async ({ page
 test('every pop-up has an X in the corner', async ({ page }) => {
 	await open(page);
 	for (const b of ['#pj', '#geo', '#pr', '#dlc', '.nm', '#ks', '#help']) {
-		await page.locator(b).first().click();
+		await page.locator(b).first()[b === '.nm' ? 'dblclick' : 'click']();
 		const x = page.locator('#dlg [aria-label^=Close]');
 		await expect(x).toHaveCount(1);
 		await x.click();
