@@ -1681,6 +1681,45 @@ test('on a phone the page reaches the bottom edge, and its end clears the home i
 	await c.close();
 });
 
+test('the Excel file uses tables, with a heading of its own for every column', async ({ page }) => {
+	await open(page);
+	await page.fill('#f-no', 'TS-1');
+	await tap(page, 'Granite', 'Rounded');
+	await expect.poll(async () => (await state(page)).samples.some(s => s.no === 'TS-1' && Object.keys(s.c).length)).toBe(true);
+	await page.evaluate(k => {  // names Excel could trip over, and a number used twice
+		const s = JSON.parse(localStorage[k]), one = s.samples.find(x => x.no === 'TS-1');
+		["Joe's [odd] #1", '>25% mafic', 'Total', 'granite'].forEach((name, i) => { s.lith.push({ id: 'Odd' + i, code: '', name, ask: '', off: false }); one.c['Odd' + i] = [i + 1, 0, 0, 0, 0]; });
+		s.samples.push({ ...one, uid: 'again' });
+		s.t = 9e12;
+		localStorage[k] = JSON.stringify(s);
+	}, KEY);
+	await page.reload();
+	await page.click('nav [data-v=setup]');
+	await page.click('#x-d');
+	const [file] = await Promise.all([page.waitForEvent('download'), page.click('#ek')]);
+	const book = await page.evaluate(async data => {
+		const wb = new ExcelJS.Workbook();
+		await wb.xlsx.load(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer);
+		return wb.worksheets.map(w => ({
+			name: w.name,
+			tables: w.getTables().map(t => (t.table || t[0].table)).map(t => ({ name: t.name, columns: t.columns.map(c => c.name) })),
+			heads: w.getRow(1).values.slice(1).map(String),
+			formulas: w.getSheetValues().slice(2).flat().filter(v => v?.formula).map(v => v.formula),
+			labels: w.name === 'Samples' ? w.getColumn(14).values.slice(2) : [],
+		}));
+	}, (await (await import('node:fs/promises')).readFile(await file.path())).toString('base64'));
+	expect(book.flatMap(w => w.tables.map(t => t.name))).toEqual(['Samples', 'Counts', 'LithologyCounts', 'LithologyPercent', 'Lithologies']);
+	for (const w of book) for (const t of w.tables) {
+		expect(t.columns).toEqual(w.heads);
+		expect(new Set(t.columns.map(c => c.toLowerCase())).size).toBe(t.columns.length);
+	}
+	const all = book.flatMap(w => w.formulas);
+	expect(all.length).toBeGreaterThan(100);
+	expect(all.filter(f => /!\$?[A-Z]/.test(f))).toEqual([]);  // no addresses on other sheets
+	expect(all.some(f => f.includes("[Joe''s '[odd'] '#1]"))).toBe(true);
+	expect(book.find(w => w.name === 'Samples').labels).toEqual(['TS-1', 'TS-1 (2)']);
+});
+
 test('a reload comes back to where you were', async ({ page }) => {
 	await open(page);
 	await page.click('nav [data-v=samples]');

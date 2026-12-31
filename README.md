@@ -42,6 +42,12 @@ It also uses files shared by all the tools at raiwet.ca, by dated release. This 
 To move it to a newer release, change `2026-12-25-2` in `docs/index.html`, `docs/sw.js`, `src/settings.js` and `tests/playwright.config.mjs`, build, then run the tests. To stop depending on them, see [HANDOVER.md](HANDOVER.md).
 <!-- /shared -->
 
+## In the Excel file
+
+`src/excel.js` makes it. Form is the paper sheet, filled in by formulas for the sample picked at the top. The other sheets each hold one Excel table: Samples, Counts, LithologyCounts, LithologyPercent and Lithologies. Formulas use the tables' names, such as `Counts[Total]`, and match on ID, so sorting a sheet doesn't break them. Import reads the headings, so renaming one means adding the old name to `OLD_HEADERS`.
+
+The Google Sheet doesn't use Google's tables: a Sheet's own script can't make or resize them without the Sheets API turned on by hand for each Sheet, and a table that doesn't grow with the data would leave rows out of a formula without saying so.
+
 ## In the Sheet
 
 "Samples" has a row for each sample and "Counts" a row for each lithology in it. You can edit both, and add columns of your own. "Percent" and "Lithologies" are rewritten by the tool. "Sync" is its own record of the projects, what's been deleted, and which samples had fewer pebbles than the target but are all counted.

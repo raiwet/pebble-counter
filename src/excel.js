@@ -1,5 +1,5 @@
 // Excel and CSV files: making them, and merging one back in. In the workbook, Samples and Counts are the data and the
-// other sheets are formulas on top of them.
+// other sheets are formulas on top of them. Every sheet but Form is an Excel table.
 
 function openExport() {
 	const w = projectsAZ().filter((q) => samplesInProject(q.name).some(isUsed)),
@@ -59,6 +59,21 @@ function openExport() {
 	};
 }
 $('x-d').onclick = openExport;
+/* Each data sheet holds one Excel table, so formulas can use names instead of cell addresses, such as Counts[Total].
+   A file has to spell out "this row" in full: Samples[[#This Row],[ID]]. Excel shows that as [@ID]. */
+const columnName = (c) => String(c).replace(/['#@[\]]/g, "'$&"); // these mean something in a formula
+const inThisRow = (table, c, to) => `${table}[[#This Row],[${columnName(c)}]${to ? `:[${columnName(to)}]` : ''}]`;
+const inHeader = (table, c) => `${table}[[#Headers],[${columnName(c)}]]`;
+// A table can't have two columns with the same name, whatever their capitals
+function uniqueNames(names, taken) {
+	const used = new Set(taken.map((x) => x.toLowerCase()));
+	return names.map((name) => {
+		let n = name;
+		for (let i = 2; used.has(n.toLowerCase()); i++) n = `${name} (${i})`;
+		used.add(n.toLowerCase());
+		return n;
+	});
+}
 function buildWorkbook(ss = state.samples.filter(isUsed)) {
 	const wb = new ExcelJS.Workbook(),
 		F = { name: 'Calibri', size: 11 },
@@ -72,11 +87,19 @@ function buildWorkbook(ss = state.samples.filter(isUsed)) {
 		lc = wb.addWorksheet('Lithology counts'),
 		lp = wb.addWorksheet('Lithology percent'),
 		ll = wb.addWorksheet('Lithologies');
-	const head = (w, h, wd) => {
-		w.addRow(h);
-		w.columns.forEach((c, i) => (c.width = wd[i] ?? 13));
+	// columns: [heading, width]
+	const addTable = (w, name, columns, rows, height = 32) => {
+		w.addTable({
+			name,
+			ref: 'A1',
+			headerRow: true,
+			style: { theme: 'TableStyleLight1', showRowStripes: true },
+			columns: columns.map(([c]) => ({ name: c, filterButton: true })),
+			rows: rows.length ? rows : [columns.map(() => null)], // a table needs at least one row
+		});
+		columns.forEach(([, width], i) => (w.getColumn(i + 1).width = width));
 		const r = w.getRow(1);
-		r.height = 32;
+		r.height = height;
 		r.eachCell((c) => {
 			c.font = { ...F, bold: true };
 			c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFCF1F' } };
@@ -85,130 +108,164 @@ function buildWorkbook(ss = state.samples.filter(isUsed)) {
 		w.views = [{ state: 'frozen', xSplit: 1, ySplit: 1 }];
 	};
 	const by = (s, k) => Object.entries(s.c).reduce((x, [id, a]) => (findLithology(id)?.name ? x + a[k] : x), 0),
+		first = SHAPE_CODES[0],
+		last = SHAPE_CODES.at(-1),
+		shapes = SHAPE_CODES.map((c) => [c, 9]),
 		rows = [];
 	ss.forEach((s) =>
 		li.forEach((l) => {
 			if (sumCounts(s.c[l.id]) || s.n[l.id]) rows.push([s, l]);
 		}),
 	);
-	const M = Math.max(2, rows.length + 1),
-		rg = (c) => `Counts!$${c}$2:$${c}$${M}`;
-	head(
-		sm,
-		[
-			'Sample no.',
-			'Project',
-			'Date logged',
-			'Logged by',
-			'Total pebbles',
-			...SHAPE_CODES,
-			'Remarks',
-			'ID',
-			'Last edited',
-			'Label',
-			'Easting',
-			'Northing',
-			'Zone',
-			'Latitude',
-			'Longitude',
-			'Datum',
-			'All counted',
-			'Date collected',
-		],
-		[16, 28, 12, 16, 10, 8, 8, 8, 8, 8, 44, 8, 8, 8, 12, 12, 10, 12, 12, 10, 12, 12],
-	);
 	// numbers can repeat between projects, so everything is matched on the hidden ID
 	const multi = new Set(ss.map((s) => s.project)).size > 1,
-		lab = (s) => (multi ? `${s.no || 'Not numbered'}, ${s.project}` : s.no);
-	ss.forEach((s, i) => {
-		const r = i + 2;
-		sm.addRow([
+		// what the Form's list shows. Two samples with the same number still need a line each
+		labels = uniqueNames(
+			ss.map((s) => (s.no || 'Not numbered') + (multi ? ', ' + s.project : '')),
+			[],
+		);
+	addTable(
+		sm,
+		'Samples',
+		[
+			['Sample no.', 16],
+			['Project', 28],
+			['Date logged', 13],
+			['Logged by', 16],
+			['Total pebbles', 11],
+			...shapes,
+			['Remarks', 44],
+			['ID', 8],
+			['Last edited', 8],
+			['Label', 8],
+			['Easting', 12],
+			['Northing', 12],
+			['Zone', 10],
+			['Latitude', 12],
+			['Longitude', 12],
+			['Datum', 10],
+			['All counted', 12],
+			['Date collected', 13],
+		],
+		ss.map((s, i) => [
 			s.no,
 			s.project,
 			s.date ? new Date(s.date + 'T00:00:00Z') : null,
 			s.by,
-			{ formula: `SUM(F${r}:J${r})`, result: pebbleTotal(s) },
-			...SHAPE_CODES.map((_, k) => ({ formula: `SUMIFS(${rg(columnLetter(k + 3))},${rg('K')},L${r})`, result: by(s, k) })),
+			{ formula: `SUM(${inThisRow('Samples', first, last)})`, result: pebbleTotal(s) },
+			...SHAPE_CODES.map((c, k) => ({
+				formula: `SUMIFS(Counts[${c}],Counts[Sample ID],${inThisRow('Samples', 'ID')})`,
+				result: by(s, k),
+			})),
 			s.remarks,
 			s.uid,
 			s.u,
-			lab(s),
+			labels[i],
 			...(s.geo
 				? s.geo.z
 					? [+s.geo.x, +s.geo.y, s.geo.z, null, null, s.geo.d]
 					: [null, null, null, +s.geo.y, +s.geo.x, s.geo.d]
-				: [, , , , , ,].fill(null)),
+				: Array(6).fill(null)),
 			s.all ? 'yes' : null,
 			s.coll ? new Date(s.coll + 'T00:00:00Z') : null,
-		]);
+		]),
+	);
+	for (let r = 2; r <= N; r++) {
 		sm.getCell('C' + r).numFmt = sm.getCell('V' + r).numFmt = 'yyyy-mm-dd';
 		sm.getCell('K' + r).alignment = { wrapText: true, vertical: 'top' };
-	});
-	head(
+	}
+	addTable(
 		ct,
-		['Sample no.', 'Lithology', ...SHAPE_CODES, 'Total', 'Comments', 'Project', 'Sample ID', 'Row key', 'Lithology ID'],
-		[16, 30, 8, 8, 8, 8, 8, 8, 40, 28],
+		'Counts',
+		[
+			['Sample no.', 16],
+			['Lithology', 30],
+			...shapes,
+			['Total', 9],
+			['Comments', 40],
+			['Project', 28],
+			['Sample ID', 8],
+			['Row key', 8],
+			['Lithology ID', 8],
+		],
+		rows.map(([s, l]) => {
+			const a = s.c[l.id] || [0, 0, 0, 0, 0];
+			return [
+				s.no,
+				l.name,
+				...a,
+				{ formula: `SUM(${inThisRow('Counts', first, last)})`, result: sumCounts(a) },
+				s.n[l.id] || null,
+				s.project,
+				s.uid,
+				{ formula: `${inThisRow('Counts', 'Sample ID')}&"|"&${inThisRow('Counts', 'Lithology')}`, result: s.uid + '|' + l.name },
+				l.id,
+			];
+		}),
 	);
-	rows.forEach(([s, l], i) => {
-		const r = i + 2,
-			a = s.c[l.id] || [0, 0, 0, 0, 0];
-		ct.addRow([
-			s.no,
-			l.name,
-			...a,
-			{ formula: `SUM(C${r}:G${r})`, result: sumCounts(a) },
-			s.n[l.id] || null,
-			s.project,
-			s.uid,
-			{ formula: `K${r}&"|"&B${r}`, result: s.uid + '|' + l.name },
-			l.id,
-		]);
-	});
 	for (const c of [12, 13, 14]) sm.getColumn(c).hidden = true;
 	for (const c of [11, 12, 13]) ct.getColumn(c).hidden = true;
-	sm.autoFilter = `A1:K${N}`;
-	ct.autoFilter = `A1:J${M}`;
-	const h = ['Sample no.', 'Total', ...li.map((l) => l.name), 'Project'],
-		w = [16, 8, ...li.map(() => 14), 28];
-	head(lc, h, w);
-	head(lp, h, w);
-	for (const x of [lc, lp]) x.getRow(1).height = 48;
-	const E = columnLetter(li.length + 2);
-	ss.forEach((s, i) => {
-		const r = i + 2,
-			t = pebbleTotal(s);
-		lc.addRow([
-			{ formula: `Samples!A${r}`, result: s.no },
-			{ formula: `SUM(C${r}:${E}${r})`, result: t },
-			...li.map((l, j) => ({
-				formula: `SUMIFS(${rg('H')},${rg('L')},Samples!$L${r}&"|"&${columnLetter(j + 3)}$1)`,
-				result: sumCounts(s.c[l.id]),
-			})),
-			{ formula: `Samples!B${r}`, result: s.project },
-		]);
-		lp.addRow([
-			{ formula: `Samples!A${r}`, result: s.no },
-			{ formula: `'Lithology counts'!B${r}`, result: t },
-			...li.map((l, j) => ({
-				formula: `IF($B${r}=0,0,'Lithology counts'!${columnLetter(j + 3)}${r}/$B${r})`,
-				result: t ? sumCounts(s.c[l.id]) / t : 0,
-			})),
-			{ formula: `Samples!B${r}`, result: s.project },
-		]);
-		for (let j = 0; j < li.length; j++) {
-			lc.getRow(r).getCell(j + 3).numFmt = '0;-0;"–"';
-			lp.getRow(r).getCell(j + 3).numFmt = '0.0%;-0.0%;"–"';
-		}
-		for (const x of [lc, lp])
-			x.getRow(r).eachCell((c, n) => {
-				if (n > 1 && n < li.length + 3) c.alignment = { horizontal: 'right' };
-			});
-	});
-	head(ll, ['ID', 'Code', 'Lithology', 'Comment reminder', 'Hidden', 'Notes'], [14, 9, 32, 26, 9, 60]);
-	state.lith.filter((l) => l.name).forEach((l) => ll.addRow([l.id, l.code, l.name, l.ask, l.off ? 'yes' : '', l.tip || '']));
+	// The two wide sheets look everything up by ID, so they stay right when they're sorted
+	const names = uniqueNames(
+			li.map((l) => l.name),
+			['Sample no.', 'Total', 'Project', 'ID'],
+		),
+		shared = (l) => li.some((x) => x !== l && x.name.toLowerCase() === l.name.toLowerCase()),
+		// By name, unless SUMIFS would read the name as something else (such as >25 % mafic) or the heading had to differ
+		matchLithology = (l, heading, nameCell) =>
+			heading !== l.name || shared(l) || /^[<>=]|[*?~]/.test(l.name) ? `Counts[Lithology ID],"${l.id}"` : `Counts[Lithology],${nameCell}`,
+		sampleOf = (table, c) => `INDEX(Samples[${c}],MATCH(${inThisRow(table, 'ID')},Samples[ID],0))`,
+		countOf = (table, l, heading) =>
+			`SUMIFS(Counts[Total],Counts[Sample ID],${inThisRow(table, 'ID')},${matchLithology(l, heading, inHeader(table, heading))})`,
+		wide = [['Sample no.', 16], ['Total', 9], ...names.map((n) => [n, 15]), ['Project', 28], ['ID', 8]];
+	for (const [w, table, percent] of [
+		[lc, 'LithologyCounts'],
+		[lp, 'LithologyPercent', true],
+	]) {
+		const total = inThisRow(table, 'Total');
+		addTable(
+			w,
+			table,
+			wide,
+			ss.map((s) => {
+				const t = pebbleTotal(s);
+				return [
+					{ formula: sampleOf(table, 'Sample no.') + '&""', result: s.no },
+					{ formula: sampleOf(table, 'Total pebbles'), result: t },
+					...li.map((l, j) => {
+						const n = sumCounts(s.c[l.id]),
+							f = countOf(table, l, names[j]);
+						return percent ? { formula: `IF(${total}=0,0,${f}/${total})`, result: t ? n / t : 0 } : { formula: f, result: n };
+					}),
+					{ formula: sampleOf(table, 'Project'), result: s.project },
+					s.uid,
+				];
+			}),
+			48,
+		);
+		w.getColumn(li.length + 4).hidden = true;
+		for (let r = 2; r <= N; r++)
+			for (let c = 2; c < li.length + 3; c++) {
+				w.getRow(r).getCell(c).alignment = { horizontal: 'right' };
+				if (c > 2) w.getRow(r).getCell(c).numFmt = percent ? '0.0%;-0.0%;"–"' : '0;-0;"–"';
+			}
+	}
+	addTable(
+		ll,
+		'Lithologies',
+		[
+			['ID', 14],
+			['Code', 10],
+			['Lithology', 32],
+			['Comment reminder', 26],
+			['Hidden', 10],
+			['Notes', 60],
+		],
+		li.map((l) => [l.id, l.code, l.name, l.ask, l.off ? 'yes' : '', l.tip || '']),
+	);
 	// Form: the paper sheet, filled for whichever sample is picked in C3
 	const s = ss.find((x) => x.uid === state.cur) || ss.at(-1),
-		lk = (c) => `IFERROR(INDEX(Samples!$${c}$2:$${c}$${N},MATCH($C$3,Samples!$N$2:$N$${N},0)),"")`;
+		lk = (c, text = '&""') => `IFERROR(INDEX(Samples[${c}],MATCH($C$3,Samples[Label],0))${text},"")`;
 	fm.columns = [32, 8, 8, 8, 8, 8, 9, 40].map((width) => ({ width }));
 	fm.getCell('A1').value = 'Pebble counts';
 	fm.getCell('A1').font = { ...F, bold: true, size: 16 };
@@ -221,21 +278,21 @@ function buildWorkbook(ss = state.samples.filter(isUsed)) {
 	};
 	put('A3', 'Sample no.:', 1);
 	fm.mergeCells('C3:F3');
-	put('C3', s ? lab(s) : '');
-	put('J3', { formula: lk('L'), result: s?.uid || '' });
+	put('C3', s ? labels[ss.indexOf(s)] : '');
+	put('J3', { formula: lk('ID'), result: s?.uid || '' });
 	fm.getColumn(10).hidden = true;
 	fm.getCell('C3').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFCF1F' } };
 	fm.getCell('C3').font = { ...F, bold: true };
 	if (s) fm.getCell('C3').dataValidation = { type: 'list', allowBlank: true, formulae: [`Samples!$N$2:$N$${N}`] };
 	put('A4', 'Project:', 1);
 	fm.mergeCells('C4:F4');
-	put('C4', { formula: lk('B'), result: s?.project || '' });
+	put('C4', { formula: lk('Project'), result: s?.project || '' });
 	put('G3', 'Date:', 1);
-	put('H3', { formula: lk('C'), result: s?.date ? new Date(s.date + 'T00:00:00Z') : '' });
-	fm.getCell('H3').numFmt = 'yyyy-mm-dd';
+	put('H3', { formula: lk('Date logged', ''), result: s?.date ? new Date(s.date + 'T00:00:00Z') : '' });
+	fm.getCell('H3').numFmt = 'yyyy-mm-dd;;'; // nothing when there's no date
 	fm.getCell('H3').alignment = { horizontal: 'left' };
 	put('G4', 'Logged by:', 1);
-	put('H4', { formula: lk('D'), result: s?.by || '' });
+	put('H4', { formula: lk('Logged by'), result: s?.by || '' });
 	const thin = { style: 'thin' },
 		box = { top: thin, left: thin, bottom: thin, right: thin };
 	fm.getRow(6).values = ['Lithology', ...SHAPE_CODES, 'Totals', 'Comments'];
@@ -250,9 +307,12 @@ function buildWorkbook(ss = state.samples.filter(isUsed)) {
 			R = fm.getRow(r);
 		R.values = [
 			l.name,
-			...SHAPE_CODES.map((_, k) => ({ formula: `SUMIFS(${rg(columnLetter(k + 3))},${rg('L')},$J$3&"|"&$A${r})`, result: a[k] })),
+			...SHAPE_CODES.map((c, k) => ({
+				formula: `SUMIFS(Counts[${c}],Counts[Sample ID],$J$3,${matchLithology(l, l.name, '$A' + r)})`,
+				result: a[k],
+			})),
 			{ formula: `SUM(B${r}:F${r})`, result: sumCounts(a) },
-			{ formula: `IFERROR(INDEX(${rg('I')},MATCH($J$3&"|"&$A${r},${rg('L')},0))&"","")`, result: s?.n[l.id] || '' },
+			{ formula: `IFERROR(INDEX(Counts[Comments],MATCH($J$3&"|"&$A${r},Counts[Row key],0))&"","")`, result: s?.n[l.id] || '' },
 		];
 		for (let c = 1; c < 9; c++) {
 			const x = R.getCell(c);
@@ -277,7 +337,7 @@ function buildWorkbook(ss = state.samples.filter(isUsed)) {
 	}
 	put('A' + (T + 2), 'Remarks:', 1);
 	fm.mergeCells(`B${T + 2}:H${T + 2}`);
-	put('B' + (T + 2), { formula: lk('K') + '&""', result: s?.remarks || '' });
+	put('B' + (T + 2), { formula: lk('Remarks'), result: s?.remarks || '' });
 	return wb;
 }
 const cellValue = (c) => {

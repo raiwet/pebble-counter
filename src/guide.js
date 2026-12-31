@@ -31,7 +31,7 @@ const guideSections = () => [
 	[
 		'save',
 		'Where samples are saved',
-		`<p>Counts are kept on this device as you tap. That copy can be lost if the browser’s data is cleared, so also connect one of these, in Setup:</p><ul class="hl"><li><b>Google Sheet:</b> shares the same samples between your phone and laptop.</li><li><b>Excel file:</b> on a computer in Chrome or Edge, a workbook that saves as you count.</li></ul><p>Either one holds all your projects. Whichever you use, Export to Excel makes a copy of the projects you tick, in one file or a file each.</p><p>If two devices change the same sample before syncing, the newest version is kept. Pull down from the top to refresh.</p>`,
+		`<p>Counts are kept on this device as you tap. That copy can be lost if the browser’s data is cleared, so also connect one of these, in Setup:</p><ul class="hl"><li><b>Google Sheet:</b> shares the same samples between your phone and laptop.</li><li><b>Excel file:</b> on a computer in Chrome or Edge, a workbook that saves as you count.</li></ul><p>Either one holds all your projects. Whichever you use, Export to Excel makes a copy of the projects you tick, in one file or a file each.</p><p>Each sheet in the workbook is an Excel table, so your own formulas can use names. This adds up all the granite: <code>=SUMIFS(Counts[Total],Counts[Lithology],"Granite")</code></p><p>The tables are Samples, Counts, LithologyCounts, LithologyPercent and Lithologies. To keep your own formulas, put them in an exported copy: a connected Excel file is written again each time it saves.</p><p>If two devices change the same sample before syncing, the newest version is kept. Pull down from the top to refresh.</p>`,
 	],
 	...(inClaude
 		? []

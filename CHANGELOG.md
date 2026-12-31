@@ -2,6 +2,11 @@
 
 The newest version is first. The second number goes up with each important change. Smaller fixes in between aren't listed. Versions before 0.10 were numbered afterwards.
 
+## 1.4 (2026-12-31)
+
+- Each sheet in the Excel file is now a table, so formulas read as names (`Counts[Total]`) instead of cell addresses. They also stay right when a sheet is sorted.
+- The Excel file's Form page can show both samples when two have the same number.
+
 ## 1.3 (2026-12-30)
 
 - With a mouse, a lithology's description now opens with a double-click on its name, so a stray click doesn't open it. On a phone it's still one tap, and with the keyboard it's Enter.
